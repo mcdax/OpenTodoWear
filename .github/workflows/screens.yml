@@ -54,7 +54,7 @@ concurrency:
   # Every PR comment starts this workflow; only real "/screens" runs share a group, so other comments
   # (e.g. "/test") cannot cancel a running screenshot run.
   # Comments by people without write access get a group of their own and cannot cancel anything.
-  group: screens-${{ github.event.issue.number || inputs.pr }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/screens') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) }}
+  group: screens-${{ github.event.issue.number || inputs.pr }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/screens') && contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)) }}
   cancel-in-progress: true
 
 env:
@@ -66,7 +66,7 @@ jobs:
   ack:
     if: >-
       github.event.issue.pull_request && startsWith(github.event.comment.body, '/screens') &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -81,11 +81,11 @@ jobs:
 
   plan:
     # Only for "/screens" comments on pull requests by people with write access (the PR code is built and run),
-    # or from the Actions tab (write access as well).
+    # or from the Actions tab (write access as well). COLLABORATOR: see start in tests.yml.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body, '/screens') &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     permissions:
       contents: read

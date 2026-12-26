@@ -45,7 +45,7 @@ class FileStore(dir: File) : Store {
         queueFile.delete()
     }
 
-    /** From here on nothing is written: a sync that is just being cancelled must not bring back what the next account must not see. */
+    /** From here on nothing can be written: a sync that is just being cancelled must not bring back what the next account must not see. */
     @Synchronized fun close() {
         closed = true
     }
@@ -60,7 +60,7 @@ class FileStore(dir: File) : Store {
     }
 
     private fun <T> write(file: AtomicFile, type: KSerializer<T>, value: T) {
-        if (closed) return
+        if (closed) throw java.io.IOException("closed")
         val out = file.startWrite()
         try {
             out.write(AppJson.encodeToString(type, value).encodeToByteArray())
@@ -75,7 +75,7 @@ class FileStore(dir: File) : Store {
 internal const val LOG = "Wristlist"
 
 /** The signed-in account. */
-data class Account(val server: HttpUrl, val email: String, val token: String, val tokenId: String)
+data class Account(val server: HttpUrl, val email: String, val token: String, val tokenId: String, val userId: String)
 
 /**
  * After sign-in keeps only an API token of its own, never the password. The token is stored encrypted with a key
@@ -92,6 +92,10 @@ class AccountStore(context: Context) {
     val lastServer: String get() = prefs.getString("server", "").orEmpty()
     val lastEmail: String get() = prefs.getString("email", "").orEmpty()
 
+    /** [account] is the one whose tasks are stored here, even if its token can no longer be read. */
+    fun isLast(account: Account) = lastServer == account.server.toString() && prefs.getString("userId", null) == account.userId
+
+    /** Not for the main thread, see [save]. */
     fun load(): Account? {
         val stored = prefs.getString("token", null) ?: return null
         val server = lastServer.toHttpUrlOrNull() ?: return null
@@ -102,20 +106,24 @@ class AccountStore(context: Context) {
             android.util.Log.w(LOG, "Token no longer readable", e)
             return null
         }
-        return Account(server, lastEmail, token, prefs.getString("tokenId", "").orEmpty())
+        return Account(server, lastEmail, token, prefs.getString("tokenId", "").orEmpty(), prefs.getString("userId", "").orEmpty())
     }
 
+    /** Reads and writes the disk and the Keystore: not for the main thread. */
     fun save(account: Account) {
-        prefs.edit()
+        val saved = prefs.edit()
             .putString("server", account.server.toString())
             .putString("email", account.email)
             .putString("token", encrypt(account.token))
             .putString("tokenId", account.tokenId)
-            .apply()
+            .putString("userId", account.userId)
+            .commit()
+        if (!saved) throw java.io.IOException("account not saved")
     }
 
     fun clear() {
-        prefs.edit().remove("token").remove("tokenId").apply()
+        val name = device
+        prefs.edit().clear().putString("device", name).commit()
     }
 
     private fun key(): SecretKey {

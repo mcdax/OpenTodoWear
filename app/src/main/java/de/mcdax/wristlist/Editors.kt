@@ -1,12 +1,14 @@
 package de.mcdax.wristlist
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.DatePicker
 import androidx.wear.compose.material3.Dialog
@@ -29,15 +31,16 @@ internal data class DateChoice(val due: Due?, val recurrence: String? = null)
 internal fun Task.dated(choice: DateChoice): Task =
     copy(due = choice.due, recurrence = if (choice.due == null) null else choice.recurrence ?: recurrence)
 
-/** Another day at the same time. */
-internal fun Due?.on(day: LocalDate): Due = this?.copy(date = day.toString()) ?: Due(day.toString())
+/** The fields [dated] changes: a repetition that stays is not sent, it may have been changed elsewhere. */
+internal val DateChoice.fields: Set<Field>
+    get() = if (due == null || recurrence != null) setOf(Field.DUE, Field.RECURRENCE) else setOf(Field.DUE)
 
 @Composable
 internal fun DateDialog(
     visible: Boolean,
     onDismiss: () -> Unit,
     repo: Repository,
-    today: LocalDate,
+    clock: Clock,
     task: Task,
     deadline: Boolean,
     onSkip: (() -> Unit)? = null,
@@ -48,8 +51,13 @@ internal fun DateDialog(
         var problem by remember { mutableStateOf<Int?>(null) }
         var reading by remember { mutableStateOf<Job?>(null) }
         val scope = rememberCoroutineScope()
-        val current = if (deadline) parseDate(task.deadline) else parseDate(task.due?.date)
+        val list = rememberTransformingLazyColumnState()
+        val today = clock.today
+        val current = if (deadline) parseDate(task.deadline) else task.due?.moment(clock.zone)?.date
         val due = task.due.takeUnless { deadline }
+
+        /** Another day at the same time. */
+        fun at(day: LocalDate) = DateChoice(due?.on(day, clock.zone) ?: Due(day.toString()))
 
         fun choose(choice: DateChoice) {
             onChoice(choice)
@@ -73,7 +81,7 @@ internal fun DateDialog(
             }
         }
 
-        val input = rememberTextInput(::read)
+        val input = rememberTextInput(onText = ::read)
         val title = stringResource(if (deadline) R.string.deadline else R.string.date)
         val speak = stringResource(R.string.speak)
         val type = stringResource(R.string.type)
@@ -90,25 +98,28 @@ internal fun DateDialog(
         if (picking) {
             DatePicker(
                 initialDate = current ?: today,
-                onDatePicked = { choose(DateChoice(due.on(it))) },
+                onDatePicked = { choose(at(it)) },
                 minValidDate = minOf(today, current ?: today),
             )
             return@Dialog
         }
-        Page {
+        // Asked from further down, the answer would otherwise appear out of sight.
+        LaunchedEffect(message) { if (message != null) list.animateScrollToItem(0) }
+        Page(list) {
             title(title)
-            if (message != null) note(message, "message", error.takeIf { problem != null })
+            if (message != null) note(message, "message", error.takeIf { problem != null }, live = true)
             if (onSkip != null) button(postpone, icon = R.drawable.ic_next, value = postponeWhy) { onSkip(); onDismiss() }
-            input.speak?.let { s -> button(speak, icon = R.drawable.ic_mic, value = example) { s(example) } }
-            // With speech, typing moves to the end: on a small watch the quick choices should show without scrolling.
-            if (input.speak == null) button(type, icon = R.drawable.ic_keyboard, value = example) { input.type(example) }
-            button(todayText, icon = R.drawable.ic_today, iconColor = TodayColor) { choose(DateChoice(due.on(today))) }
-            button(tomorrow, icon = R.drawable.ic_next) { choose(DateChoice(due.on(today.plusDays(1)))) }
-            button(nextWeek, icon = R.drawable.ic_upcoming) {
-                choose(DateChoice(due.on(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)))))
-            }
+            val s = input.speak
+            if (s == null) button(type, icon = R.drawable.ic_keyboard, value = example) { input.type(example) }
+            // One row for both: on a small watch the quick choices should show without scrolling.
+            else pair("input", Action(speak, R.drawable.ic_mic) { s(example) }, Action(type, R.drawable.ic_keyboard) { input.type(example) })
+            fun PageScope.todayButton() = button(todayText, icon = R.drawable.ic_today, iconColor = TodayColor) { choose(at(today)) }
+            // What is due today already is opened to move it away.
+            if (current != today) todayButton()
+            button(tomorrow, icon = R.drawable.ic_next) { choose(at(today.plusDays(1))) }
+            button(nextWeek, icon = R.drawable.ic_upcoming) { choose(at(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)))) }
+            if (current == today) todayButton()
             button(pick, icon = R.drawable.ic_edit) { picking = true }
-            if (input.speak != null) button(type, icon = R.drawable.ic_keyboard) { input.type(example) }
             if (current != null) button(none, icon = R.drawable.ic_clear) { choose(DateChoice(null)) }
         }
     }
@@ -124,7 +135,7 @@ internal fun PriorityDialog(visible: Boolean, onDismiss: () -> Unit, current: In
             for (p in 1..NO_PRIORITY) {
                 button(
                     texts.priority(p), icon = R.drawable.ic_flag, iconColor = priorityColor(p),
-                    trailing = if (p == current) "✓" else null,
+                    selected = p == current,
                     colors = { if (p == current) ButtonDefaults.filledVariantButtonColors() else ButtonDefaults.filledTonalButtonColors() },
                 ) { onChoice(p); onDismiss() }
             }
@@ -139,11 +150,11 @@ internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, data: Snapsh
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         Page {
             title(title)
-            button(inbox, key = "none", icon = R.drawable.ic_inbox, trailing = if (current == null) "✓" else null) { onChoice(null); onDismiss() }
+            button(inbox, key = "none", icon = R.drawable.ic_inbox, selected = current == null) { onChoice(null); onDismiss() }
             projectTree(data.projects).forEach { (project, _) ->
                 button(
                     project.name, key = project.id, icon = R.drawable.ic_project, iconColor = listColor(project.color),
-                    trailing = if (project.id == current) "✓" else null,
+                    selected = project.id == current,
                 ) { onChoice(project.id); onDismiss() }
             }
         }

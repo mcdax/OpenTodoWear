@@ -1,9 +1,10 @@
 package de.mcdax.wristlist
 
 import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,75 +12,156 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** Signed in as [account], but [waiting] changes of the account before have not been sent yet. */
+data class Switching(val account: Account, val waiting: Int)
 
 /** The account on this watch and its data; one per process, shared by the app, tiles, complications and background sync. */
 class Session private constructor(val context: Context) {
     val accounts = AccountStore(context)
     val settings = SettingsStore.get(context)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** One sign-in, sign-out or switch at a time. */
+    private val lock = Mutex()
     private var accountScope: CoroutineScope? = null
     private var store = FileStore(context.filesDir)
+    private val current = MutableStateFlow<Repository?>(null)
+    private val known = MutableStateFlow(false)
+    private val asking = MutableStateFlow<Switching?>(null)
 
-    private val mutable = MutableStateFlow(accounts.load()?.let(::open))
+    /** Null while nobody is signed in, and until [ready]. */
+    val repository: StateFlow<Repository?> = current
+
+    /** The stored account has been read. */
+    val ready: StateFlow<Boolean> = known
+
+    /** Waits for an answer: [switchAccount] or [keepAccount]. */
+    val switching: StateFlow<Switching?> = asking
+
+    @Volatile var account: Account? = null
+        private set
 
     init {
+        // Reading the token needs the Keystore, which can take a while on a watch that has just started.
+        scope.launch(Dispatchers.IO) {
+            lock.withLock {
+                try {
+                    account = accounts.load()
+                    current.value = account?.let(::open)
+                } finally {
+                    known.value = true
+                }
+            }
+        }
         // Goals and accent colour are shown outside the app too.
         scope.launch { settings.flow.drop(1).collect { Surfaces.update(context) } }
     }
 
-    /** Null while nobody is signed in. */
-    val repository: StateFlow<Repository?> = mutable
-    var account: Account? = accounts.load()
-        private set
+    /** The signed-in account's data, once it is known whether there is one. */
+    suspend fun repository(): Repository? {
+        known.first { it }
+        return current.value
+    }
+
+    /** How long "Undo" is offered: longer for people who told the system that they need more time. */
+    fun undoMs(): Long = context.getSystemService(AccessibilityManager::class.java)
+        ?.getRecommendedTimeoutMillis(UNDO_MS.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS)?.toLong() ?: UNDO_MS
 
     private fun open(account: Account): Repository {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         accountScope = scope
         store = FileStore(context.filesDir)
-        val repo = Repository(store, Api(account.server, account.token), accounts.device, scope)
+        val repo = Repository(
+            store, Api(account.server, account.token), accounts.device, scope,
+            onWaiting = { BackgroundSync.sendLater(context, undoMs()) }, undoMs = ::undoMs,
+        )
+        scope.launch { repo.load() }
+        val states = repo.state.filter { it.loaded }
         // Tiles and complications show numbers from the lists; only ask the system to redraw when one of them changed.
-        scope.launch {
-            repo.state.filter { it.loaded }.map { Surfaces.content(repo) }.distinctUntilChanged().collect { Surfaces.update(context) }
-        }
+        scope.launch { states.map { Surfaces.content(repo) }.distinctUntilChanged().collect { Surfaces.update(context) } }
+        scope.launch { states.map { it.data.prefs.dayStart }.distinctUntilChanged().drop(1).collect { BackgroundSync.scheduleNewDay(context) } }
         return repo
     }
 
-    /** After signing in. The same account keeps what is stored and not sent yet, any other starts empty. */
-    fun start(account: Account) {
-        val same = accounts.lastServer == account.server.toString() && accounts.lastEmail == account.email
-        accountScope?.cancel()
-        store.close()
-        if (!same) store.clear()
-        accounts.save(account)
-        this.account = account
-        mutable.value = open(account)
+    /**
+     * After signing in. The same user keeps what is stored and not sent yet, anybody else starts empty; if that would
+     * lose changes, [switching] asks first. Throws [NotStored] if the account cannot be written.
+     */
+    suspend fun start(new: Account) = start(new, discard = false)
+
+    private suspend fun start(new: Account, discard: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
+        lock.withLock {
+            val same = accounts.isLast(new)
+            val waiting = if (same) 0 else store.queue().size
+            if (waiting > 0 && !discard) {
+                asking.value = Switching(new, waiting)
+                return@withLock
+            }
+            asking.value = null
+            val old = account
+            accountScope?.cancel()
+            store.close()
+            // Before the new account is written: a crash in between must not hand it the changes of the old one.
+            if (!same) store.clear()
+            try {
+                accounts.save(new)
+            } catch (e: Exception) {
+                current.value = old?.let(::open)
+                throw NotStored(e)
+            }
+            account = new
+            current.value = open(new).also { it.syncSoon() }
+            if (old != null && old.token != new.token) scope.launch { revoke(old) }
+        }
         BackgroundSync.schedule(context)
+    }
+
+    fun switchAccount() {
+        val to = asking.value?.account ?: return
+        scope.launch { runCatching { start(to, discard = true) }.onFailure { log("Account not switched", it) } }
+    }
+
+    fun keepAccount() {
+        val unused = asking.value?.account ?: return
+        asking.value = null
+        scope.launch { revoke(unused) }
     }
 
     fun setBackgroundSync(on: Boolean) {
         settings.update { it.copy(backgroundSync = on) }
-        BackgroundSync.schedule(context)
+        scope.launch { BackgroundSync.schedule(context) }
     }
 
     /** Signs out, on the server too if it can be reached; what was not sent is lost. */
-    suspend fun signOut() {
-        val old = account
-        val tokenId = old?.tokenId.orEmpty()
-        accountScope?.cancel()
-        mutable.value = null
-        account = null
-        accounts.clear()
-        store.close()
-        store.clear()
+    suspend fun signOut() = withContext(NonCancellable + Dispatchers.IO) {
+        val old = lock.withLock {
+            val old = account
+            accountScope?.cancel()
+            current.value = null
+            account = null
+            accounts.clear()
+            store.close()
+            store.clear()
+            old
+        }
         BackgroundSync.cancel(context)
         Surfaces.update(context)
-        if (old != null && tokenId.isNotEmpty()) {
-            withTimeoutOrNull(10_000) {
-                runCatching { Api(old.server, old.token).deleteToken(tokenId) }.onFailure { log("Token not removed", it) }
-            }
+        if (old != null) revoke(old)
+    }
+
+    /** Ends the access of a token this watch created; one the user typed in belongs to the user. */
+    private suspend fun revoke(account: Account) {
+        if (account.tokenId.isEmpty()) return
+        withTimeoutOrNull(10_000) {
+            runCatching { Api(account.server, account.token).deleteToken(account.tokenId) }.onFailure { log("Token not removed", it) }
         }
     }
 

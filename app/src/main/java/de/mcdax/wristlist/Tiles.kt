@@ -11,11 +11,7 @@ import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.DimensionBuilders.weight
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
-import androidx.wear.protolayout.ModifiersBuilders.Background
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
-import androidx.wear.protolayout.ModifiersBuilders.Corner
-import androidx.wear.protolayout.ModifiersBuilders.Modifiers
-import androidx.wear.protolayout.ModifiersBuilders.Semantics
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.ResourceBuilders.Resources
@@ -32,7 +28,10 @@ import androidx.wear.protolayout.material3.primaryLayout
 import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textEdgeButton
 import androidx.wear.protolayout.modifiers.LayoutModifier
+import androidx.wear.protolayout.modifiers.background
+import androidx.wear.protolayout.modifiers.clip
 import androidx.wear.protolayout.modifiers.contentDescription
+import androidx.wear.protolayout.modifiers.toProtoLayoutModifiers
 import androidx.wear.protolayout.types.LayoutColor
 import androidx.wear.protolayout.types.argb
 import androidx.wear.protolayout.types.layoutString
@@ -152,7 +151,7 @@ abstract class WristTile : TileService() {
     /** The low form of [numbersInRing]: numbers, a bar that fills up, a label. */
     internal fun MaterialScope.bar(value: Int, goal: Int, label: String, description: String): LayoutElement {
         fun line(part: Float, color: LayoutColor) = LayoutElementBuilders.Box.Builder().setWidth(weight(part)).setHeight(dp(BAR_DP))
-            .setModifiers(Modifiers.Builder().setBackground(Background.Builder().setColor(color.prop).setCorner(Corner.Builder().setRadius(dp(BAR_DP / 2)).build()).build()).build())
+            .setModifiers(LayoutModifier.background(color).clip(BAR_DP / 2).toProtoLayoutModifiers())
             .build()
         val done = share(value, goal)
         val bar = LayoutElementBuilders.Row.Builder().setWidth(expand())
@@ -161,7 +160,7 @@ abstract class WristTile : TileService() {
         if (done < 1f) bar.addContent(line(1f - done, colorScheme.surfaceContainerHigh))
         return LayoutElementBuilders.Column.Builder()
             .setWidth(expand())
-            .setModifiers(Modifiers.Builder().setSemantics(Semantics.Builder().setContentDescription(description).build()).build())
+            .setModifiers(LayoutModifier.contentDescription(description).toProtoLayoutModifiers())
             .addContent(text("$value/$goal".layoutString, typography = Typography.TITLE_LARGE, color = colorScheme.onSurface, maxLines = 1))
             .addContent(space(3f))
             .addContent(bar.build())

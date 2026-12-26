@@ -32,7 +32,7 @@
     <string name="no_deadline">Keine Deadline</string>
     <string name="repeats">wiederholt</string>
     <string name="postpone">Verschieben</string>
-    <string name="postpone_why">Zum nächsten Termin</string>
+    <string name="postpone_why">Diesen Termin auslassen</string>
     <string name="speak">Sprechen</string>
     <string name="type">Tippen</string>
     <string name="pick_date">Datum wählen</string>
@@ -79,7 +79,7 @@
     <string name="sign_in_phone">Am Handy anmelden</string>
     <string name="sign_in_watch">An der Uhr anmelden</string>
     <string name="server">Server</string>
-    <string name="server_example">todo.beispiel.de</string>
+    <string name="server_example">beispiel.de</string>
     <string name="email">E-Mail</string>
     <string name="password">Passwort</string>
     <string name="api_token">API-Token</string>
@@ -148,4 +148,14 @@
         <item quantity="one">%1$d Änderung wurde noch nicht gesendet und geht verloren.</item>
         <item quantity="other">%1$d Änderungen wurden noch nicht gesendet und gehen verloren.</item>
     </plurals>
+    <string name="error_read_only">Dieses Token darf nur lesen. Erstelle eines mit vollem Zugriff.</string>
+    <string name="not_saved">Die Uhr konnte das nicht speichern</string>
+    <string name="switch_question">Konto wechseln?</string>
+    <string name="phone_expired">Der Code ist abgelaufen</string>
+    <string name="ok">OK</string>
+    <string name="remove_labels">Labels entfernen?</string>
+    <string name="is_done">erledigt</string>
+    <string name="is_open">offen</string>
+    <string name="undo_task">Rückgängig: „%1$s“</string>
+    <string name="not_saved_why">Die Änderung wurde nicht übernommen. Vielleicht ist der Speicher voll.</string>
 </resources>

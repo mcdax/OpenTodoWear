@@ -15,11 +15,13 @@ advertising, no crash reporting and no tracking. It connects only to the server 
 ## What the app stores on your watch
 
 - Your tasks, projects, labels and filters, changes not yet sent, and the settings of the app.
-- The address of your server and an access token for it, encrypted with a key from the Android Keystore. Your password
-  is never stored.
+- The address of your server, your e-mail address or name, and an access token. The token is encrypted with a key from
+  the Android Keystore; the rest is in the app's private storage, which other apps cannot read. Your password is never
+  stored.
 
-This data stays on the watch. It is excluded from Android backups. Signing out deletes the tasks and the token and
-revokes the token on the server if it can be reached. Uninstalling the app deletes everything on the watch.
+This data stays on the watch. It is excluded from Android backups. Signing out deletes all of it except the
+app's settings and revokes the token on the server if it can be reached. An API token that you entered yourself is not
+revoked: you manage it on your server. Uninstalling the app deletes everything on the watch.
 
 ## What the app sends, and to whom
 
@@ -27,7 +29,8 @@ The app connects to the OpenTodo server that you enter. It sends your e-mail add
 two-factor code when you sign in, and your changes when it syncs. How that server handles your data is up to its
 operator.
 
-Unencrypted connections (`http://`) are only accepted for servers in your home network.
+Unencrypted connections (`http://`) are only accepted for servers with a private address, such as those in your home network
+or in a VPN.
 
 ## Signing in on the phone
 

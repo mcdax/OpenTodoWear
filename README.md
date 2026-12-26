@@ -17,8 +17,8 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
   next date.
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
   so it understands the same as in the web app, in the same languages. Check and change the result before saving.
-- **Change tasks:** name, date and time, deadline, priority, project, description, sub-tasks. "Tomorrow", "Next week"
-  and "Postpone" are one tap away.
+- **Change tasks:** date and time, deadline, priority; add sub-tasks. "Tomorrow", "Next week" and "Postpone" are one tap
+  away. Name, description, project and labels can be set while adding a task.
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
 - **Two tiles:** progress of the day, and daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
@@ -26,7 +26,8 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
   watch itself, no other server is involved. Two-factor codes and API tokens work too.
 - English and German; five accent colours; no analytics, no tracking.
 
-Not possible on the watch: comments, reminders, assigning tasks, and creating projects, labels or filters. If your
+Not possible on the watch: comments, reminders, assigning tasks, and creating projects or filters. If you say a
+reminder or time spent while adding a task, the whole sentence is kept in its description. If your
 account uses end-to-end encryption, the app says so: it cannot read encrypted texts.
 
 ## Install
@@ -42,7 +43,7 @@ You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.2
 
 Updates install over it the same way and keep everything.
 
-`https://` is required, except for servers in the home network.
+`https://` is required, except for servers with a private address (such as `192.168.…` or a VPN like Tailscale).
 
 ## Build
 

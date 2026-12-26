@@ -17,6 +17,8 @@ Only the band of rows within BAND of the radius around the centre counts: at the
 scrolls in and out through the edge, which every scrolling list does and the review accepts. What counts are
 items cut off at the sides.
 Failing frames are saved with the offending pixels in red.
+Play also rejects pages that scroll without showing it: a page must have the scroll indicator at the right edge
+(indicator()) in at least one frame if it scrolls.
 """
 import io
 import math
@@ -60,6 +62,7 @@ MIN_PIXELS = 4       # fewer offending pixels are rounding noise of an edge that
 SURFACE_AT = 0.98    # where surface() looks for the colour, fraction of the radius: outside the labels' reach
 STEP = 0.25          # scroll step, fraction of the display
 MAX_FRAMES = 30
+INDICATOR = (0.955, 0.985)  # where the scroll indicator is, fractions of the radius
 
 
 def background(img):
@@ -114,6 +117,20 @@ def mark(img, bad):
     return img
 
 
+def indicator(img):
+    """Whether something is drawn where the scroll indicator is: in the middle of the right edge, further out than
+    any button of a list."""
+    img = img.convert("RGB")
+    w, h = img.size
+    cx, cy, r = (w - 1) / 2, (h - 1) / 2, min(w, h) / 2
+    bg = background(img)
+    px = img.load()
+    found = [1 for y in range(int(cy - 0.2 * r), int(cy + 0.2 * r)) for x in range(int(cx + 0.9 * r), w)
+             if INDICATOR[0] < math.hypot(x - cx, y - cy) / r < INDICATOR[1]
+             and max(abs(a - b) for a, b in zip(px[x, y], bg)) > TOLERANCE]
+    return len(found) >= 20
+
+
 def shows(pattern):
     """Whether the screen is really the one to check: a text or content description matches `pattern`."""
     return screens.find_bounds(screens.ui_dump(), pattern) is not None
@@ -142,7 +159,7 @@ def main():
                     failures.append(f"{label}: {screen['shows']!r} is not on screen")
                     print(f"FAIL {label}: {screen['shows']!r} is not on screen", flush=True)
                     continue
-                previous, worst = None, 0
+                previous, worst, scrolls = None, 0, False
                 for frame in range(MAX_FRAMES):
                     png = screens.screencap()
                     if png == previous:
@@ -150,6 +167,7 @@ def main():
                     previous = png
                     img = Image.open(io.BytesIO(png))
                     bad = outside(img)
+                    scrolls = scrolls or indicator(img)
                     checked += 1
                     if len(bad) >= MIN_PIXELS:
                         worst = max(worst, len(bad))
@@ -160,16 +178,19 @@ def main():
                     screens.sh(f"input swipe {size // 2} {int(size * (0.5 + STEP / 2))} {size // 2 + 1}"
                                f" {int(size * (0.5 - STEP / 2))} 700")
                     time.sleep(0.9)
+                if frame > 1 and not scrolls:
+                    worst = 1
+                    failures.append(f"{label}: scrolls without a scroll indicator")
                 print(f"{'FAIL' if worst else 'ok  '} {label}: {frame + 1} frames", flush=True)
     finally:
         screens.reset_display()
     print(f"\n{checked} frames checked")
     if failures:
-        print(f"{len(failures)} frames with content outside the round display:")
+        print(f"{len(failures)} failures:")
         for f in failures:
             print("  " + f)
         sys.exit(1)
-    print("All content inside the round display.")
+    print("All content inside the round display, with a scroll indicator where a page scrolls.")
 
 
 if __name__ == "__main__":

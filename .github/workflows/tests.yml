@@ -49,7 +49,7 @@ concurrency:
   # Every PR comment starts this workflow; only real "/test" runs share a group with the push runs of the same pull
   # request (a newer push or "/test" cancels the older run), so other comments (e.g. "/screens") cannot cancel a test.
   # Comments by people without write access get a group of their own and cannot cancel anything.
-  group: tests-${{ github.event.pull_request.number || github.event.issue.number || inputs.ref }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/test') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) }}
+  group: tests-${{ github.event.pull_request.number || github.event.issue.number || inputs.ref }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/test') && contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)) }}
   cancel-in-progress: true
 
 env:
@@ -62,11 +62,12 @@ jobs:
   # Finds the commit, marks it pending and reacts to "/test". Writes, so it only uses the API: no checkout.
   start:
     # Every push to a pull request (from a fork with a read-only token), or a "/test" comment by someone with write
-    # access (the PR code is built and run), or the Actions tab.
+    # access (the PR code is built and run), or the Actions tab. In a repository of a user, as this one is, every
+    # collaborator has write access. In an organisation that would not follow: ask for the permission itself then.
     if: >-
       github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body, '/test') &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     permissions:
       contents: read

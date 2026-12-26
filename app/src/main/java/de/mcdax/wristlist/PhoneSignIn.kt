@@ -164,8 +164,11 @@ internal class SignInServer(address: InetAddress, private val page: ByteArray, p
 /** What the page's requests lead to: signs in, asks for the second factor in between, and reports problems in words. */
 internal class PageSignIn(private val words: (SignInError) -> String, private val onDone: (Account) -> Unit) {
     private var code: SignInStep.Code? = null
+    private var signedIn = false
 
     suspend fun answer(request: PageRequest): PageAnswer {
+        // One code signs in once; the page may ask again if the first answer did not reach it.
+        if (signedIn) return PageAnswer("done")
         val waiting = code
         return try {
             when {
@@ -187,6 +190,7 @@ internal class PageSignIn(private val words: (SignInError) -> String, private va
     }
 
     private fun done(account: Account): PageAnswer {
+        signedIn = true
         onDone(account)
         return PageAnswer("done")
     }

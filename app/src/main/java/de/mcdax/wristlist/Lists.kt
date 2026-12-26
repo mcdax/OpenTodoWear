@@ -41,18 +41,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
+import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun rememberTexts(): Texts {
@@ -132,23 +135,34 @@ internal fun HomeScreen(
     val signIn = stringResource(R.string.sign_in_again)
     val signInWhy = stringResource(R.string.sign_in_again_why)
     val encrypted = stringResource(R.string.encrypted)
+    val signedOut = state.problem == Problem.SIGNED_OUT
+    // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
+    LaunchedEffect(signedOut) { if (signedOut && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
     Page(list) {
-        if (state.problem == Problem.SIGNED_OUT) {
+        if (signedOut) {
             button(signIn, icon = R.drawable.ic_logout, value = signInWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onSignIn)
         }
-        button(add, key = "add", icon = R.drawable.ic_add, colors = { ButtonDefaults.buttonColors() }, onClick = onAdd)
+        // Narrow, so that it may sit high in the round display and leaves room for the lists.
+        head { modifier ->
+            Box(modifier, contentAlignment = Alignment.Center) {
+                CompactButton(
+                    onClick = onAdd,
+                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null, Modifier.size(ButtonDefaults.ExtraSmallIconSize)) },
+                ) { Text(add, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
         if (status != null) note(status, "status")
         if (data.encrypted) note(encrypted)
         listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
         listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
-        button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = Color(0xFFC9AAFF)) {
-            onList(ListRef(ListKind.UPCOMING))
-        }
         if (favourites.isNotEmpty()) {
             heading(favouritesTitle, "favourites")
             favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
         }
         heading(more, "more")
+        button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = Color(0xFFC9AAFF)) {
+            onList(ListRef(ListKind.UPCOMING))
+        }
         if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
         if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
         if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
@@ -217,6 +231,12 @@ internal fun ListScreen(
         repo.seenRestored()
     }
     val unknown = ref.kind == ListKind.VIEW && ref.id !in data.viewTasks || data.syncedAt == 0L && rows.isEmpty()
+    // "Add task" was there before the tasks: the list would keep it in place and put them above, out of sight.
+    var filled by remember { mutableStateOf(!unknown) }
+    LaunchedEffect(unknown) {
+        if (!unknown && !filled) list.scrollToItem(0)
+        filled = !unknown
+    }
     val empty = when {
         unknown && state.problem != null -> stringResource(R.string.needs_connection)
         unknown -> stringResource(R.string.loading)
@@ -225,7 +245,8 @@ internal fun ListScreen(
         else -> stringResource(R.string.empty_list)
     }
     val add = stringResource(R.string.add_task)
-    Page(list, edge = { EdgeAction(add, R.drawable.ic_add, onClick = onAdd) }) {
+    val accent = MaterialTheme.colorScheme.primary
+    Page(list) {
         title(texts.title(ref, data))
         if (rows.isEmpty()) note(empty, "empty")
         rows.forEachIndexed { i, row ->
@@ -236,6 +257,7 @@ internal fun ListScreen(
                 }
             }
         }
+        button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
     }
 }
 
@@ -272,10 +294,12 @@ internal fun TaskRow(
             CheckCircle(task, ticked, Modifier.fillMaxHeight()) {
                 ticked = true
                 // Not tied to this screen: leaving it right away must not lose the tick.
-                repo.launch {
-                    delay(TICK_MS)
-                    repo.complete(task.id)
-                }
+                repo.launch { repo.complete(task.id, linger = TICK_MS) }
+            }
+            // Still here: not saved, or taken back at once.
+            if (ticked) LaunchedEffect(Unit) {
+                delay(TICK_MS * 4)
+                ticked = false
             }
             Column(Modifier.weight(1f).padding(top = 8.dp, bottom = 8.dp, end = 14.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
@@ -296,6 +320,8 @@ internal fun TaskRow(
 internal fun CheckCircle(task: Task, ticked: Boolean, modifier: Modifier = Modifier, onTick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.complete_task, task.title)
+    val done = stringResource(if (ticked) R.string.is_done else R.string.is_open)
+    val state = listOfNotNull(done, rememberTexts().priority(task.priority).takeIf { task.priority < NO_PRIORITY }).joinToString(", ")
     val ring = priorityColor(task.priority)
     val fill by animateColorAsState(if (ticked) ring else ring.copy(alpha = if (task.priority < NO_PRIORITY) 0.18f else 0f), label = "tick")
     Box(
@@ -305,7 +331,11 @@ internal fun CheckCircle(task: Task, ticked: Boolean, modifier: Modifier = Modif
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 onTick()
             }
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                stateDescription = state
+                toggleableState = ToggleableState(ticked)
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(22.dp).background(fill, CircleShape).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {

@@ -20,8 +20,8 @@ screens, tiles, complications  ──read──▶  Repository.state  ◀──l
 | Server | `Api.kt` | The OpenTodo REST API: requests, answers, stable error codes. The only file that talks to the server. |
 | Data | `Model.kt` | Tasks, projects, labels, filters, completions, and the queued changes (`Op`). |
 | | `TaskLogic.kt` | What a list contains and in which order, repeating tasks, postponing, goals. Plain Kotlin. |
-| | `Store.kt` | Reads and writes the snapshot and the queue. |
-| | `Session.kt` | The account; encrypts the token with a Keystore key. |
+| | `Store.kt` | Reads and writes the snapshot, the queue and the account; encrypts the token with a Keystore key. |
+| | `Session.kt` | Who is signed in: loads the account, changes it, signs out. |
 | | `Repository.kt` | The state every screen reads. Applies changes at once, queues, sends and replays them; undo. |
 | | `BackgroundSync.kt` | Syncing while the app is closed (WorkManager), and the start of the next day. |
 | Sign-in | `SignIn.kt` | Password → API token, with two-factor code; why it failed. |
@@ -38,8 +38,14 @@ screens, tiles, complications  ──read──▶  Repository.state  ◀──l
 
 1. A screen calls `Repository`, which turns the change into an `Op`, writes the queue and applies it to the state.
 2. The queue is sent in order. No connection: it stays and is sent later, also with the app closed.
-3. The server refuses a change: it is dropped, the lists are loaded again and a dialog says so.
+3. The server refuses a change for good: it is dropped and noted in the snapshot, the lists are loaded again and a
+   dialog says so, after a restart if need be.
 4. Whenever the lists are loaded, the changes still queued are applied on top of them.
+
+Nothing is shown as done before it is written to the queue; if that fails, a dialog says so. A new task keeps the same
+`Idempotency-Key` and content however often it is sent, so a lost answer never creates it twice.
+
+Signing in as somebody else while changes are waiting asks first, since they belong to the other account.
 
 Ticking off waits seven seconds before it is sent, so "Undo" needs no request.
 

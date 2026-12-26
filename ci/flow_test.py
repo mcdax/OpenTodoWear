@@ -127,9 +127,9 @@ def tick_off_and_undo():
     shown("^Overdue$")
     tap("^Complete “Send invoice to Alex”$")
     # At once and without scrolling: the button is only there for a few seconds.
-    x1, y1, x2, y2 = shown("^Undo$")
+    x1, y1, x2, y2 = shown("^Undo “Send invoice to Alex”$")
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-    gone("^Undo$")
+    gone("^Undo “")
     shown("^Send invoice to Alex$")
     time.sleep(UNDO_SECONDS + 3)
     if tasks()["Send invoice to Alex"].get("completed_at"):
@@ -238,6 +238,17 @@ def sign_out():
     wait_for("token still on the server", lambda: len(api.call("GET", "/tokens")["tokens"]) == tokens - 1, 20)
     if screens.stored_lists():
         raise RuntimeError("the lists are still stored on the watch")
+
+
+@step
+def access_removed():
+    """A token removed on the server: the watch says so at the top of the menu, where it is seen without scrolling."""
+    screens.sign_in(SERVER)
+    for token in api.call("GET", "/tokens")["tokens"]:
+        if token["name"].startswith("Wristlist"):
+            api.call("DELETE", f"/tokens/{token['id']}", {})  # a write with the session cookie needs a JSON body
+    open_app()
+    shown("^Sign in again$", 30)
 
 
 def clickable_right():

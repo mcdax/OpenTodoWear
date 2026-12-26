@@ -39,7 +39,8 @@ class ApiTest {
     @Test
     fun `only changed fields are sent, and an empty date is sent as null`() = runBlocking {
         api.patch("a b", setOf(Field.DUE), Task("a b", title = "x", priority = 1))
-        assertEquals("""PATCH /todo/api/v1/tasks/a%20b Bearer secret {"due":null,"recurrence":null}""", requests.single())
+        assertEquals("""PATCH /todo/api/v1/tasks/a%20b Bearer secret {"due":null}""", requests.single())
+        assertEquals("""{"due":null,"recurrence":null}""", patchBody(setOf(Field.DUE, Field.RECURRENCE), Task("")).toString())
         assertEquals("""{"deadline":"2026-01-02","priority":2}""", patchBody(setOf(Field.DEADLINE, Field.PRIORITY), Task("", priority = 2, deadline = "2026-01-02")).toString())
         assertEquals(
             """{"title":"T","project_id":"p","due":{"date":"2026-01-02","time":"09:00"},"labels":["l"]}""",
@@ -58,6 +59,32 @@ class ApiTest {
         assertThrows(NotOpenTodo::class.java) { runBlocking { api.projects() } }
         status = 502
         assertTrue(assertThrows(ApiError::class.java) { runBlocking { api.projects() } }.temporary)
+    }
+
+    @Test
+    fun `http is for the own network only`() {
+        fun own(ip: String) = ownNetwork(java.net.InetAddress.getByName(ip))
+        for (ip in listOf("192.168.1.5", "10.0.0.1", "172.16.3.4", "127.0.0.1", "169.254.1.1", "100.64.0.1", "fd00::1", "fe80::1", "::1")) assertTrue(ip, own(ip))
+        for (ip in listOf("8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:db8::1")) assertTrue(ip, !own(ip))
+    }
+
+    @Test
+    fun `a token that may only read is turned away`() {
+        val address = "http://127.0.0.1:${server.address.port}/todo"
+        body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"read"}}"""
+        assertEquals(SignInError.READ_ONLY, signInError(assertThrows(Exception::class.java) { runBlocking { signInToken(address, "t") } }))
+        body = body.replace("read", "write")
+        assertEquals("u", runBlocking { signInToken(address, "t") }.userId)
+    }
+
+    @Test
+    fun `one code on the watch signs in once`() = runBlocking {
+        val address = "http://127.0.0.1:${server.address.port}/todo"
+        body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"write"}}"""
+        val accounts = ArrayList<Account>()
+        val page = PageSignIn({ it.name }) { accounts += it }
+        repeat(2) { assertEquals("done", page.answer(PageRequest(address, token = "t")).state) }
+        assertEquals(1, accounts.size)
     }
 
     @Test

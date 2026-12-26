@@ -180,6 +180,21 @@ def tap_text(pattern, size):
     raise RuntimeError(f"no node with text {pattern!r}")
 
 
+def scroll_to_end(size):
+    """Swipes up until two swipes in a row changed nothing on screen, so the same step works on every display."""
+    width, height = dims(size)
+    previous, unchanged = ui_dump(), 0
+    for _ in range(40):
+        sh(f"input swipe {width // 2} {int(height * 0.8)} {width // 2} {int(height * 0.35)} 700")
+        time.sleep(0.6)
+        now = ui_dump()
+        unchanged = unchanged + 1 if now == previous else 0
+        if unchanged == 2:
+            return
+        previous = now
+    raise RuntimeError("the list never ends")
+
+
 def run_step(step, size):
     kind, *a = step
     width, height = dims(size)
@@ -191,6 +206,8 @@ def run_step(step, size):
         sh(f"input swipe {x(a[0])} {y(a[1])} {min(x(a[2]), width - 2)} {y(a[3])} {a[4]}")
     elif kind == "tap_text":
         tap_text(a[0], size)
+    elif kind == "to_end":
+        scroll_to_end(size)
     elif kind == "back":
         sh("input keyevent BACK")
     elif kind == "sleep":
@@ -275,7 +292,9 @@ def prepare(apk):
     """Installs the APK without any data, English UI, display on."""
     subprocess.run(["adb", "-s", SERIAL, "uninstall", PKG], capture_output=True)
     adb("install", "-r", apk)
-    sh(f"cmd locale set-app-locales {PKG} --locales en-US")
+    # Languages per app exist since Android 13; the older images are in English anyway.
+    if int(sh("getprop ro.build.version.sdk")) >= 33:
+        sh(f"cmd locale set-app-locales {PKG} --locales en-US")
     # Keep the display fully on: otherwise it dims after a few seconds and the screenshots come out grey,
     # and the first tap would only wake it instead of reaching the app.
     sh("svc power stayon true; settings put system screen_off_timeout 1800000; input keyevent WAKEUP")

@@ -28,9 +28,10 @@ class RepositoryTest {
 
     private class MemoryStore(var base: Snapshot? = null, var ops: List<Op> = emptyList()) : Store {
         override fun snapshot() = base
+        var full = false
         override fun save(snapshot: Snapshot) { base = snapshot }
         override fun queue() = ops
-        override fun saveQueue(ops: List<Op>) { this.ops = ops }
+        override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); this.ops = ops }
         override fun clear() { base = null; ops = emptyList() }
     }
 
@@ -45,7 +46,11 @@ class RepositoryTest {
         var labels = emptyList<Label>()
         var pages = ArrayDeque<Changes>()
         var keepOpen = false
-        private val keys = HashMap<String, Task>()
+        var encrypted = false
+        var done = emptyList<Done>()
+        var parsed: Parsed? = null
+        private val keys = HashMap<String, Pair<Task, Task>>()
+        private val labelKeys = HashSet<String>()
 
         private fun change(text: String, block: () -> Unit) {
             fail?.let { throw it }
@@ -56,10 +61,10 @@ class RepositoryTest {
         }
         private fun <T> read(value: T): T { fail?.let { throw it }; return value }
 
-        override suspend fun me() = read(Me("me", "Me", keepOpen, false))
+        override suspend fun me() = read(Me("me", "Me", keepOpen, encrypted))
         override suspend fun openTasks() = read(tasks)
         override suspend fun task(id: String) = read(tasks.first { it.id == id })
-        override suspend fun doneSince(date: String, zone: String) = read(emptyList<Done>())
+        override suspend fun doneSince(date: String, zone: String) = read(done)
         override suspend fun projects() = read(emptyList<Project>())
         override suspend fun sections() = read(emptyList<Section>())
         override suspend fun labels() = read(labels)
@@ -69,16 +74,22 @@ class RepositoryTest {
         override suspend fun parse(line: String, today: String, now: String): Parsed {
             fail?.let { throw it }
             calls += "parse $line $today $now"
+            parsed?.let { return it }
             return Parsed(line.substringBefore(" tomorrow"), ParsedFields(due = Due("2026-03-12"), labels = listOf(ParsedLabel(null, "new"))))
         }
-        override suspend fun createLabel(name: String): String {
-            change("label $name") { labels = labels + Label("label-$name", name) }
+        override suspend fun createLabel(name: String, key: String): String {
+            change("label $name") {
+                if (labels.any { it.name == name } && key !in labelKeys) throw ApiError(400, "exists", "")
+                if (labelKeys.add(key)) labels = labels + Label("label-$name", name)
+            }
             return "label-$name"
         }
         override suspend fun create(task: Task, key: String): Task {
             var made: Task? = null
             change("create ${task.title}") {
-                made = keys.getOrPut(key) { task.copy(id = "id-${keys.size + 1}").also { tasks = tasks + it } }
+                val (sent, kept) = keys.getOrPut(key) { task to task.copy(id = "id-${keys.size + 1}").also { tasks = tasks + it } }
+                if (sent.copy(position = 0.0) != task.copy(position = 0.0)) throw ApiError(409, "idempotency_conflict", "")
+                made = kept
             }
             return made!!
         }
@@ -88,7 +99,8 @@ class RepositoryTest {
         override suspend fun completeOccurrence(id: String, date: String, at: Long) = occurrence("done", id, date)
         override suspend fun skipOccurrence(id: String, date: String) = occurrence("skip", id, date)
         private fun occurrence(what: String, id: String, date: String) = change("$what $id $date") {
-            if (tasks.first { it.id == id }.due?.date != date) throw ApiError(400, "not_an_occurrence", "")
+            val task = tasks.first { it.id == id }
+            if (task.due?.date != date || !task.canSkip) throw ApiError(400, "not_an_occurrence", "")
             val next = LocalDate.parse(date).plusDays(1).toString()
             tasks = tasks.map { if (it.id == id) it.copy(due = Due(next)) else it }
         }
@@ -98,6 +110,9 @@ class RepositoryTest {
         store, server, "device", scope, clock = { start + currentTime }, zone = { zone }, locale = { Locale.US },
         io = StandardTestDispatcher(testScheduler),
     )
+
+    /** For a repository that only syncs when the test asks for it. */
+    private val nothingInBackground = CoroutineScope(Job().apply { cancel() })
 
     private val Repository.titles get() = state.value.data.tasks.map { it.title }
     private val refused = ApiError(400, "invalid", "no")
@@ -284,5 +299,144 @@ class RepositoryTest {
         assertEquals(AccountPrefs(weekStart = "mon"), repo.state.value.data.prefs)
         assertEquals("h", store.base?.generation)
         assertNotNull(repo.progress())
+    }
+
+    @Test
+    fun `changing a task whose answer got lost neither loses nor doubles it`() = runTest {
+        val server = Server()
+        val repo = repository(server, scope = nothingInBackground)
+        repo.add(Task("", title = "Milk"), listOf("shop"))
+        val temp = repo.state.value.data.tasks.single().id
+        server.refuse = "create" to IOException("lost before it arrived")
+        assertFalse(repo.sync())
+        server.refuse = null
+        server.loseAnswer = true
+        assertFalse(repo.sync())
+        repo.edit(temp, setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        assertEquals(1, repo.state.value.data.tasks.single().priority)
+        assertTrue(repo.sync())
+        assertNull(repo.state.value.refused)
+        assertEquals(listOf("Milk" to 1), server.tasks.map { it.title to it.priority })
+        assertEquals("one label", 1, server.labels.size)
+    }
+
+    @Test
+    fun `a line is read once, however often it is sent`() = runTest {
+        val server = Server().apply { fail = IOException() }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.addLine("Milk tomorrow", Task(""))
+        repo.sync()
+        server.fail = null
+        server.loseAnswer = true // of the label
+        assertFalse(repo.sync())
+        server.parsed = Parsed("Something else")
+        assertTrue(repo.sync())
+        assertEquals(1, server.calls.count { it.startsWith("parse") })
+        assertEquals(listOf("Milk"), server.tasks.map { it.title })
+        assertEquals(listOf("label-new"), server.tasks.single().labels)
+        assertEquals(1, server.labels.size)
+    }
+
+    @Test
+    fun `a refused change is still reported after a restart`() = runTest {
+        val server = Server(listOf(Task("a", title = "A")))
+        val store = MemoryStore()
+        val repo = repository(server, store, nothingInBackground)
+        repo.sync()
+        server.refuse = "patch" to refused
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.sync()
+        val again = repository(server, store)
+        again.load()
+        assertEquals("A", again.state.value.refused?.title)
+        again.seenRefused()
+        assertTrue(store.base!!.refused.isEmpty())
+    }
+
+    @Test
+    fun `a change that cannot be written is not shown as done`() = runTest {
+        val store = MemoryStore(Snapshot(tasks = listOf(Task("a", title = "A")), syncedAt = 1))
+        val repo = repository(Server(), store)
+        repo.load()
+        store.full = true
+        assertFalse(repo.saved { repo.complete("a") })
+        assertFalse(repo.saved { repo.add(Task("", title = "B")) })
+        assertEquals(listOf("A"), repo.titles)
+        assertNull(repo.state.value.undo)
+        assertEquals(0, repo.state.value.pending)
+        assertTrue(repo.state.value.notSaved)
+        repo.seenNotSaved()
+        store.full = false
+        assertTrue(repo.saved { repo.complete("a") })
+        assertFalse(repo.state.value.notSaved)
+    }
+
+    @Test
+    fun `a repeating task added and ticked off offline only finishes its first date`() = runTest {
+        val server = Server().apply { fail = IOException() }
+        val repo = repository(server)
+        repo.addLine("Water plants every day", Task(""))
+        repo.complete(repo.state.value.data.tasks.single().id)
+        testScheduler.advanceTimeBy(UNDO_MS)
+        server.fail = null
+        server.parsed = Parsed("Water plants", ParsedFields(due = Due(today), recurrence = "every day"))
+        assertTrue(repo.sync())
+        assertEquals(listOf("2026-03-12"), server.tasks.map { it.due?.date })
+    }
+
+    @Test
+    fun `a rule that counts from completion is completed, not skipped`() = runTest {
+        val server = Server(listOf(Task("r", title = "R", due = Due(today), recurrence = "every 3 days after completion")))
+        val repo = repository(server)
+        repo.sync()
+        repo.skip("r")
+        assertEquals(0, repo.state.value.pending)
+        repo.complete("r")
+        testScheduler.advanceTimeBy(UNDO_MS)
+        assertTrue(repo.sync())
+        assertEquals("complete r", server.calls.last())
+        assertNull(repo.state.value.refused)
+    }
+
+    @Test
+    fun `an account that becomes encrypted keeps the changes and says so`() = runTest {
+        val server = Server(listOf(Task("a", title = "A")))
+        val repo = repository(server)
+        repo.sync()
+        server.encrypted = true
+        server.refuse = "patch" to ApiError(409, "encryption_enabled", "")
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.sync()
+        assertTrue(repo.state.value.data.encrypted)
+        assertEquals(1, repo.state.value.pending)
+        assertNull(repo.state.value.refused)
+        server.encrypted = false
+        server.refuse = null
+        assertTrue(repo.sync())
+        assertFalse(repo.state.value.data.encrypted)
+        assertEquals(1, server.tasks.single().priority)
+    }
+
+    @Test
+    fun `what others finish in shared projects does not count`() = runTest {
+        val server = Server().apply { done = listOf(Done("a", start, "me"), Done("b", start, "somebody"), Done("c", start)) }
+        val repo = repository(server)
+        repo.sync()
+        assertEquals(listOf("a", "c"), repo.state.value.data.done.map { it.id })
+    }
+
+    @Test
+    fun `a tick is saved at once but stays visible for a moment`() = runTest {
+        val store = MemoryStore(Snapshot(tasks = listOf(Task("a", title = "A")), syncedAt = 1))
+        val repo = repository(Server(listOf(Task("a", title = "A"))), store)
+        repo.load()
+        repo.complete("a", linger = 350)
+        assertEquals(1, store.ops.size)
+        assertEquals(listOf("A"), repo.titles)
+        testScheduler.advanceTimeBy(351)
+        runCurrent()
+        assertTrue(repo.titles.isEmpty())
+        repo.undo()
+        assertEquals(listOf("A"), repo.titles)
     }
 }

@@ -117,6 +117,8 @@ def step_seconds(step):
     try:
         if step[0] == "swipe":
             return float(step[5]) / 1000 + 1.2
+        if step[0] == "to_end":
+            return 25.0
         if step[0] == "sleep":
             return float(step[1])
         return STEP_SECONDS.get(step[0], 1.3)

@@ -51,6 +51,9 @@ import java.net.InetAddress
 
 private const val WIFI_WAIT_MS = 20_000L
 
+/** A code left on the screen should not work for ever. */
+private const val CODE_VALID_MS = 5 * 60_000L
+
 /** Shows a QR code that opens the sign-in page on the phone, and finishes by itself once the phone has sent it. */
 @Composable
 internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
@@ -58,27 +61,34 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     val texts = rememberTexts()
     var attempt by remember { mutableIntStateOf(0) }
     var url by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(attempt) {
-        failed = false
+        failed = null
         withWifi(context) { address ->
             if (address == null) {
-                failed = true
+                failed = R.string.phone_no_wifi
                 return@withWifi
             }
             val finished = CompletableDeferred<Account>()
             val signIn = PageSignIn(texts::error) { finished.complete(it) }
-            val page = withContext(Dispatchers.IO) { page(context, session).encodeToByteArray() }
+            val page = withContext(Dispatchers.IO) { page(context).encodeToByteArray() }
             val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
             val job = launch { server.serve() }
             if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
             url = server.url
             try {
-                val account = finished.await()
+                val account = withTimeoutOrNull(CODE_VALID_MS) { finished.await() }
+                if (account == null) {
+                    failed = R.string.phone_expired
+                    return@withWifi
+                }
                 // The page still has to get its answer before this screen and the server disappear.
                 kotlinx.coroutines.delay(700)
+                failed = R.string.phone_expired
                 session.start(account)
+            } catch (e: NotStored) {
+                failed = R.string.not_saved
             } finally {
                 url = null
                 job.cancel()
@@ -90,14 +100,14 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     val current = url
     if (current != null) CodePage(current) else {
         val wait = stringResource(R.string.phone_wait)
-        val none = stringResource(R.string.phone_no_wifi)
+        val problem = failed?.let { stringResource(it) }
         val title = stringResource(R.string.sign_in_phone)
         val again = stringResource(R.string.try_again)
         val watch = stringResource(R.string.sign_in_watch)
         Page {
             title(title)
-            note(if (failed) none else wait, "state")
-            if (failed) {
+            note(problem ?: wait, "state")
+            if (problem != null) {
                 button(again, icon = R.drawable.ic_sync) { attempt++ }
                 button(watch, icon = R.drawable.ic_keyboard, onClick = onWatch)
             }
@@ -128,7 +138,7 @@ private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines
     }
 }
 
-private fun page(context: Context, session: Session): String {
+private fun page(context: Context): String {
     val names = mapOf(
         "page_title" to R.string.page_title, "page_intro" to R.string.page_intro, "page_done" to R.string.page_done,
         "page_lost" to R.string.page_lost, "page_key" to R.string.page_key, "server" to R.string.server,
@@ -136,12 +146,8 @@ private fun page(context: Context, session: Session): String {
         "api_token" to R.string.api_token, "code_why" to R.string.code_why, "sign_in" to R.string.sign_in,
         "signing_in" to R.string.signing_in, "use_token" to R.string.use_token, "use_password" to R.string.use_password,
     ).mapValues { context.getString(it.value) }
-    val last = mapOf(
-        "last_server" to session.accounts.lastServer.removePrefix("https://").removeSuffix("/"),
-        "last_email" to session.accounts.lastEmail.takeIf { '@' in it }.orEmpty(),
-    )
     val html = context.assets.open("signin.html").use { it.readBytes().decodeToString() }
-    return fillPage(html, names + last, context.resources.configuration.locales[0].language)
+    return fillPage(html, names, context.resources.configuration.locales[0].language)
 }
 
 @Composable

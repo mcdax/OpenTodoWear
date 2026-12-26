@@ -114,6 +114,16 @@ class TaskLogicTest {
     }
 
     @Test
+    fun `another day keeps the time on the watch's clock`() {
+        assertEquals(Due("2026-03-20", "09:00"), Due("2026-03-11", "09:00").on(LocalDate.of(2026, 3, 20), zone))
+        // 20:00 in New York is 1:00 on the next day in Berlin.
+        val newYork = Due("2026-01-10", "20:00", "America/New_York")
+        val moved = newYork.on(LocalDate.of(2026, 1, 20), zone)
+        assertEquals(Due("2026-01-19", "20:00", "America/New_York"), moved)
+        assertEquals(LocalDate.of(2026, 1, 20), moved.moment(zone)?.date)
+    }
+
+    @Test
     fun `progress counts what is done and what is left`() {
         val at = { d: Long, h: Int -> today.plusDays(d).atTime(h, 0).atZone(zone).toInstant().toEpochMilli() }
         val s = Snapshot(
@@ -201,5 +211,30 @@ class TaskLogicTest {
         assertEquals(listOf("new"), other.newLabels)
         assertTrue(other.task.due != null)
         assertFalse(other.task.labels.contains("new"))
+    }
+
+    @Test
+    fun `nothing the server read in a line gets lost`() {
+        val fields = ParsedFields(
+            due = Due("2026-03-12"), recurrence = "every week", deadline = "2026-03-15", evening = true, dayPart = "morning",
+            estimateMinutes = 30, links = listOf("https://example.com"), spentMinutes = 5,
+        )
+        val task = draft("the whole line", Parsed("Call", fields), Task("")).task
+        assertEquals(listOf("Call", "2026-03-12", "every week", "2026-03-15", true, "morning", 30),
+            listOf(task.title, task.due?.date, task.recurrence, task.deadline, task.evening, task.dayPart, task.estimateMinutes))
+        assertEquals("https://example.com\nthe whole line", task.description)
+        // "someday" wins over the day of the list.
+        val someday = draft("x", Parsed("X", ParsedFields(start = "someday")), Task("", due = Due("2026-03-11"))).task
+        assertEquals(null to "someday", someday.due to someday.start)
+    }
+
+    @Test
+    fun `dark project colours are lightened until they can be seen`() {
+        for (hex in listOf("#000000", "#383838", "#22a06b", "#0000ff")) {
+            val c = listColor(hex)!!
+            val lum = { x: Float -> if (x <= 0.04045f) x / 12.92f else Math.pow((x + 0.055) / 1.055, 2.4).toFloat() }
+            val light = 0.2126f * lum(c.red) + 0.7152f * lum(c.green) + 0.0722f * lum(c.blue)
+            assertTrue(hex, (light + 0.05f) / (0.0168f + 0.05f) >= 2.9f)
+        }
     }
 }

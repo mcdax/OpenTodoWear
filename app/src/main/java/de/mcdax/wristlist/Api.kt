@@ -26,6 +26,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.net.InetAddress
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -50,6 +51,17 @@ data class ParsedFields(
     @SerialName("project_id") val projectId: String? = null,
     val labels: List<ParsedLabel> = emptyList(),
     val recurrence: String? = null,
+    val deadline: String? = null,
+    val start: String? = null,
+    val evening: Boolean = false,
+    @SerialName("day_part") val dayPart: String? = null,
+    val energy: JsonElement? = null,
+    @SerialName("estimate_minutes") val estimateMinutes: Int? = null,
+    /** Web addresses the server took out of the title. */
+    val links: List<String> = emptyList(),
+    // The watch cannot set these two; it only needs to know that they were in the line.
+    val reminders: List<JsonElement> = emptyList(),
+    @SerialName("spent_minutes") val spentMinutes: Int? = null,
 )
 
 /** A label in a typed line; without an [id] it does not exist yet. */
@@ -59,7 +71,8 @@ data class ParsedLabel(val id: String? = null, val name: String = "")
 /** One page of the account's change log. */
 data class Changes(val prefs: Map<String, String>, val cursor: Long, val generation: String, val hasMore: Boolean)
 
-data class Me(val id: String, val name: String, val keepOpenSubtasks: Boolean, val encrypted: Boolean)
+/** [canWrite]: false for an access token that may only read. */
+data class Me(val id: String, val name: String, val keepOpenSubtasks: Boolean, val encrypted: Boolean, val canWrite: Boolean = true)
 
 /** The server calls the app needs once it is signed in; an interface so that tests can play the server. */
 interface Backend {
@@ -74,7 +87,8 @@ interface Backend {
     suspend fun viewTasks(id: String): List<Task>
     suspend fun changes(device: String, cursor: Long): Changes
     suspend fun parse(line: String, today: String, now: String): Parsed
-    suspend fun createLabel(name: String): String
+    /** [key]: the same for every attempt, so that a label is not created twice when an answer gets lost. */
+    suspend fun createLabel(name: String, key: String): String
     suspend fun create(task: Task, key: String): Task
     suspend fun patch(id: String, fields: Set<Field>, from: Task)
     suspend fun complete(id: String, at: Long)
@@ -93,7 +107,24 @@ internal val httpClient: OkHttpClient by lazy {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
+        // The name in the address may look like the home network and still lead elsewhere: checked again where the
+        // connection really goes, before anything is sent.
+        .addNetworkInterceptor { chain ->
+            val address = chain.connection()?.route()?.socketAddress?.address
+            if (!chain.request().isHttps && (address == null || !ownNetwork(address))) throw InsecureConnection()
+            chain.proceed(chain.request())
+        }
         .build()
+}
+
+/** Plain http to a server outside the own network. */
+class InsecureConnection : IOException("http is only used in the own network")
+
+/** Private, link-local and loopback addresses, and those of a VPN such as Tailscale (100.64.0.0/10). */
+internal fun ownNetwork(address: InetAddress): Boolean {
+    if (address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress) return true
+    val b = address.address.map { it.toInt() and 0xff }
+    return if (b.size == 4) b[0] == 100 && b[1] in 64..127 else b[0] and 0xfe == 0xfc
 }
 
 internal class Answer(val body: JsonElement, val cookie: String?)
@@ -161,11 +192,13 @@ class Api(private val server: HttpUrl, token: String) : Backend {
     override suspend fun me(): Me {
         val me = call("GET", "me") as? JsonObject ?: throw NotOpenTodo()
         val user = me["user"] as? JsonObject ?: throw NotOpenTodo()
+        val auth = me["auth"] as? JsonObject
         return Me(
             id = user.text("id").orEmpty(),
             name = user.text("name").orEmpty().ifBlank { user.text("email").orEmpty() },
             keepOpenSubtasks = me.text("keep_open_subtasks") == "true",
             encrypted = (me["encryption"] as? JsonObject)?.text("enabled") == "true",
+            canWrite = auth?.text("scope") != "read" && auth?.text("writes_allowed") != "false",
         )
     }
 
@@ -178,7 +211,7 @@ class Api(private val server: HttpUrl, token: String) : Backend {
         items<Task>(call("GET", "tasks", query = mapOf("completed_after" to date, "timezone" to zone)), "tasks")
             // A skipped date of a repeating task is closed, but nobody did anything.
             .filter { !it.skipped && it.deletedAt == null }
-            .mapNotNull { t -> t.completedAt?.let { Done(t.id, it) } }
+            .mapNotNull { t -> t.completedAt?.let { Done(t.id, it, t.completedBy ?: t.assigneeId) } }
 
     override suspend fun projects(): List<Project> = items(call("GET", "projects"), "projects")
     override suspend fun sections(): List<Section> = items(call("GET", "sections"), "sections")
@@ -204,8 +237,9 @@ class Api(private val server: HttpUrl, token: String) : Backend {
             put("now", now)
         }))
 
-    override suspend fun createLabel(name: String): String {
-        val answer = call("POST", "labels", buildJsonObject { put("name", name) }) as? JsonObject
+    override suspend fun createLabel(name: String, key: String): String {
+        val body = buildJsonObject { put("name", name) }
+        val answer = call("POST", "labels", body, headers = mapOf("Idempotency-Key" to key)) as? JsonObject
         return answer?.text("id") ?: (answer?.get("label") as? JsonObject)?.text("id") ?: throw NotOpenTodo()
     }
 
@@ -272,14 +306,17 @@ internal fun createBody(t: Task): JsonObject = buildJsonObject {
     if (t.due != null) put("due", dueJson(t.due))
     t.deadline?.let { put("deadline", it) }
     t.recurrence?.let { put("recurrence", it) }
+    t.start?.let { put("start", it) }
+    if (t.evening) put("evening", true)
+    t.dayPart?.let { put("day_part", it) }
+    t.energy?.let { put("energy", it) }
+    t.estimateMinutes?.let { put("estimate_minutes", it) }
     if (t.labels.isNotEmpty()) put("labels", buildJsonArray { t.labels.forEach { add(it) } })
 }
 
 internal fun patchBody(fields: Set<Field>, from: Task): JsonObject = buildJsonObject {
-    if (Field.DUE in fields) {
-        put("due", dueJson(from.due))
-        put("recurrence", from.recurrence)
-    }
+    if (Field.DUE in fields) put("due", dueJson(from.due))
+    if (Field.RECURRENCE in fields) put("recurrence", from.recurrence)
     if (Field.DEADLINE in fields) put("deadline", from.deadline)
     if (Field.PRIORITY in fields) put("priority", from.priority)
 }

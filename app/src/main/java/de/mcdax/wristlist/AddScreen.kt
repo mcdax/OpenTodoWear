@@ -5,15 +5,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-private enum class Part { DATE, DEADLINE, PRIORITY, PROJECT }
+private enum class Part { NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT }
 
 /**
  * Adds a task in two steps: say or type it, then check what was understood and change it if needed. Without a
@@ -24,6 +30,8 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
     val data = state.data
     var line by rememberSaveable { mutableStateOf(testLine) }
     // JSON, so that the draft survives the input screen and the watch falling asleep.
@@ -32,8 +40,8 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     var part by rememberSaveable { mutableStateOf<Part?>(null) }
     val draft = remember(saved) { saved?.let { AppJson.decodeFromString<Draft>(it) } }
     val defaults = remember(ref, parentId) {
-        val parent = data.tasks.firstOrNull { it.id == parentId }
-        if (parent != null) Task(id = "", parentId = parentId, projectId = parent.projectId, sectionId = parent.sectionId)
+        val parent = data.tasks.firstOrNull { it.id == parentId?.let(repo::currentId) }
+        if (parent != null) Task(id = "", parentId = parent.id, projectId = parent.projectId, sectionId = parent.sectionId)
         else defaultsFor(ref, clock.today)
     }
 
@@ -55,8 +63,6 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     }
 
     val input = rememberTextInput { line = it; saved = null; offline = false }
-    val renamed = rememberTextInput { text -> change { it.copy(task = it.task.copy(title = text)) } }
-    val described = rememberTextInput { text -> change { it.copy(task = it.task.copy(description = text)) } }
 
     val title = stringResource(if (parentId != null) R.string.add_subtask else R.string.add_task)
     val save = stringResource(R.string.save)
@@ -91,32 +97,43 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     }
 
     fun finish(block: suspend () -> Unit) {
-        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        repo.launch(block)
-        onDone()
+        if (saving) return
+        saving = true
+        scope.launch {
+            if (repo.saved(block)) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onDone()
+            } else saving = false
+        }
     }
 
     if (draft == null) {
-        Page(edge = {
-            // Not everybody wants to wait for the server; the line is complete either way.
-            EdgeAction(save, R.drawable.ic_check, enabled = offline) { finish { repo.addLine(text, defaults) } }
-        }) {
+        Page {
             title(title)
             button(text, key = "line", icon = R.drawable.ic_edit) { input.type(title) }
-            note(if (offline) offlineNote else reading, "state")
+            // Not everybody wants to wait for the server; the line is complete either way.
+            button(save, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) {
+                finish { repo.addLine(text, defaults) }
+            }
+            note(if (offline) offlineNote else reading, "state", live = true)
         }
         return
     }
 
     val task = draft.task
-    Page(edge = { EdgeAction(save, R.drawable.ic_check) { finish { repo.add(task, draft.newLabels) } } }) {
+    val names = task.labels.mapNotNull { id -> data.labels.firstOrNull { it.id == id }?.name } + draft.newLabels
+    Page {
         title(title)
-        button(task.title, key = "name", icon = R.drawable.ic_edit) { renamed.type(name) }
+        button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today, iconColor = TodayColor.takeIf { task.due != null },
             value = listOfNotNull(task.due?.moment(clock.zone)?.let { texts.moment(it, clock.today) } ?: none, repeats.takeIf { task.recurrence != null })
                 .joinToString(" · "),
         ) { part = Part.DATE }
+        // Name and date are what has to be checked; everything below is optional.
+        button(save, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) {
+            finish { repo.add(task, draft.newLabels) }
+        }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
             val p = data.projects.firstOrNull { it.id == task.projectId }
@@ -124,18 +141,30 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
                 part = Part.PROJECT
             }
         }
-        val names = task.labels.mapNotNull { id -> data.labels.firstOrNull { it.id == id }?.name } + draft.newLabels
-        if (names.isNotEmpty()) {
-            button(labels, icon = R.drawable.ic_label, value = names.joinToString(", "), trailing = "✕") {
-                change { it.copy(task = it.task.copy(labels = emptyList()), newLabels = emptyList()) }
-            }
-        }
+        if (names.isNotEmpty()) button(labels, icon = R.drawable.ic_label, value = names.joinToString(", ")) { part = Part.LABELS }
         button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
-        button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { described.type(description) }
+        button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { part = Part.DESCRIPTION }
     }
 
-    DateDialog(part == Part.DATE, { part = null }, repo, clock.today, task, deadline = false) { c -> change { it.copy(task = it.task.dated(c)) } }
-    DateDialog(part == Part.DEADLINE, { part = null }, repo, clock.today, task, deadline = true) { c ->
+    TextDialog(part == Part.NAME, { part = null }, name, task.title, required = true) { t -> change { it.copy(task = it.task.copy(title = t)) } }
+    TextDialog(part == Part.DESCRIPTION, { part = null }, description, task.description, required = false) { t ->
+        change { it.copy(task = it.task.copy(description = t)) }
+    }
+    AlertDialog(
+        visible = part == Part.LABELS,
+        onDismissRequest = { part = null },
+        title = { Text(stringResource(R.string.remove_labels), textAlign = TextAlign.Center) },
+        text = { Text(names.joinToString(", "), textAlign = TextAlign.Center) },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(onClick = {
+                part = null
+                change { it.copy(task = it.task.copy(labels = emptyList()), newLabels = emptyList()) }
+            })
+        },
+        dismissButton = { AlertDialogDefaults.DismissButton(onClick = { part = null }) },
+    )
+    DateDialog(part == Part.DATE, { part = null }, repo, clock, task, deadline = false) { c -> change { it.copy(task = it.task.dated(c)) } }
+    DateDialog(part == Part.DEADLINE, { part = null }, repo, clock, task, deadline = true) { c ->
         change { it.copy(task = it.task.copy(deadline = c.due?.date)) }
     }
     PriorityDialog(part == Part.PRIORITY, { part = null }, task.priority) { p -> change { it.copy(task = it.task.copy(priority = p)) } }

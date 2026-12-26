@@ -1,6 +1,7 @@
 package de.mcdax.wristlist
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import kotlinx.coroutines.CancellationException
@@ -30,7 +32,7 @@ internal fun WelcomeScreen(onPhone: () -> Unit, onWatch: () -> Unit) {
 
 /** Server, e-mail and password (or an API token) typed on the watch. */
 @Composable
-internal fun SignInScreen(session: Session, onDone: (Account) -> Unit) {
+internal fun SignInScreen(session: Session) {
     var server by rememberSaveable { mutableStateOf(session.accounts.lastServer.removePrefix("https://").removeSuffix("/")) }
     var email by rememberSaveable { mutableStateOf(session.accounts.lastEmail.takeIf { '@' in it }.orEmpty()) }
     // Not saved: a password does not belong in the system's saved state.
@@ -41,6 +43,7 @@ internal fun SignInScreen(session: Session, onDone: (Account) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<SignInError?>(null) }
     val scope = rememberCoroutineScope()
+    val list = rememberTransformingLazyColumnState()
     val texts = rememberTexts()
 
     fun run(block: suspend () -> Unit) {
@@ -64,9 +67,9 @@ internal fun SignInScreen(session: Session, onDone: (Account) -> Unit) {
 
     val serverInput = rememberTextInput { server = it.filterNot(Char::isWhitespace); error = null }
     val emailInput = rememberTextInput { email = it.filterNot(Char::isWhitespace); error = null }
-    val passwordInput = rememberTextInput { password = it; error = null }
+    val passwordInput = rememberTextInput(trim = false) { password = it; error = null }
     val tokenInput = rememberTextInput { token = it.filterNot(Char::isWhitespace); error = null }
-    val codeInput = rememberTextInput { typed -> code?.let { step -> run { onDone(signInCode(step, typed)) } } }
+    val codeInput = rememberTextInput { typed -> code?.let { step -> run { session.start(signInCode(step, typed)) } } }
 
     val title = stringResource(R.string.sign_in)
     val serverTitle = stringResource(R.string.server)
@@ -85,25 +88,27 @@ internal fun SignInScreen(session: Session, onDone: (Account) -> Unit) {
     if (code != null) {
         Page {
             title(codeTitle)
-            note(if (busy) signingIn else problem ?: codeWhy, "state", red.takeIf { problem != null && !busy })
+            note(if (busy) signingIn else problem ?: codeWhy, "state", red.takeIf { problem != null && !busy }, live = true)
             button(codeTitle, key = "code", icon = R.drawable.ic_keyboard, enabled = !busy, colors = { ButtonDefaults.buttonColors() }) { codeInput.type(codeTitle) }
         }
         return
     }
     val ready = server.isNotEmpty() && if (withToken) token.isNotEmpty() else email.isNotEmpty() && password.isNotEmpty()
-    Page(edge = {
+    // The button is at the end, the answer at the top.
+    LaunchedEffect(busy, error) { if (busy || error != null) list.animateScrollToItem(0) }
+    Page(list, edge = {
         EdgeAction(title, enabled = ready && !busy) {
             run {
-                if (withToken) onDone(signInToken(server, token))
+                if (withToken) session.start(signInToken(server, token))
                 else when (val step = signIn(server, email, password)) {
-                    is SignInStep.Done -> onDone(step.account)
+                    is SignInStep.Done -> session.start(step.account)
                     is SignInStep.Code -> code = step
                 }
             }
         }
     }) {
         title(title)
-        if (busy) note(signingIn, "state") else if (problem != null) note(problem, "state", red)
+        if (busy) note(signingIn, "state", live = true) else if (problem != null) note(problem, "state", red, live = true)
         button(serverTitle, icon = R.drawable.ic_server, value = server.ifEmpty { serverExample }, enabled = !busy) { serverInput.type(serverTitle) }
         if (withToken) {
             button(tokenTitle, icon = R.drawable.ic_key, value = if (token.isEmpty()) none else "••••••••", enabled = !busy) { tokenInput.type(tokenTitle) }
