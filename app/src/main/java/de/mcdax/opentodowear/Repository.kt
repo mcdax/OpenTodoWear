@@ -215,6 +215,8 @@ class Repository(
 
     /** Reads a line; IOException if that needs the server and it cannot be reached. */
     suspend fun parse(line: String): Parsed {
+        // Without the key only the server could read the line, and that of an encrypted account must not see it.
+        if (mutable.value.halted || key == null && backend.me().encrypted) throw IOException("locked")
         val (today, now) = lineTime()
         return content.parse(line, today, now)
     }
@@ -557,16 +559,20 @@ class Repository(
         use(new)
     }
 
-    /**
-     * Gets the key of an encrypted account with its [passphrase], which goes nowhere. Throws [WrongPassphrase] or
-     * [UnusableKeySet].
-     */
-    suspend fun unlock(passphrase: String) {
+    /** See [unlockAccount]; also throws [NotStored]. */
+    suspend fun unlock(passphrase: String) = unlock(unlockAccount(backend, passphrase))
+
+    /** [new]: null if the account turned out not to be encrypted any more. */
+    suspend fun unlock(new: AccountKey?) {
         load()
-        val keySet = backend.keySet()
-        if (keySet != null) {
-            val bytes = withContext(Dispatchers.Default) { unlock(keySet, passphrase) }
-            syncLock.withLock { replaceKey(AccountKey(bytes, keySet.createdAt)) }
+        if (new != null) syncLock.withLock {
+            try {
+                replaceKey(new)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw NotStored(e)
+            }
         }
         syncSoon()
     }

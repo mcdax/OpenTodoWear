@@ -110,7 +110,8 @@ abstract class WristTile : TileService() {
         // The app's own accent, not the watch face's colours: it is the same list in the app and here.
         val colors = tileColors(wristColors(SettingsStore.get(this).flow.value.accent))
         val layout = materialScope(this, device, allowDynamicTheme = false, defaultColorScheme = colors) {
-            if (progress == null) signedOut() else primaryLayout(
+            if (repo == null || progress == null) closed(R.string.tile_signed_out, R.string.sign_in)
+            else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock) else primaryLayout(
                 titleSlot = { text(leftToday(progress).layoutString, maxLines = 1) },
                 mainSlot = { main(progress) },
                 bottomSlot = {
@@ -134,10 +135,11 @@ abstract class WristTile : TileService() {
     private fun leftToday(progress: Progress): String =
         if (progress.leftToday == 0) getString(R.string.all_done) else resources.getQuantityString(R.plurals.left_today, progress.leftToday, progress.leftToday)
 
-    private fun MaterialScope.signedOut() = primaryLayout(
+    /** Nothing to show before the user has done something in the app. */
+    private fun MaterialScope.closed(why: Int, what: Int) = primaryLayout(
         titleSlot = { text(getString(R.string.app_name).layoutString) },
-        mainSlot = { text(getString(R.string.tile_signed_out).layoutString, typography = Typography.BODY_LARGE, maxLines = 4) },
-        bottomSlot = { textEdgeButton(onClick = open()) { text(getString(R.string.sign_in).layoutString) } },
+        mainSlot = { text(getString(why).layoutString, typography = Typography.BODY_LARGE, color = colorScheme.onSurface, maxLines = 4) },
+        bottomSlot = { textEdgeButton(onClick = open()) { text(getString(what).layoutString) } },
     )
 
     /** Comes back to this tile as [tapped]. */

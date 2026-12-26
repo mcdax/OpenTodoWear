@@ -10,7 +10,7 @@ import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUp
 /** What is shown outside the app: tiles and complications. */
 internal object Surfaces {
     /** Everything they show; they are only redrawn when it changes. */
-    fun content(repo: Repository): Any = Triple(repo.progress(), repo.now().today, repo.state.value.undo)
+    fun content(repo: Repository): Any = listOf(repo.progress(), repo.now().today, repo.state.value.undo, repo.state.value.locked)
 
     fun update(context: Context) {
         for (tile in listOf(TasksTile::class.java, DayTile::class.java, GoalsTile::class.java)) {
@@ -29,11 +29,4 @@ internal object Surfaces {
         if (list != null) intent.putExtra(MainActivity.EXTRA_LIST, list.name)
         return PendingIntent.getActivity(context, list?.ordinal ?: -1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
-}
-
-/** Progress for a tile or complication, or null while nobody is signed in. */
-internal suspend fun currentProgress(context: Context): Progress? {
-    val repo = Session.get(context).repository() ?: return null
-    repo.load()
-    return repo.progress()
 }

@@ -17,8 +17,6 @@ import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
-import javax.crypto.Cipher
-import javax.crypto.spec.SecretKeySpec
 
 /** An end-to-end encrypted account: what the server gets to see, and when the watch stops. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -31,12 +29,6 @@ class EncryptedTest {
     private class MemoryKeys(var key: AccountKey? = null) : KeyStorage {
         override fun loadKey() = key
         override fun saveKey(key: AccountKey?) { this.key = key }
-    }
-
-    private fun keySet(passphrase: String, since: Long): KeySet {
-        val salt = ByteArray(16) { 7 }
-        val wrap = Cipher.getInstance("AESWrap").apply { init(Cipher.WRAP_MODE, SecretKeySpec(passphraseKey(passphrase, salt, 600_000), "AES")) }
-        return KeySet(1, 1, toBase64(salt), 600_000, toBase64(wrap.wrap(SecretKeySpec(accountKey, "AES"))), since)
     }
 
     /** Keeps the tasks it gets through the change log, as they come. */
@@ -170,7 +162,7 @@ class EncryptedTest {
 
     @Test
     fun `nothing is loaded or sent before the passphrase is there`() = runTest {
-        val server = SealedServer().apply { keySet = keySet("grüne Äpfel", 9) }
+        val server = SealedServer().apply { keySet = keySet(accountKey, "grüne Äpfel", 9) }
         val keys = MemoryKeys()
         val repo = repository(server, keys)
         repo.addLine("Buy flowers", Task(""))
@@ -237,5 +229,25 @@ class EncryptedTest {
         repo.sync()
         assertTrue(server.calls.isEmpty())
         assertTrue(repo.state.value.locked)
+    }
+
+    @Test
+    fun `the preview of a typed line does not reach the server either`() = runTest {
+        suspend fun refused(repo: Repository) = assertTrue(runCatching { repo.parse("Buy flowers") }.exceptionOrNull() is IOException)
+        // Not known to the watch yet, then locked.
+        val server = SealedServer()
+        val repo = repository(server, MemoryKeys())
+        refused(repo)
+        repo.sync()
+        refused(repo)
+        // Unlocked, but the server says that there is no encryption any more.
+        val other = SealedServer()
+        val stopped = repository(other)
+        stopped.sync()
+        assertEquals("Buy flowers", stopped.parse("Buy flowers tomorrow").title)
+        other.encrypted = false
+        stopped.sync()
+        refused(stopped)
+        assertTrue(server.calls.isEmpty() && other.calls.isEmpty())
     }
 }

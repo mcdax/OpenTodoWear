@@ -62,9 +62,19 @@ private const val WIFI_WAIT_MS = 20_000L
 /** A code left on the screen should not work for ever. */
 private const val CODE_VALID_MS = 5 * 60_000L
 
-/** Shows a QR code that opens the sign-in page on the phone, and finishes by itself once the phone has sent it. */
+/** What the phone is asked for, and what happens with it. */
+internal sealed interface PhoneTask {
+    val session: Session
+
+    data class SignIn(override val session: Session) : PhoneTask
+
+    /** Only the passphrase of [account]. */
+    data class Unlock(override val session: Session, val repo: Repository, val account: Account, val onDone: () -> Unit) : PhoneTask
+}
+
+/** Shows a QR code that opens the page on the phone, and finishes by itself once the phone has sent what is needed. */
 @Composable
-internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
+internal fun PhoneScreen(task: PhoneTask, onWatch: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val texts = rememberTexts()
@@ -79,7 +89,7 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
             try {
                 withWifi(context) { address ->
                     failed = if (address == null) R.string.phone_no_wifi else {
-                        serveSignIn(context, session, address, texts) { url = it }
+                        servePage(context, task, address, texts) { url = it }
                         R.string.phone_expired
                     }
                 }
@@ -99,9 +109,9 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     if (current != null) CodePage(current) else {
         val wait = stringResource(R.string.phone_wait)
         val problem = failed?.let { stringResource(it) }
-        val title = stringResource(R.string.sign_in_phone)
+        val title = stringResource(if (task is PhoneTask.Unlock) R.string.unlock else R.string.sign_in_phone)
         val again = stringResource(R.string.try_again)
-        val watch = stringResource(R.string.sign_in_watch)
+        val watch = stringResource(if (task is PhoneTask.Unlock) R.string.unlock_watch else R.string.sign_in_watch)
         Page {
             title(title)
             note(problem ?: wait, "state", live = true)
@@ -113,33 +123,44 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     }
 }
 
-/** Shows a code with [onUrl] until the phone has signed in with it or it has expired. */
+/** Shows a code with [onUrl] until the phone has finished with it or it has expired. */
 @OptIn(ExperimentalCoroutinesApi::class)
-private suspend fun serveSignIn(context: Context, session: Session, address: InetAddress, texts: Texts, onUrl: (String?) -> Unit) = coroutineScope {
-    val finished = CompletableDeferred<Account>()
+private suspend fun servePage(context: Context, task: PhoneTask, address: InetAddress, texts: Texts, onUrl: (String?) -> Unit) = coroutineScope {
+    val finished = CompletableDeferred<Pair<Account, AccountKey?>>()
     var used = false
-    val signIn = PageSignIn(texts::error) { if (!finished.complete(it)) session.unused(it) }
-    val page = withContext(Dispatchers.IO) { page(context).encodeToByteArray() }
+    val unlock = task as? PhoneTask.Unlock
+    val session = task.session
+    // Finished on the phone just as this screen was left.
+    fun late(account: Account, key: AccountKey?) {
+        if (unlock == null) session.unused(account) else unlock.repo.launch { unlock.repo.unlock(key) }
+    }
+    val signIn = PageSignIn(texts::error, unlock?.account, session::unused) { account, key ->
+        if (!finished.complete(account to key)) late(account, key)
+    }
+    val page = withContext(Dispatchers.IO) { page(context, unlock != null).encodeToByteArray() }
     val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
     val job = launch { server.serve() }
     if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
     onUrl(server.url)
     try {
-        val account = withTimeoutOrNull(CODE_VALID_MS) { finished.await() } ?: return@coroutineScope
+        val (account, key) = withTimeoutOrNull(CODE_VALID_MS) { finished.await() } ?: return@coroutineScope
         used = true
-        // Signed in on the server: not to be stopped any more.
+        // The phone was told that it is done: not to be stopped any more.
         withContext(NonCancellable) {
             // The page still has to get its answer before this screen and the server disappear.
             delay(700)
-            session.start(account)
+            if (unlock == null) session.start(account, key) else {
+                unlock.repo.unlock(key)
+                unlock.onDone()
+            }
         }
     } finally {
         onUrl(null)
         job.cancel()
         server.close()
-        // Signed in on the phone just as this screen was left.
+        signIn.close()
         finished.cancel()
-        if (!used && !finished.isCancelled) session.unused(finished.getCompleted())
+        if (!used && !finished.isCancelled) finished.getCompleted().let { (account, key) -> late(account, key) }
     }
 }
 
@@ -166,14 +187,17 @@ private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines
     }
 }
 
-private fun page(context: Context): String {
+private fun page(context: Context, unlock: Boolean): String {
     val names = mapOf(
-        "page_title" to R.string.page_title, "page_intro" to R.string.page_intro, "page_done" to R.string.page_done,
+        "page_title" to if (unlock) R.string.page_unlock_title else R.string.page_title,
+        "page_intro" to if (unlock) R.string.page_unlock else R.string.page_intro, "page_done" to R.string.page_done,
         "page_lost" to R.string.page_lost, "page_key" to R.string.page_key, "server" to R.string.server,
         "server_example" to R.string.server_example, "email" to R.string.email, "password" to R.string.password,
         "api_token" to R.string.api_token, "code_why" to R.string.code_why, "sign_in" to R.string.sign_in,
         "signing_in" to R.string.signing_in, "use_token" to R.string.use_token, "use_password" to R.string.use_password,
-    ).mapValues { context.getString(it.value) }
+        "page_unlock" to R.string.page_unlock, "passphrase" to R.string.passphrase, "unlock" to R.string.unlock,
+        "unlocking" to R.string.unlocking, "later" to R.string.later,
+    ).mapValues { context.getString(it.value) } + ("step" to if (unlock) "passphrase" else "account")
     val html = context.assets.open("signin.html").use { it.readBytes().decodeToString() }
     return fillPage(html, names, context.resources.configuration.locales[0].language)
 }

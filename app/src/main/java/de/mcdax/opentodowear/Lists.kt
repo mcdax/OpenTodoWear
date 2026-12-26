@@ -45,10 +45,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
 import androidx.wear.compose.material3.CompactButton
@@ -123,6 +126,7 @@ internal fun HomeScreen(
     onSettings: () -> Unit,
     onFocus: () -> Unit,
     onSignIn: () -> Unit,
+    onUnlock: () -> Unit,
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
@@ -139,16 +143,25 @@ internal fun HomeScreen(
     val status = statusText(state)
     val signIn = stringResource(R.string.sign_in_again)
     val signInWhy = stringResource(R.string.sign_in_again_why)
-    val encrypted = stringResource(R.string.encrypted)
+    val unlock = stringResource(R.string.unlock)
+    val lockedWhy = stringResource(R.string.unlock_enter)
+    val encryptionOff = stringResource(R.string.encryption_off)
+    val encryptionOffWhy = stringResource(R.string.encryption_off_why)
+    var goOn by remember { mutableStateOf(false) }
     val focus = rememberFocus(repo, state)
     val timer by remember { derivedStateOf { focus.value.onHome() } }
     val focusPrefs = remember(data.prefs) { FocusPrefs(data.prefs.focus) }
     val signedOut = state.problem == Problem.SIGNED_OUT
+    val halted = state.halted
     // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
-    LaunchedEffect(signedOut) { if (signedOut && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
+    LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
     Page(list) {
         if (signedOut) {
             button(signIn, icon = R.drawable.ic_logout, value = signInWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onSignIn)
+        } else if (state.encryptionOff) {
+            button(encryptionOff, icon = R.drawable.ic_lock, value = encryptionOffWhy, colors = { ButtonDefaults.buttonColors() }) { goOn = true }
+        } else if (state.locked) {
+            button(unlock, icon = R.drawable.ic_lock, value = lockedWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onUnlock)
         }
         // Narrow, so that it may sit high in the round display and leaves room for the lists.
         head { modifier ->
@@ -159,26 +172,38 @@ internal fun HomeScreen(
                 ) { Text(add, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
-        if (data.encrypted) note(encrypted)
         if (timer) focusEntry(focus, focusPrefs, onFocus)
-        listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
-        listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
-        if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)
+        // Locked, there is nothing to list.
+        if (!state.locked) {
+            listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
+            listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
+            if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)
+        }
         // Below the lists used most: coming and going, it must not move them.
         if (status != null) note(status, "status")
-        if (favourites.isNotEmpty()) {
-            heading(favouritesTitle, "favourites")
-            favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
+        if (!state.locked) {
+            if (favourites.isNotEmpty()) {
+                heading(favouritesTitle, "favourites")
+                favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
+            }
+            heading(more, "more")
+            button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = Color(0xFFC9AAFF)) {
+                onList(ListRef(ListKind.UPCOMING))
+            }
+            if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
+            if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
+            if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
         }
-        heading(more, "more")
-        button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = Color(0xFFC9AAFF)) {
-            onList(ListRef(ListKind.UPCOMING))
-        }
-        if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
-        if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
-        if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
         button(settings, "settings", R.drawable.ic_tune, onClick = onSettings)
     }
+    AlertDialog(
+        visible = goOn,
+        onDismissRequest = { goOn = false },
+        title = { Text(stringResource(R.string.encryption_off_question), textAlign = TextAlign.Center) },
+        text = { Text(stringResource(R.string.encryption_off_risk), textAlign = TextAlign.Center) },
+        confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { goOn = false; repo.launch { repo.goOnUnencrypted() } }) },
+        dismissButton = { AlertDialogDefaults.DismissButton(onClick = { goOn = false }) },
+    )
 }
 
 /** What the user should know about the connection, or null if everything is up to date. */
@@ -241,7 +266,8 @@ internal fun ListScreen(
         if (at > 0 && list.layoutInfo.visibleItems.none { it.index == at }) list.animateScrollToItem(at)
         repo.seenRestored()
     }
-    val unknown = ref.kind == ListKind.VIEW && ref.id !in data.viewTasks || data.syncedAt == 0L && rows.isEmpty()
+    val problem = data.viewProblems[ref.id]?.takeIf { ref.kind == ListKind.VIEW }
+    val unknown = ref.kind == ListKind.VIEW && ref.id !in data.viewTasks && problem == null || data.syncedAt == 0L && rows.isEmpty()
     // "Add task" was there before the tasks: the list would keep it in place and put them above, out of sight.
     var filled by remember { mutableStateOf(!unknown) }
     LaunchedEffect(unknown) {
@@ -249,6 +275,8 @@ internal fun ListScreen(
         filled = !unknown
     }
     val empty = when {
+        state.locked -> stringResource(R.string.locked)
+        problem != null -> if (problem.isEmpty()) stringResource(R.string.filter_unknown) else stringResource(R.string.filter_unknown_part, problem)
         unknown && state.problem != null -> stringResource(R.string.needs_connection)
         unknown -> stringResource(R.string.loading)
         ref.kind == ListKind.TODAY -> stringResource(R.string.empty_today)

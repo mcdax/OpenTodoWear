@@ -59,9 +59,12 @@ internal data class PageRequest(
     val password: String = "",
     val token: String = "",
     val code: String = "",
+    val passphrase: String = "",
+    /** The passphrase later, on the watch. */
+    val skip: Boolean = false,
 )
 
-/** [state]: done, code (ask for the second factor) or error. */
+/** [state]: done, code (ask for the second factor), passphrase (of an encrypted account) or error. */
 @Serializable
 internal data class PageAnswer(val state: String, val message: String = "")
 
@@ -161,21 +164,40 @@ internal class SignInServer(address: InetAddress, private val page: ByteArray, p
     }
 }
 
-/** What the page's requests lead to: signs in, asks for the second factor in between, and reports problems in words. */
-internal class PageSignIn(private val words: (SignInError) -> String, private val onDone: (Account) -> Unit) {
+/**
+ * What the page's requests lead to: signs in, asks for the second factor and the passphrase of an encrypted account in
+ * between, and reports problems in words. [unlock]: this account is signed in already, only its passphrase is missing.
+ * [onUnused]: signed in, but the page was left before it was finished.
+ */
+internal class PageSignIn(
+    private val words: (SignInError) -> String,
+    private val unlock: Account? = null,
+    private val onUnused: (Account) -> Unit = {},
+    private val onDone: (Account, AccountKey?) -> Unit,
+) {
     private var code: SignInStep.Code? = null
-    private var signedIn = false
+
+    /** Signed in, waiting for the passphrase. */
+    private var locked: Account? = unlock
+    private var finished = false
+    private var closed = false
 
     suspend fun answer(request: PageRequest): PageAnswer {
         // One code signs in once; the page may ask again if the first answer did not reach it.
-        if (signedIn) return PageAnswer("done")
+        if (finished) return PageAnswer("done")
         val waiting = code
         return try {
+            val account = locked
             when {
-                request.code.isNotEmpty() && waiting != null -> done(signInCode(waiting, request.code))
-                request.token.isNotEmpty() -> done(signInToken(request.server, request.token))
+                account != null -> when {
+                    request.passphrase.isNotEmpty() -> done(account, unlockAccount(Api(account.server, account.token), request.passphrase))
+                    request.skip && unlock == null -> done(account, null)
+                    else -> PageAnswer("passphrase")
+                }
+                request.code.isNotEmpty() && waiting != null -> signedIn(signInCode(waiting, request.code))
+                request.token.isNotEmpty() -> signedIn(signInToken(request.server, request.token))
                 else -> when (val step = signIn(request.server, request.email, request.password)) {
-                    is SignInStep.Done -> done(step.account)
+                    is SignInStep.Done -> signedIn(step.account)
                     is SignInStep.Code -> { code = step; PageAnswer("code") }
                 }
             }
@@ -183,16 +205,46 @@ internal class PageSignIn(private val words: (SignInError) -> String, private va
             throw e
         } catch (e: Exception) {
             log("Sign-in failed", e)
-            val again = waiting != null && signInError(e) == SignInError.CODE
-            if (!again) code = null
-            PageAnswer(if (again) "code" else "error", words(signInError(e)))
+            val again = when {
+                locked != null -> "passphrase"
+                waiting != null && signInError(e) == SignInError.CODE -> "code"
+                else -> "error"
+            }
+            if (again == "error") code = null
+            PageAnswer(again, words(signInError(e)))
         }
     }
 
-    private fun done(account: Account): PageAnswer {
-        signedIn = true
-        onDone(account)
+    private suspend fun signedIn(account: Account): PageAnswer {
+        hold(account)
+        val encrypted = try {
+            Api(account.server, account.token).me().encrypted
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Signed in all the same; the app asks for the passphrase once it knows.
+            log("Not known whether encrypted", e)
+            false
+        }
+        return if (encrypted) PageAnswer("passphrase") else done(account, null)
+    }
+
+    @Synchronized private fun hold(account: Account) {
+        if (closed) onUnused(account) else locked = account
+    }
+
+    @Synchronized private fun done(account: Account, key: AccountKey?): PageAnswer {
+        if (closed) throw CancellationException("closed")
+        finished = true
+        onDone(account, key)
         return PageAnswer("done")
+    }
+
+    /** Nobody waits for the page any more. */
+    @Synchronized fun close() {
+        if (closed) return
+        closed = true
+        if (!finished && unlock == null) locked?.let(onUnused)
     }
 }
 

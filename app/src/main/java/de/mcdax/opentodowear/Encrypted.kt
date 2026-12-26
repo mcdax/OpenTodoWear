@@ -1,5 +1,7 @@
 package de.mcdax.opentodowear
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,6 +20,15 @@ class AccountKey(val bytes: ByteArray, val since: Long) {
             return fromBase64(text.substringAfter(':'))?.let { AccountKey(it, since) }
         }
     }
+}
+
+/**
+ * The key of the account behind [server], or null if it is not encrypted. The [passphrase] goes nowhere. Throws
+ * [WrongPassphrase] or [UnusableKeySet].
+ */
+internal suspend fun unlockAccount(server: Backend, passphrase: String): AccountKey? {
+    val keySet = server.keySet() ?: return null
+    return AccountKey(withContext(Dispatchers.Default) { unlock(keySet, passphrase) }, keySet.createdAt)
 }
 
 /** Where the key of an encrypted account survives a restart. */

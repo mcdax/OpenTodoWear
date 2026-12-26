@@ -55,7 +55,6 @@
     <string name="needs_connection">Needs a connection</string>
     <string name="offline">Offline</string>
     <string name="server_problem">The server has a problem</string>
-    <string name="encrypted">This account is end-to-end encrypted. OpenTodoWear cannot read its tasks.</string>
     <string name="refused">The server did not accept this change</string>
     <string name="accent">Accent colour</string>
     <string name="red">Red</string>
@@ -193,4 +192,26 @@
     <string name="flowtime">Flowtime</string>
     <string name="flowtime_what">Open end</string>
     <string name="notifications_off">Notifications are off: the watch will not tell you when time is up.</string>
+    <string name="locked">Your tasks are end-to-end encrypted</string>
+    <string name="add_locked">The date in the text is read as soon as your tasks are unlocked.</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_why">The watch needs your encryption passphrase once. The server never sees it.</string>
+    <string name="unlock_phone">Enter on phone</string>
+    <string name="unlock_watch">Enter on watch</string>
+    <string name="unlocking">Unlocking…</string>
+    <string name="passphrase">Passphrase</string>
+    <string name="later">Later</string>
+    <string name="error_passphrase">The passphrase is wrong</string>
+    <string name="error_key_set">This app cannot handle the encryption of this account</string>
+    <string name="page_unlock_title">Unlock your tasks</string>
+    <string name="page_unlock">Your tasks are end-to-end encrypted. Your passphrase goes encrypted to your watch and not to the server.</string>
+    <string name="tile_locked">Unlock the app to see your tasks</string>
+    <string name="encryption_off">Encryption is off</string>
+    <string name="encryption_off_why">So says the server. The watch has stopped syncing.</string>
+    <string name="encryption_off_question">Go on without encryption?</string>
+    <string name="encryption_off_risk">Only if you turned it off yourself: the server can read your tasks then.</string>
+    <string name="filter_unknown">The watch cannot evaluate this filter</string>
+    <string name="filter_unknown_part">The watch does not know “%1$s” in filters</string>
+    <string name="unlock_enter">Enter your passphrase</string>
+    <string name="save_locked">Locked</string>
 </resources>

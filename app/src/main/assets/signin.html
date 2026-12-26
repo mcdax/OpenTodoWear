@@ -36,6 +36,9 @@
     <div id="mfa" hidden>
       <label>{{code_why}}<input id="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"></label>
     </div>
+    <div id="locked" hidden>
+      <label>{{passphrase}}<input id="passphrase" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    </div>
     <button id="go">{{sign_in}}</button>
     <button id="switch" class="link" type="button">{{use_token}}</button>
   </form>
@@ -114,7 +117,8 @@ const base64 = {
   to: bytes => btoa(String.fromCharCode(...bytes)),
   from: text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)),
 }
-let key = null, step = 'account', withToken = false
+// texts.step is where the page starts: 'passphrase' if the watch is signed in already.
+let key = null, step = texts.step, withToken = false
 try { key = base64.from(location.hash.slice(1)) } catch (e) { /* handled below */ }
 
 function message(text) { $('message').textContent = text || ''; $('message').hidden = !text }
@@ -126,8 +130,12 @@ function show() {
   $('server').required = step === 'account'
   $('mfa').hidden = step !== 'code'
   $('code').required = step === 'code'
-  $('switch').hidden = step !== 'account'
-  $('switch').textContent = withToken ? texts.use_password : texts.use_token
+  $('locked').hidden = step !== 'passphrase'
+  $('passphrase').required = step === 'passphrase'
+  if (step === 'passphrase') $('intro').textContent = texts.page_unlock
+  $('switch').hidden = step === 'code' || texts.step === 'passphrase'
+  $('switch').textContent = step === 'passphrase' ? texts.later : withToken ? texts.use_password : texts.use_token
+  $('go').textContent = step === 'passphrase' ? texts.unlock : texts.sign_in
 }
 
 async function ask(values) {
@@ -137,32 +145,42 @@ async function ask(values) {
   return JSON.parse(new TextDecoder().decode(Gcm.open(key, base64.from(await answer.text()))))
 }
 
-$('switch').onclick = () => { withToken = !withToken; message(); show() }
-$('form').onsubmit = async event => {
-  event.preventDefault()
+async function send(values) {
   message()
-  $('go').disabled = true
-  $('go').textContent = texts.signing_in
+  $('go').disabled = $('switch').disabled = true
+  $('go').textContent = step === 'passphrase' ? texts.unlocking : texts.signing_in
   try {
-    const answer = await ask(
-      step === 'code' ? { code: $('code').value }
-        : withToken ? { server: $('server').value, token: $('token').value }
-          : { server: $('server').value, email: $('email').value, password: $('password').value })
+    const answer = await ask(values)
     if (answer.state === 'done') {
       $('form').hidden = true
       $('intro').textContent = texts.page_done
       return
     }
-    step = answer.state === 'code' ? 'code' : 'account'
+    step = answer.state === 'error' ? 'account' : answer.state
     message(answer.message)
-    show()
-    if (step === 'code') { $('code').value = ''; $('code').focus() }
+    if (step === 'code') $('code').value = ''
   } catch (e) {
     message(texts.page_lost)
   } finally {
-    $('go').disabled = false
-    $('go').textContent = texts.sign_in
+    $('go').disabled = $('switch').disabled = false
+    show()
+    if (step !== 'account' && !$('form').hidden) $(step).focus()
   }
+}
+
+$('switch').onclick = () => {
+  if (step === 'passphrase') return send({ skip: true })
+  withToken = !withToken
+  message()
+  show()
+}
+$('form').onsubmit = event => {
+  event.preventDefault()
+  send(
+    step === 'code' ? { code: $('code').value }
+      : step === 'passphrase' ? { passphrase: $('passphrase').value }
+        : withToken ? { server: $('server').value, token: $('token').value }
+          : { server: $('server').value, email: $('email').value, password: $('password').value })
 }
 if (!key || key.length !== 16) { $('form').hidden = true; $('intro').textContent = texts.page_key } else show()
 </script>

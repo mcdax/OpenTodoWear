@@ -1,6 +1,8 @@
 package de.mcdax.opentodowear
 
 import java.io.IOException
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
 import java.time.LocalDate
 
 internal class MemoryStore(var base: Snapshot? = null, var ops: List<Op> = emptyList()) : Store {
@@ -101,4 +103,11 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
         val next = LocalDate.parse(date).plusDays(1).toString()
         tasks = tasks.map { if (it.id == id) it.copy(due = Due(next)) else it }
     }
+}
+
+/** What a server keeps of [accountKey] for an account with this [passphrase]. */
+internal fun keySet(accountKey: ByteArray, passphrase: String, since: Long): KeySet {
+    val salt = ByteArray(16) { 7 }
+    val wrap = Cipher.getInstance("AESWrap").apply { init(Cipher.WRAP_MODE, SecretKeySpec(passphraseKey(passphrase, salt, 600_000), "AES")) }
+    return KeySet(1, 1, toBase64(salt), 600_000, toBase64(wrap.wrap(SecretKeySpec(accountKey, "AES"))), since)
 }

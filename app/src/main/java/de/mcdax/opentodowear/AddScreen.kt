@@ -80,8 +80,8 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val description = stringResource(R.string.description)
     val inbox = stringResource(R.string.inbox)
     val reading = stringResource(R.string.reading)
-    val offlineText = stringResource(R.string.offline)
-    val offlineNote = stringResource(R.string.add_offline)
+    val offlineText = stringResource(if (state.halted) R.string.save_locked else R.string.offline)
+    val offlineNote = stringResource(if (state.halted) R.string.add_locked else R.string.add_offline)
     val repeats = stringResource(R.string.repeats)
 
     val text = line

@@ -32,12 +32,13 @@ abstract class WristComplication : SuspendingComplicationDataSourceService() {
 
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val type = request.complicationType
-        return currentProgress(this)?.let { build(type, it) } ?: signedOut(type)
+        val repo = Session.get(this).repository()?.also { it.load() } ?: return closed(type, R.string.sign_in)
+        return if (repo.state.value.locked) closed(type, R.string.unlock) else build(type, repo.progress())
     }
 
-    /** Signed out: a dash that opens the app. */
-    private fun signedOut(type: ComplicationType): ComplicationData? {
-        val what = text(getString(R.string.sign_in))
+    /** Signed out or locked: a dash that opens the app. */
+    private fun closed(type: ComplicationType, why: Int): ComplicationData? {
+        val what = text(getString(why))
         val open = Surfaces.open(this)
         return when (type) {
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text("–"), what).setMonochromaticImage(icon(R.drawable.ic_check)).setTapAction(open).build()

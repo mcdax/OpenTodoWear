@@ -54,7 +54,6 @@
     <string name="needs_connection">Verbindung nötig</string>
     <string name="offline">Offline</string>
     <string name="server_problem">Der Server hat ein Problem</string>
-    <string name="encrypted">Dieses Konto ist Ende-zu-Ende-verschlüsselt. OpenTodoWear kann die Aufgaben nicht lesen.</string>
     <string name="refused">Der Server hat diese Änderung nicht angenommen</string>
     <string name="accent">Akzentfarbe</string>
     <string name="red">Rot</string>
@@ -192,4 +191,26 @@
     <string name="flowtime">Flowtime</string>
     <string name="flowtime_what">Offenes Ende</string>
     <string name="notifications_off">Benachrichtigungen sind aus: Die Uhr meldet sich nicht, wenn die Zeit um ist.</string>
+    <string name="locked">Deine Aufgaben sind Ende-zu-Ende-verschlüsselt</string>
+    <string name="add_locked">Das Datum im Text wird erkannt, sobald deine Aufgaben entsperrt sind.</string>
+    <string name="unlock">Entsperren</string>
+    <string name="unlock_why">Die Uhr braucht einmal deine Passphrase. Der Server bekommt sie nie zu sehen.</string>
+    <string name="unlock_phone">Am Handy eingeben</string>
+    <string name="unlock_watch">An der Uhr eingeben</string>
+    <string name="unlocking">Wird entsperrt …</string>
+    <string name="passphrase">Passphrase</string>
+    <string name="later">Später</string>
+    <string name="error_passphrase">Die Passphrase ist falsch</string>
+    <string name="error_key_set">Mit der Verschlüsselung dieses Kontos kann die App nicht umgehen</string>
+    <string name="page_unlock_title">Aufgaben entsperren</string>
+    <string name="page_unlock">Deine Aufgaben sind Ende-zu-Ende-verschlüsselt. Deine Passphrase geht verschlüsselt an deine Uhr und nicht an den Server.</string>
+    <string name="tile_locked">Entsperre die App, um deine Aufgaben zu sehen</string>
+    <string name="encryption_off">Verschlüsselung ist aus</string>
+    <string name="encryption_off_why">Das meldet der Server. Die Uhr gleicht nicht mehr ab.</string>
+    <string name="encryption_off_question">Ohne Verschlüsselung weiter?</string>
+    <string name="encryption_off_risk">Nur, wenn du sie selbst abgeschaltet hast: Der Server kann deine Aufgaben dann lesen.</string>
+    <string name="filter_unknown">Die Uhr kann diesen Filter nicht auswerten</string>
+    <string name="filter_unknown_part">Die Uhr kennt „%1$s“ in Filtern nicht</string>
+    <string name="unlock_enter">Passphrase eingeben</string>
+    <string name="save_locked">Gesperrt</string>
 </resources>

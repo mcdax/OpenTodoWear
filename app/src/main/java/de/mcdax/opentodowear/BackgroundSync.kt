@@ -91,7 +91,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // again, less and less often, until they are gone or only the user can help.
         val state = repo.state.value
         val again = inputData.getBoolean(BackgroundSync.KEY_SEND, false) && !done && state.pending > 0 &&
-            state.problem != Problem.SIGNED_OUT && !state.data.encrypted
+            state.problem != Problem.SIGNED_OUT && !state.halted
         return if (again) Result.retry() else Result.success()
     }
 }

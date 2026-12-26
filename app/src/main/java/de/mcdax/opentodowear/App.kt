@@ -57,6 +57,7 @@ internal object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val FOCUS = "focus"
+    const val UNLOCK = "unlock"
     fun startFocus(id: String) = "startfocus/${Uri.encode(id)}"
     fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
     fun browse(what: Browse) = "browse/$what"
@@ -114,7 +115,7 @@ private fun SignInNav(session: Session) {
     SwipeDismissableNavHost(nav, startDestination = "welcome") {
         composable("welcome") { WelcomeScreen(onPhone = { nav.navigate("phone") }, onWatch = { nav.navigate("watch") }) }
         composable("watch") { SignInScreen(session) }
-        composable("phone") { PhoneScreen(session, onWatch = { nav.navigate("watch") }) }
+        composable("phone") { PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("watch") }) }
     }
 }
 
@@ -177,6 +178,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
                 onSettings = { nav.navigate(Routes.SETTINGS) },
                 onFocus = { nav.navigate(Routes.FOCUS) },
                 onSignIn = { nav.navigate("signin") },
+                onUnlock = { nav.navigate(Routes.UNLOCK) },
             )
         }
         composable("browse/{what}") { entry ->
@@ -217,6 +219,15 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             }
         }
         composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState()) }
+        composable(Routes.UNLOCK) {
+            UnlockScreen(repo, onPhone = { nav.navigate("unlockphone") }, onDone = { nav.popBackStack(Routes.HOME, inclusive = false) })
+        }
+        composable("unlockphone") {
+            val task = remember {
+                session.account?.let { PhoneTask.Unlock(session, repo, it) { nav.popBackStack(Routes.HOME, inclusive = false) } }
+            }
+            if (task != null) PhoneScreen(task, onWatch = { nav.popBackStack(Routes.UNLOCK, inclusive = false) })
+        }
         // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.
         composable("signin") { SignInScreen(session) }
     }

@@ -30,6 +30,48 @@ internal fun WelcomeScreen(onPhone: () -> Unit, onWatch: () -> Unit) {
     }
 }
 
+/** The passphrase of an encrypted account, typed on the phone or here. */
+@Composable
+internal fun UnlockScreen(repo: Repository, onPhone: () -> Unit, onDone: () -> Unit) {
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<SignInError?>(null) }
+    val scope = rememberCoroutineScope()
+    val list = rememberTransformingLazyColumnState()
+    val texts = rememberTexts()
+    val input = rememberTextInput(trim = false) { typed ->
+        error = null
+        busy = true
+        scope.launch {
+            try {
+                repo.unlock(typed)
+                onDone()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Not unlocked", e)
+                error = signInError(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val title = stringResource(R.string.unlock)
+    val why = stringResource(R.string.unlock_why)
+    val unlocking = stringResource(R.string.unlocking)
+    val passphrase = stringResource(R.string.passphrase)
+    val phone = stringResource(R.string.unlock_phone)
+    val watch = stringResource(R.string.unlock_watch)
+    val problem = error?.let(texts::error)
+    val red = MaterialTheme.colorScheme.error
+    LaunchedEffect(busy, error) { if (busy || error != null) list.animateScrollToItem(0) }
+    Page(list) {
+        title(title)
+        note(if (busy) unlocking else problem ?: why, "state", red.takeIf { problem != null && !busy }, live = true)
+        button(phone, icon = R.drawable.ic_phone, enabled = !busy, colors = { ButtonDefaults.buttonColors() }, onClick = onPhone)
+        button(watch, icon = R.drawable.ic_keyboard, enabled = !busy) { input.type(passphrase) }
+    }
+}
+
 /** Server, e-mail and password (or an API token) typed on the watch. */
 @Composable
 internal fun SignInScreen(session: Session) {

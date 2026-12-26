@@ -20,7 +20,7 @@ sealed interface SignInStep {
 }
 
 /** Why signing in failed, for a message the user can act on. */
-enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, READ_ONLY, STORAGE, OTHER }
+enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, READ_ONLY, STORAGE, PASSPHRASE, KEY_SET, OTHER }
 
 /** The access token may not change anything, so ticking off could never work. */
 class ReadOnlyToken : Exception("read-only token")
@@ -34,6 +34,8 @@ internal fun signInError(e: Throwable): SignInError = when {
     e is InsecureConnection -> SignInError.INSECURE
     e is ReadOnlyToken -> SignInError.READ_ONLY
     e is NotStored -> SignInError.STORAGE
+    e is WrongPassphrase -> SignInError.PASSPHRASE
+    e is UnusableKeySet -> SignInError.KEY_SET
     e is IOException -> SignInError.OFFLINE
     e is ApiError -> when {
         e.code == "invalid_credentials" -> SignInError.CREDENTIALS

@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** Signed in as [account], but [waiting] changes of the account before have not been sent yet. */
-data class Switching(val account: Account, val waiting: Int)
+class Switching(val account: Account, val key: AccountKey?, val waiting: Int)
 
 /** The account on this watch and its data; one per process, shared by the app, tiles, complications and background sync. */
 class Session private constructor(val context: Context) {
@@ -105,15 +105,16 @@ class Session private constructor(val context: Context) {
 
     /**
      * After signing in. The same user keeps what is stored and not sent yet, anybody else starts empty; if that would
-     * lose changes, [switching] asks first. Throws [NotStored] if the account cannot be written.
+     * lose changes, [switching] asks first. [key]: of an encrypted account, if it is unlocked already. Throws
+     * [NotStored] if the account cannot be written.
      */
-    suspend fun start(new: Account) = start(new, discard = false)
+    suspend fun start(new: Account, key: AccountKey? = null) = start(new, key, discard = false)
 
-    private suspend fun start(new: Account, discard: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
+    private suspend fun start(new: Account, key: AccountKey?, discard: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
         lock.withLock {
             val waiting = if (new.key == storedKey) 0 else store?.waiting() ?: 0
             if (waiting > 0 && !discard) {
-                asking.value = Switching(new, waiting)
+                asking.value = Switching(new, key, waiting)
                 return@withLock
             }
             asking.value = null
@@ -122,6 +123,7 @@ class Session private constructor(val context: Context) {
             store?.close()
             try {
                 accounts.save(new)
+                if (key != null) accounts.keyStorage(new).saveKey(key)
             } catch (e: Exception) {
                 // The preferences keep the new values in memory and would write them with the next change.
                 if (old != null) runCatching { accounts.save(old) }
@@ -147,8 +149,8 @@ class Session private constructor(val context: Context) {
     }
 
     fun switchAccount() {
-        val to = asking.value?.account ?: return
-        scope.launch { runCatching { start(to, discard = true) }.onFailure { log("Account not switched", it) } }
+        val to = asking.value ?: return
+        scope.launch { runCatching { start(to.account, to.key, discard = true) }.onFailure { log("Account not switched", it) } }
     }
 
     fun keepAccount() {
