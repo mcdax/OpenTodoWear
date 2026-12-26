@@ -207,7 +207,7 @@
     <string name="page_unlock">Your tasks are end-to-end encrypted. Your passphrase goes encrypted to your watch and not to the server.</string>
     <string name="tile_locked">Unlock the app to see your tasks</string>
     <string name="encryption_off">Encryption is off</string>
-    <string name="encryption_off_why">So says the server. The watch has stopped syncing.</string>
+    <string name="encryption_off_why">Syncing is paused. Tap to decide.</string>
     <string name="encryption_off_question">Go on without encryption?</string>
     <string name="encryption_off_risk">Only if you turned it off yourself: the server can read your tasks then.</string>
     <string name="filter_unknown">The watch cannot evaluate this filter</string>

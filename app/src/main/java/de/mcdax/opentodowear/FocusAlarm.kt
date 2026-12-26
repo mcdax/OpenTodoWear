@@ -192,8 +192,7 @@ class FocusReceiver : BroadcastReceiver() {
                         repo.settleFocus()
                         repo.syncSoon()
                     } else {
-                        val mark = intent.data?.schemeSpecificPart
-                        repo.focus { run, now, prefs -> run?.takeIf { it.mark == mark }?.pressed(action, now, prefs) }
+                        repo.focusOn(intent.data?.schemeSpecificPart.orEmpty()) { run, now, prefs -> run.pressed(action, now, prefs) }
                     }
                 }
                 // The next phase may have started by itself, which changes nothing that is stored.

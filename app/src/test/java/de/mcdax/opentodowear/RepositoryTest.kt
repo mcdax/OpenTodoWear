@@ -806,6 +806,54 @@ class RepositoryTest {
     }
 
     @Test
+    fun `undo after a restart takes back one of two that went at the same moment`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"), Task("b", title = "b")))
+        val store = MemoryStore()
+        val repo = repository(server, store, scope = nothingInBackground)
+        repo.sync()
+        repo.complete("a")
+        repo.complete("b")
+        val restarted = repository(server, store, scope = nothingInBackground)
+        restarted.undo(repo.state.value.undo!!.opIds.last())
+        assertEquals(listOf("b"), restarted.titles)
+    }
+
+    @Test
+    fun `a button of the timer does nothing to the phase that has followed`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.POMODORO)
+        testScheduler.advanceTimeBy(29 * 60_000)
+        val shown = repo.focusView()!!.run
+        assertEquals(FocusPhase.BREAK, shown.phase)
+        testScheduler.advanceTimeBy(2 * 60_000)
+        repo.focusOn(shown.mark) { run, now, _ -> run.stop(now) }
+        assertEquals(FocusPhase.WORK, repo.phase())
+        repo.focusOn(repo.focusView()!!.run.mark) { run, now, _ -> run.stop(now) }
+        assertEquals(FocusPhase.DONE, repo.phase())
+    }
+
+    @Test
+    fun `a long time without a sync is logged completely, a clock gone wrong is not`() = runTest {
+        for ((hours, phases) in listOf(3 to 90, 25 to 0)) {
+            val prefs = listOf("focus_auto_start" to "both", "focus_work_minutes" to "1", "focus_short_break_minutes" to "1", "focus_long_break_minutes" to "1")
+            val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(prefs.map { (field, value) -> pref(field, value) }, 1, "g", false) }
+            val repo = repository(server, scope = nothingInBackground)
+            repo.sync()
+            repo.startFocus("a", FocusMode.POMODORO)
+            repo.sync()
+            testScheduler.advanceTimeBy(hours * 3_600_000L)
+            repo.sync()
+            repo.sync()
+            val entries = server.entries().values
+            // The first one, and the one that is running now.
+            assertEquals("$hours hours", phases, entries.count { it["ended_at"] != "null" } - 1 + if (phases > 0) 1 else 0)
+            assertEquals(1, entries.count { it["ended_at"] == "null" })
+        }
+    }
+
+    @Test
     fun `work does not start by itself before everything is read`() = runTest {
         val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
         val repo = repository(server, scope = nothingInBackground)

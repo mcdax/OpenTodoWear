@@ -206,7 +206,7 @@
     <string name="page_unlock">Deine Aufgaben sind Ende-zu-Ende-verschlüsselt. Deine Passphrase geht verschlüsselt an deine Uhr und nicht an den Server.</string>
     <string name="tile_locked">Entsperre die App, um deine Aufgaben zu sehen</string>
     <string name="encryption_off">Verschlüsselung ist aus</string>
-    <string name="encryption_off_why">Das meldet der Server. Die Uhr gleicht nicht mehr ab.</string>
+    <string name="encryption_off_why">Abgleich pausiert. Zum Entscheiden tippen.</string>
     <string name="encryption_off_question">Ohne Verschlüsselung weiter?</string>
     <string name="encryption_off_risk">Nur, wenn du sie selbst abgeschaltet hast: Der Server kann deine Aufgaben dann lesen.</string>
     <string name="filter_unknown">Die Uhr kann diesen Filter nicht auswerten</string>

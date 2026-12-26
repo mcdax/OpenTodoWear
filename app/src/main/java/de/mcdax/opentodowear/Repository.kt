@@ -272,28 +272,29 @@ class Repository(
 
     private suspend fun tick(taskId: String, linger: Long, only: (Task) -> Boolean) {
         val now = clock()
-        remove(taskId, linger, deleted = false, only, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until ->
-            Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, until)
+        remove(taskId, linger, deleted = false, only, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until, group ->
+            Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, until, group)
         }
     }
 
     /** Moves a task and its open sub-tasks to the trash, unless it is taken back in time. */
     suspend fun delete(taskId: String) =
-        remove(taskId, 0, deleted = true, only = { true }, below = { true }) { t, until -> Op.Delete(UUID.randomUUID().toString(), t.id, until) }
+        remove(taskId, 0, deleted = true, only = { true }, below = { true }) { t, until, group -> Op.Delete(UUID.randomUUID().toString(), t.id, until, group) }
 
     /** Takes a task out of all lists, if [only] agrees, with everything below it if [below] says so, and offers "Undo". */
     private suspend fun remove(
-        taskId: String, linger: Long, deleted: Boolean, only: (Task) -> Boolean, below: (Task) -> Boolean, op: (Task, Long) -> Op,
+        taskId: String, linger: Long, deleted: Boolean, only: (Task) -> Boolean, below: (Task) -> Boolean, op: (Task, Long, String) -> Op,
     ) {
         load()
         val wait = undoMs()
         val until = clock() + wait
+        val group = UUID.randomUUID().toString()
         var undo: Undo? = null
         change {
             val tasks = overlay(base, ops).tasks
             val task = tasks.firstOrNull { it.id == currentId(taskId) }?.takeIf(only) ?: return@change
             // Sub-tasks first: if something fails in between, the parent is still there and shows what is left.
-            val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until) }
+            val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until, group) }
             ops = ops + new
             // Its session is over with it; "Undo" brings back the task, not the timer.
             val gone = new.mapTo(HashSet()) { (it as? Op.Complete)?.taskId ?: (it as? Op.Delete)?.taskId }
@@ -363,6 +364,10 @@ class Repository(
         syncSoon()
     }
 
+    /** [focus] for a button: only if the session is still what it was offered for, see [FocusRun.mark]. */
+    internal suspend fun focusOn(mark: String, step: (FocusRun, Long, FocusPrefs) -> FocusRun?) =
+        focus { run, now, prefs -> run?.takeIf { it.mark == mark }?.let { step(it, now, prefs) } }
+
     /** [focus], only within [change]. */
     private fun stepFocus(step: (FocusRun?, Long, FocusPrefs) -> FocusRun?) {
         val data = overlay(base, ops)
@@ -372,15 +377,14 @@ class Repository(
         val current = stored?.at(now, prefs)
         val next = step(current, now, prefs) ?: return
         if (next == current) return
+        // Worked on since it started by itself, and no sync has written that down yet.
+        val alone = stored != null && current != null && data.focusView(now, device)?.own == true
+        if (alone) writeMissed(stored, now, prefs, data.userId)
         write {
             val open = stored?.entryId?.takeIf { it != base.focusClosed }
             if (open != null && current?.entryId != open) endEntry(open, stored.plannedEnd ?: now)
             else if (open != null && next.entryId != open) endEntry(open, now)
-            // Worked on since it started by itself, and no sync has written that down yet.
-            if (current != null && data.focusView(now, device)?.own == true) {
-                missed(stored, now, prefs, data.userId)
-                if (startedAlone(current) && now > current.startedAt) entry(current, data.userId, current.startedAt, now)
-            }
+            if (alone && startedAlone(current) && now > current.startedAt) entry(current, data.userId, current.startedAt, now)
             saveFocus(next, data.userId, now)
         }
     }
@@ -409,9 +413,11 @@ class Repository(
         return id
     }
 
-    /** Time entries for work phases that started and ended by themselves since [stored] was written down. */
-    private fun Stamper.missed(stored: FocusRun, now: Long, prefs: FocusPrefs, userId: String) {
-        if (userId.isNotEmpty()) stored.missed(now, prefs).forEach { run -> entry(run, userId, run.startedAt, run.plannedEnd) }
+    /** Time entries for work phases that started and ended by themselves since [stored] was written down; only within [change]. */
+    private fun writeMissed(stored: FocusRun, now: Long, prefs: FocusPrefs, userId: String) {
+        if (userId.isEmpty()) return
+        // In portions, as the server takes 1,000 fields at once.
+        for (runs in stored.missed(now, prefs).chunked(50)) write { for (run in runs) entry(run, userId, run.startedAt, run.plannedEnd) }
     }
 
     private fun Stamper.endEntry(id: String, at: Long) = set(TIME_ENTRY, id, "ended_at", JsonPrimitive(at))
@@ -440,12 +446,10 @@ class Repository(
             val prefs = FocusPrefs(mutable.value.data.prefs.focus)
             val alone = synced && (startedAlone(view.run) || stored.missed(now, prefs).isNotEmpty())
             if (open == null && !alone) return@change
+            if (alone) writeMissed(stored, now, prefs, mutable.value.data.userId)
             write {
                 if (open != null) endEntry(open, stored.plannedEnd ?: stored.startedAt)
-                if (alone) {
-                    missed(stored, now, prefs, mutable.value.data.userId)
-                    saveFocus(view.run, mutable.value.data.userId, view.run.startedAt)
-                }
+                if (alone) saveFocus(view.run, mutable.value.data.userId, view.run.startedAt)
             }
             closed = open
         }
@@ -484,10 +488,10 @@ class Repository(
 
     /** What the queue still knows of an "Undo" that was offered before the app was restarted. */
     private fun waitingUndo(opId: String): Undo? {
-        val until = ops.firstOrNull { it.opId == opId }?.notBefore?.takeIf { it > clock() } ?: return null
-        val group = ops.filter { it.notBefore == until }
-        val last = group.last()
-        return Undo(group.map { it.opId }, titleOf(last), last.onTask ?: return null, last is Op.Delete)
+        val op = ops.firstOrNull { it.opId == opId && it.notBefore > clock() } ?: return null
+        val all = ops.filter { it === op || it.group.isNotEmpty() && it.group == op.group }
+        val last = all.last()
+        return Undo(all.map { it.opId }, titleOf(last), last.onTask ?: return null, last is Op.Delete)
     }
 
     fun seenRestored() = mutable.update { it.copy(restored = null) }
@@ -697,6 +701,7 @@ class Repository(
                 // What the server read is written down: if the line were read again after a lost answer, it could mean
                 // something else by then, and the server would not recognise the task it already has.
                 val draft = draft(op.line, content.parse(op.line, op.today, op.now), op.task)
+                stillReadable()
                 val create = Op.Create(op.opId, op.tempId, draft.task, draft.newLabels)
                 change { ops = ops.map { if (it.opId == op.opId) create else it } }
                 create(create)
@@ -731,6 +736,14 @@ class Repository(
             }
             is Op.Write -> sendWrite(op)
         }
+    }
+
+    /**
+     * Asked again after every answer that comes before the text of a new task goes out: the account may have been
+     * encrypted while the watch was waiting for it. The change then stays, see [push].
+     */
+    private suspend fun stillReadable() {
+        if (key == null && backend.me().encrypted) throw ApiError(409, ENCRYPTED, "")
     }
 
     private suspend fun sendWrite(op: Op.Write, again: Boolean = true) {
@@ -842,6 +855,7 @@ class Repository(
             content.labels().named() ?: throw e
         }
         change(saveBase = true) { base = base.copy(labels = base.labels.filterNot { it.id == id } + Label(id, name)) }
+        stillReadable()
         return id
     }
 

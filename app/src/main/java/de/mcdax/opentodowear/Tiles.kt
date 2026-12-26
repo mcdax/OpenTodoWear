@@ -260,7 +260,9 @@ class TasksTile : WristTile() {
     }
 
     override fun MaterialScope.main(progress: Progress): LayoutElement {
-        val tasks = progress.upNext.take(if (small) 2 else TILE_TASKS)
+        // One less with a large font: a title that is cut off after a word does not say what the circle ticks off.
+        val rows = (if (small) 2 else TILE_TASKS) - (if (deviceConfiguration.fontScale > 1.1f) 1 else 0)
+        val tasks = progress.upNext.take(rows)
         if (tasks.isEmpty()) return text(getString(R.string.empty_today).layoutString, typography = Typography.BODY_LARGE, maxLines = 3)
         val column = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHeight(expand())
         tasks.forEachIndexed { i, task ->

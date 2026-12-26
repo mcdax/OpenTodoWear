@@ -175,6 +175,9 @@ sealed interface Op {
     /** Not sent before this time (epoch ms), so that "Undo" can still drop it. */
     val notBefore: Long get() = 0
 
+    /** The same for everything that one "Undo" takes back: a task and the sub-tasks that went with it. */
+    val group: String get() = ""
+
     /**
      * A new task with known fields. [tempId] stands for it until the server has given it an id; [newLabels] are names
      * of labels that may not exist yet. Once [tried], the server may have it although no answer came: it must then be
@@ -219,6 +222,7 @@ sealed interface Op {
         val date: String? = null,
         val at: Long,
         override val notBefore: Long = 0,
+        override val group: String = "",
     ) : Op
 
     /** Moves a repeating task on to its next date without doing it on [date]. */
@@ -229,7 +233,12 @@ sealed interface Op {
     /** Moves a task to the trash. */
     @Serializable
     @SerialName("delete")
-    data class Delete(override val opId: String, val taskId: String, override val notBefore: Long = 0) : Op
+    data class Delete(
+        override val opId: String,
+        val taskId: String,
+        override val notBefore: Long = 0,
+        override val group: String = "",
+    ) : Op
 
     /** Fields set through the change log; sent twice, it changes nothing. */
     @Serializable

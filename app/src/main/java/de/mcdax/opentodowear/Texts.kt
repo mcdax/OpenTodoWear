@@ -33,7 +33,8 @@ internal class Texts(private val context: Context) {
         else date.format(pattern(if (date.year == today.year) "EEEdMMM" else "EEEdMMMy"))
 
     fun time(time: LocalTime): String =
-        time.format(pattern(if (DateFormat.is24HourFormat(context)) "Hm" else "hm"))
+        // "PM" stays on the line of its time.
+        time.format(pattern(if (DateFormat.is24HourFormat(context)) "Hm" else "hm")).replace(' ', '\u00A0')
 
     fun moment(moment: Moment, today: LocalDate): String =
         listOfNotNull(day(moment.date, today), moment.time?.let(::time)).joinToString(" ")

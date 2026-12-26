@@ -133,7 +133,7 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalUndoRoom provides if (state.undo != null) 40.dp else 0.dp) { AppNav(nav, session, repo, current) }
-        UndoBar(state.undo, Modifier.align(Alignment.BottomCenter)) { repo.launch { repo.undo() } }
+        UndoBar(state.undo, Modifier.align(Alignment.BottomCenter)) { undo -> repo.launch { repo.undo(undo.opIds.last()) } }
     }
     val refused = state.refused
     val shown = remember(refused != null) { refused }
@@ -240,7 +240,7 @@ private fun androidx.navigation.NavBackStackEntry.ref() = ListRef(
 
 /** "Undo" for a few seconds after ticking off, above whatever screen is shown. */
 @Composable
-private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: () -> Unit) {
+private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: (Undo) -> Unit) {
     // Keeps its text while it fades out.
     var last by remember { mutableStateOf(undo) }
     if (undo != null) last = undo
@@ -251,7 +251,7 @@ private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             CompactButton(
-                onClick = onUndo,
+                onClick = { last?.let(onUndo) },
                 modifier = Modifier.semantics { contentDescription = what; liveRegion = LiveRegionMode.Polite },
                 icon = { Icon(painterResource(R.drawable.ic_undo), contentDescription = null, Modifier.size(16.dp)) },
             ) { Text(stringResource(R.string.undo), maxLines = 1, overflow = TextOverflow.Ellipsis) }

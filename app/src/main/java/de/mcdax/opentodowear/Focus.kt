@@ -221,12 +221,13 @@ private fun FocusRun.phases(now: Long, prefs: FocusPrefs): List<FocusRun> {
 
 /** The work phases that started and ended by themselves until [now], which nobody has written down. */
 internal fun FocusRun.missed(now: Long, prefs: FocusPrefs): List<FocusRun> =
-    phases(now, prefs).drop(1).dropLast(1).filter { it.phase == FocusPhase.WORK }.takeIf { it.size <= MAX_MISSED }.orEmpty()
+    if (now - startedAt > MAX_MISSED_MS) emptyList() else phases(now, prefs).drop(1).dropLast(1).filter { it.phase == FocusPhase.WORK }
 
-private const val MAX_PHASES = 1_000
+/** Enough for [MAX_MISSED_MS] of the shortest phases there are. */
+private const val MAX_PHASES = 1_500
 
-/** More than a day of work without a sync: rather a wrong clock than work. */
-private const val MAX_MISSED = 50
+/** More than a day at it without a sync: rather a wrong clock than work. */
+private const val MAX_MISSED_MS = 24 * 60 * MINUTE
 
 /** Ends the phase before its time. */
 internal fun FocusRun.stop(now: Long) = when (phase) {

@@ -257,6 +257,25 @@ class EncryptedTest {
     }
 
     @Test
+    fun `nor if the account is encrypted while the server reads the line or creates a label`() = runTest {
+        for (at in listOf("parse", "label")) {
+            val server = object : Server() {
+                fun turnOn(now: String) { if (now == at) { encrypted = true; keySet = KeySet(createdAt = 5) } }
+                override suspend fun parse(line: String, today: String, now: String) = super.parse(line, today, now).also { turnOn("parse") }
+                override suspend fun createLabel(name: String, key: String) = super.createLabel(name, key).also { turnOn("label") }
+            }
+            val repo = repository(server, MemoryKeys())
+            repo.sync()
+            repo.addLine("Secret tomorrow", Task(""))
+            repo.sync()
+            assertTrue("$at: ${server.calls}", server.calls.none { it.startsWith("create") })
+            assertEquals(at, at == "label", server.calls.any { it.startsWith("label") })
+            assertTrue(repo.state.value.locked)
+            assertEquals("it waits", 1, repo.state.value.pending)
+        }
+    }
+
+    @Test
     fun `what waits sealed is not sent after the account got another key`() = runTest {
         val server = SealedServer()
         val repo = repository(server)

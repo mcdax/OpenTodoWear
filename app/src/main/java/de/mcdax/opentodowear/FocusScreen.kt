@@ -140,7 +140,7 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
     val haptics = LocalHapticFeedback.current
     fun step(change: (FocusRun, Long, FocusPrefs) -> FocusRun) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        repo.launch { repo.focus { it, at, p -> it?.let { r -> change(r, at, p) } } }
+        repo.launch { repo.focusOn(run.mark, change) }
     }
     val color = color(run)
     ScreenScaffold {
@@ -166,7 +166,9 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
                         if (run.running) headline(run, prefs) else stringResource(R.string.focus_held),
                         style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text(focusTime(run.shown(now)), style = MaterialTheme.typography.numeralMedium, maxLines = 1)
+                    val time = focusTime(run.shown(now))
+                    // From an hour on it is too long for a small watch with a large font.
+                    Text(time, style = MaterialTheme.typography.run { if (time.length > 5) numeralSmall else numeralMedium }, maxLines = 1)
                     Text(
                         view.task?.title.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
@@ -236,9 +238,9 @@ private fun Over(repo: Repository, view: FocusView, now: Long, prefs: FocusPrefs
             }
         }
         if (work) button(takeBreak, icon = R.drawable.ic_break, colors = { ButtonDefaults.buttonColors() }) {
-            repo.launch { repo.focus { r, at, p -> r?.takeBreak(at, p) } }
+            repo.launch { repo.focusOn(run.mark) { r, at, p -> r.takeBreak(at, p) } }
         }
-        if (run.canExtend(now)) button(more, icon = R.drawable.ic_add) { repo.launch { repo.focus { r, at, _ -> r?.extend(MORE_MINUTES, at) } } }
+        if (run.canExtend(now)) button(more, icon = R.drawable.ic_add) { repo.launch { repo.focusOn(run.mark) { r, at, _ -> r.extend(MORE_MINUTES, at) } } }
         val task = view.task ?: return@Page
         if (!work) button(start, icon = R.drawable.ic_play, colors = { ButtonDefaults.buttonColors() }) { repo.launch { repo.startFocus(task.id, run.mode) } }
         button(complete, icon = R.drawable.ic_check) { repo.launch { repo.complete(task.id) } }
