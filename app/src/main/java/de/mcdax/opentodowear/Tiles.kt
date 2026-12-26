@@ -267,12 +267,12 @@ class TasksTile : WristTile() {
         val column = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHeight(expand())
         tasks.forEachIndexed { i, task ->
             if (i > 0) column.addContent(space(3f))
-            column.addContent(row(task))
+            column.addContent(row(task, lines = if (tasks.size == 1) 3 else 2))
         }
         return column.build()
     }
 
-    private fun MaterialScope.row(task: Task): LayoutElement {
+    private fun MaterialScope.row(task: Task, lines: Int): LayoutElement {
         val color = priorityColor(task.priority)?.toArgb()?.argb ?: colorScheme.onSurfaceVariant
         val circle = LayoutElementBuilders.Box.Builder().setWidth(dp(CIRCLE_DP)).setHeight(expand())
             .setModifiers(LayoutModifier.contentDescription(getString(R.string.complete_task, task.title)).clickable(tap(doneId(task))).toProtoLayoutModifiers())
@@ -281,7 +281,7 @@ class TasksTile : WristTile() {
         val title = LayoutElementBuilders.Box.Builder().setWidth(weight(1f)).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
             .setModifiers(LayoutModifier.clickable(open(task = task.id)).toProtoLayoutModifiers())
-            .addContent(text(task.title.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onSurface, maxLines = 2, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
+            .addContent(text(task.title.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onSurface, maxLines = lines, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
             .build()
         return LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
