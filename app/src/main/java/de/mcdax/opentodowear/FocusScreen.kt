@@ -5,11 +5,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.sqrt
 
 /** The session at the moment [now], in server time. */
 internal data class FocusNow(val view: FocusView?, val now: Long)
@@ -142,46 +144,75 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
     }
     val color = color(run)
     ScreenScaffold {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val planned = run.plannedMs
             // Open at the top, where the time of day is. Without an end there is nothing to fill it with.
             if (planned != null && planned > 0) {
                 CircularProgressIndicator(
                     progress = { run.shown(now).toFloat() / planned },
-                    modifier = Modifier.fillMaxSize().padding(4.dp),
-                    startAngle = 300f, endAngle = 240f, strokeWidth = 6.dp,
+                    modifier = Modifier.fillMaxSize().padding(RING_EDGE),
+                    startAngle = 300f, endAngle = 240f, strokeWidth = RING_WIDTH,
                     colors = ProgressIndicatorDefaults.colors(indicatorColor = color, trackColor = color.copy(alpha = 0.2f)),
                 )
             }
-            Column(Modifier.padding(horizontal = 24.dp).padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    if (run.running) headline(run, prefs) else stringResource(R.string.focus_held),
-                    style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(focusTime(run.shown(now)), style = MaterialTheme.typography.numeralMedium, maxLines = 1)
-                Text(
-                    view.task?.title.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                )
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val work = run.phase == FocusPhase.WORK
-                    if (work) Small(R.drawable.ic_break, stringResource(R.string.take_break)) { step { r, at, p -> r.takeBreak(at, p) } }
-                    FilledIconButton(onClick = { step { r, at, _ -> if (r.running) r.pause(at) else r.resume(at) } }, Modifier.size(52.dp)) {
-                        Icon(
-                            painterResource(if (run.running) R.drawable.ic_pause else R.drawable.ic_play),
-                            stringResource(if (run.running) R.string.focus_hold else R.string.focus_resume),
-                        )
-                    }
-                    Small(R.drawable.ic_stop, stringResource(if (work) R.string.focus_stop else R.string.break_stop)) { step { r, at, _ -> r.stop(at) } }
+            val work = run.phase == FocusPhase.WORK
+            val spots = focusSpots(minOf(maxWidth, maxHeight).value / 2, two = !work)
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = CLOCK).height(maxHeight / 2 + (spots.sideY - spots.side / 2).dp - CLOCK).padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (run.running) headline(run, prefs) else stringResource(R.string.focus_held),
+                        style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(focusTime(run.shown(now)), style = MaterialTheme.typography.numeralMedium, maxLines = 1)
+                    Text(
+                        view.task?.title.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    )
                 }
+            }
+            if (work) Small(R.drawable.ic_break, stringResource(R.string.take_break), Modifier.offset((-spots.sideX).dp, spots.sideY.dp).size(spots.side.dp)) {
+                step { r, at, p -> r.takeBreak(at, p) }
+            }
+            FilledIconButton(
+                onClick = { step { r, at, _ -> if (r.running) r.pause(at) else r.resume(at) } },
+                Modifier.offset(spots.mainX.dp, spots.mainY.dp).size(spots.main.dp),
+            ) {
+                Icon(
+                    painterResource(if (run.running) R.drawable.ic_pause else R.drawable.ic_play),
+                    stringResource(if (run.running) R.string.focus_hold else R.string.focus_resume),
+                )
+            }
+            Small(R.drawable.ic_stop, stringResource(if (work) R.string.focus_stop else R.string.break_stop), Modifier.offset(spots.sideX.dp, spots.sideY.dp).size(spots.side.dp)) {
+                step { r, at, _ -> r.stop(at) }
             }
         }
     }
 }
 
+private val RING_EDGE = 4.dp
+private val RING_WIDTH = 6.dp
+private val CLOCK = 26.dp
+
+/** Where the buttons of the running timer sit, in dp from the middle of the screen: sizes and centres. */
+internal class FocusSpots(val main: Float, val mainX: Float, val mainY: Float, val side: Float, val sideX: Float, val sideY: Float)
+
+/** The buttons follow the ring, as a straight row of three would run into it on a small watch. A break has only [two]. */
+internal fun focusSpots(radius: Float, two: Boolean): FocusSpots {
+    val room = radius - RING_EDGE.value - RING_WIDTH.value - 3
+    val main = if (radius < 104) 48f else 52f
+    val side = if (radius < 104) 44f else 48f
+    val sideY = radius * 0.4f
+    fun reach(size: Float, y: Float) = sqrt((room - size / 2).let { it * it } - y * y)
+    if (two) return FocusSpots(main, -main / 2 - 3, sideY, main, main / 2 + 3, sideY)
+    return FocusSpots(main, 0f, room - main / 2, side, reach(side, sideY), sideY)
+}
+
 @Composable
-private fun Small(@DrawableRes icon: Int, label: String, onClick: () -> Unit) =
-    FilledTonalIconButton(onClick = onClick, Modifier.size(48.dp)) { Icon(painterResource(icon), label, Modifier.size(IconButtonDefaults.SmallIconSize)) }
+private fun Small(@DrawableRes icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) =
+    FilledTonalIconButton(onClick = onClick, modifier) { Icon(painterResource(icon), label, Modifier.size(IconButtonDefaults.SmallIconSize)) }
 
 @Composable
 private fun Over(repo: Repository, view: FocusView, now: Long, prefs: FocusPrefs, list: TransformingLazyColumnState, onStart: (String) -> Unit) {

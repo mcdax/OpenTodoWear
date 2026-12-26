@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.hypot
 
 class FocusTest {
     private val m = 60_000L
@@ -129,5 +130,16 @@ class FocusTest {
     @Test
     fun `time is shown like in the web app`() {
         assertEquals(listOf("24:59", "0:00", "1:05:00", "0:00"), listOf(25 * m - 1, 999, 65 * m, -5).map(::focusTime))
+    }
+
+    @Test
+    fun `the timer's buttons stay inside the ring and apart from each other`() {
+        for (radius in 96..125) for (two in listOf(false, true)) with(focusSpots(radius.toFloat(), two)) {
+            val buttons = listOfNotNull(Triple(mainX, mainY, main), Triple(sideX, sideY, side), Triple(-sideX, sideY, side).takeIf { !two })
+            for ((x, y, size) in buttons) assertTrue("radius $radius", hypot(x, y) + size / 2 <= radius - 12 && size >= 44)
+            for (a in buttons) for (b in buttons) if (a !== b) {
+                assertTrue("radius $radius", hypot(a.first - b.first, a.second - b.second) >= (a.third + b.third) / 2 + 3)
+            }
+        }
     }
 }
