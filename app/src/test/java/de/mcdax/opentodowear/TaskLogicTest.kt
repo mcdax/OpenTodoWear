@@ -153,6 +153,7 @@ class TaskLogicTest {
         val p = progress(s, clock, Locale.US)
         assertEquals(listOf(1, 2, 1, 3), listOf(p.doneToday, p.leftToday, p.overdue, p.doneWeek))
         assertEquals("late", p.next?.id)
+        assertEquals(listOf("late", "now"), p.upNext.map { it.id })
         assertEquals(3, p.totalToday)
     }
 

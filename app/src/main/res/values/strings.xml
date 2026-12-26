@@ -120,6 +120,8 @@
     <string name="daily_goal_of">Daily goal: %1$d of %2$d</string>
     <string name="weekly_goal_of">Weekly goal: %1$d of %2$d</string>
     <string name="tile_signed_out">Sign in to see your tasks</string>
+    <string name="tile_tasks">Today\'s tasks</string>
+    <string name="tile_tasks_what">Tick off what is next without opening the app</string>
     <string name="tile_day">Day progress</string>
     <string name="tile_day_what">How many of today\'s tasks are done</string>
     <string name="tile_goals">Goals and progress</string>

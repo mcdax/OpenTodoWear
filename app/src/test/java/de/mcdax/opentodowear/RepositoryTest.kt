@@ -537,6 +537,20 @@ class RepositoryTest {
     }
 
     @Test
+    fun `an old tile only ticks off the date it showed`() = runTest {
+        val server = Server(listOf(Task("r", title = "R", due = Due(today), recurrence = "every day"), Task("a", title = "A")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.completeOn("r", "2026-03-10")
+        repo.completeOn("gone", null)
+        assertEquals(0, repo.state.value.pending)
+        repo.completeOn("r", today)
+        repo.completeOn("a", null)
+        assertEquals(2, repo.state.value.pending)
+        assertEquals(emptyList<String>(), repo.titles)
+    }
+
+    @Test
     fun `today's focus holds three open tasks`() = runTest {
         val server = Server("abcde".map { Task("$it", title = "$it") })
         val store = MemoryStore()

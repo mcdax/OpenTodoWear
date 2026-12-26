@@ -24,7 +24,7 @@ private fun text(text: String) = PlainComplicationText.Builder(text).build()
 
 abstract class WristComplication : SuspendingComplicationDataSourceService() {
     /** For the preview while choosing a complication. */
-    private val example = Progress(doneToday = 3, leftToday = 5, overdue = 0, doneWeek = 14, next = null)
+    private val example = Progress(doneToday = 3, leftToday = 5, overdue = 0, doneWeek = 14, upNext = emptyList())
 
     internal abstract fun build(type: ComplicationType, progress: Progress): ComplicationData?
 

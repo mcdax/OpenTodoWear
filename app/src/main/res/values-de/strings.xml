@@ -119,6 +119,8 @@
     <string name="daily_goal_of">Tagesziel: %1$d von %2$d</string>
     <string name="weekly_goal_of">Wochenziel: %1$d von %2$d</string>
     <string name="tile_signed_out">Melde dich an, um deine Aufgaben zu sehen</string>
+    <string name="tile_tasks">Aufgaben von heute</string>
+    <string name="tile_tasks_what">Abhaken, ohne die App zu öffnen</string>
     <string name="tile_day">Tagesfortschritt</string>
     <string name="tile_day_what">Wie viele Aufgaben von heute erledigt sind</string>
     <string name="tile_goals">Ziele und Fortschritt</string>

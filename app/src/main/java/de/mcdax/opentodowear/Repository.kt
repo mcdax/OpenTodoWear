@@ -234,6 +234,13 @@ class Repository(
         }
     }
 
+    /** [complete] from outside the app, where the list may be old: only if the task still has the [date] it showed. */
+    suspend fun completeOn(taskId: String, date: String?) {
+        load()
+        val task = state.value.data.tasks.firstOrNull { it.id == currentId(taskId) } ?: return
+        if (task.due?.date == date) complete(task.id)
+    }
+
     /** Moves a task and its open sub-tasks to the trash, unless it is taken back in time. */
     suspend fun delete(taskId: String) =
         remove(taskId, 0, deleted = true, below = { true }) { t, until -> Op.Delete(UUID.randomUUID().toString(), t.id, until) }

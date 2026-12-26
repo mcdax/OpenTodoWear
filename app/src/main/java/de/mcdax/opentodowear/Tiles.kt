@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.concurrent.futures.CallbackToFutureAdapter
@@ -29,6 +30,7 @@ import androidx.wear.protolayout.material3.text
 import androidx.wear.protolayout.material3.textEdgeButton
 import androidx.wear.protolayout.modifiers.LayoutModifier
 import androidx.wear.protolayout.modifiers.background
+import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.clip
 import androidx.wear.protolayout.modifiers.contentDescription
 import androidx.wear.protolayout.modifiers.toProtoLayoutModifiers
@@ -50,9 +52,11 @@ import kotlinx.coroutines.launch
 private const val FRESH_MS = 30 * 60_000L
 
 /** Raise it whenever [images] changes, otherwise the watch keeps the old ones. */
-private const val IMAGES_VERSION = "1"
+private const val IMAGES_VERSION = "2"
 private const val ADD_ICON = "add"
-private val images = mapOf(ADD_ICON to R.drawable.ic_add)
+private const val UNDO_ICON = "undo"
+private const val CIRCLE = "circle"
+private val images = mapOf(ADD_ICON to R.drawable.ic_add, UNDO_ICON to R.drawable.ic_undo, CIRCLE to R.drawable.ic_circle)
 
 /** Screens lower than this get the low layouts. */
 private const val SMALL_DP = 210
@@ -63,6 +67,12 @@ abstract class WristTile : TileService() {
 
     internal abstract fun MaterialScope.main(progress: Progress): LayoutElement
 
+    /** Something on the tile itself was tapped, not a link into the app. */
+    internal open suspend fun tapped(repo: Repository, id: String) = Unit
+
+    /** A task ticked off on this tile can still be taken back. */
+    internal open val offersUndo = false
+
     override fun onDestroy() {
         super.onDestroy()
         scope.cancel()
@@ -71,7 +81,7 @@ abstract class WristTile : TileService() {
     override fun onTileRequest(requestParams: TileRequest): ListenableFuture<Tile> = CallbackToFutureAdapter.getFuture { completer ->
         scope.launch {
             try {
-                completer.set(tile(requestParams.deviceConfiguration))
+                completer.set(tile(requestParams))
             } catch (e: Exception) {
                 log("Tile failed", e)
                 completer.setException(e)
@@ -90,8 +100,13 @@ abstract class WristTile : TileService() {
         "images"
     }
 
-    private suspend fun tile(device: DeviceParameters): Tile {
-        val progress = currentProgress(this)
+    private suspend fun tile(request: TileRequest): Tile {
+        val device: DeviceParameters = request.deviceConfiguration
+        val repo = Session.get(this).repository()?.also { it.load() }
+        val tap = request.currentState.lastClickableId
+        if (repo != null && Taps.isNew(this, tap)) tapped(repo, tap)
+        val progress = repo?.progress()
+        val undo = repo?.state?.value?.undo?.takeIf { offersUndo }
         // The app's own accent, not the watch face's colours: it is the same list in the app and here.
         val colors = tileColors(wristColors(SettingsStore.get(this).flow.value.accent))
         val layout = materialScope(this, device, allowDynamicTheme = false, defaultColorScheme = colors) {
@@ -99,7 +114,11 @@ abstract class WristTile : TileService() {
                 titleSlot = { text(leftToday(progress).layoutString, maxLines = 1) },
                 mainSlot = { main(progress) },
                 bottomSlot = {
-                    iconEdgeButton(
+                    if (undo != null) iconEdgeButton(
+                        onClick = tap(TasksTile.UNDO),
+                        modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
+                        iconContent = { icon(UNDO_ICON) },
+                    ) else iconEdgeButton(
                         onClick = open(add = true),
                         modifier = LayoutModifier.contentDescription(getString(R.string.add_task)),
                         iconContent = { icon(ADD_ICON) },
@@ -108,7 +127,8 @@ abstract class WristTile : TileService() {
                 onClick = open(ListKind.TODAY),
             )
         }
-        return Tile.Builder().setResourcesVersion(IMAGES_VERSION).setFreshnessIntervalMillis(FRESH_MS).setTileTimeline(Timeline.fromLayoutElement(layout)).build()
+        val fresh = if (undo != null) Session.get(this).undoMs() + 1_000 else FRESH_MS
+        return Tile.Builder().setResourcesVersion(IMAGES_VERSION).setFreshnessIntervalMillis(fresh).setTileTimeline(Timeline.fromLayoutElement(layout)).build()
     }
 
     private fun leftToday(progress: Progress): String =
@@ -120,12 +140,17 @@ abstract class WristTile : TileService() {
         bottomSlot = { textEdgeButton(onClick = open()) { text(getString(R.string.sign_in).layoutString) } },
     )
 
-    private fun open(list: ListKind? = null, add: Boolean = false): Clickable {
+    /** Comes back to this tile as [tapped]. */
+    internal fun tap(what: String): Clickable =
+        Clickable.Builder().setId(Taps.id(what)).setOnClick(ActionBuilders.LoadAction.Builder().build()).build()
+
+    internal fun open(list: ListKind? = null, add: Boolean = false, task: String? = null): Clickable {
         val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(packageName).setClassName(MainActivity::class.java.name)
         if (list != null) activity.addKeyToExtraMapping(MainActivity.EXTRA_LIST, ActionBuilders.stringExtra(list.name))
         if (add) activity.addKeyToExtraMapping(MainActivity.EXTRA_ADD, ActionBuilders.stringExtra("1"))
+        if (task != null) activity.addKeyToExtraMapping(MainActivity.EXTRA_TASK, ActionBuilders.stringExtra(task))
         val launch = ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build()
-        return Clickable.Builder().setId(if (add) "add" else list?.name ?: "open").setOnClick(launch).build()
+        return Clickable.Builder().setId(if (add) "add" else task ?: list?.name ?: "open").setOnClick(launch).build()
     }
 
     /** On the smallest watches the space between title and button is too low for numbers inside a ring. */
@@ -181,9 +206,86 @@ abstract class WristTile : TileService() {
 
     private fun fill(width: ContainerDimension = expand()) = LayoutElementBuilders.Box.Builder().setWidth(width).setHeight(expand())
 
-    private fun space(size: Float) = LayoutElementBuilders.Spacer.Builder().setWidth(dp(size)).setHeight(dp(size)).build()
+    internal fun space(size: Float) = LayoutElementBuilders.Spacer.Builder().setWidth(dp(size)).setHeight(dp(size)).build()
 
     private fun share(value: Int, goal: Int) = if (goal <= 0) 1f else (value.toFloat() / goal).coerceIn(0f, 1f)
+}
+
+/**
+ * Taps that a tile handles itself. The system repeats the id of the last tap whenever it likes, also after a restart,
+ * so every layout has ids of its own and each of them counts once: a repeating task must not be ticked off twice.
+ */
+internal object Taps {
+    private const val LAST = "last"
+
+    fun id(what: String) = "$PREFIX${System.currentTimeMillis()}|$what"
+
+    /** What was tapped, or null if [id] is a link into the app. */
+    fun what(id: String): String? = id.takeIf { it.startsWith(PREFIX) }?.substringAfter('|')?.substringAfter('|')
+
+    @Synchronized
+    fun isNew(context: Context, id: String): Boolean {
+        val at = id.removePrefix(PREFIX).substringBefore('|').toLongOrNull()?.takeIf { id.startsWith(PREFIX) } ?: return false
+        val prefs = context.getSharedPreferences("taps", Context.MODE_PRIVATE)
+        if (id == prefs.getString(LAST, null) || System.currentTimeMillis() - at > MAX_AGE_MS) return false
+        return prefs.edit().putString(LAST, id).commit()
+    }
+
+    private const val PREFIX = "tap|"
+
+    /** Older layouts are redrawn long before; whatever still comes from one is not a tap of now. */
+    private const val MAX_AGE_MS = 24 * 60 * 60_000L
+}
+
+/** The first tasks of today; the circle in front of each ticks it off. */
+class TasksTile : WristTile() {
+    override val offersUndo = true
+
+    override suspend fun tapped(repo: Repository, id: String) {
+        val what = Taps.what(id) ?: return
+        repo.saved { if (what == UNDO) repo.undo() else done(what)?.let { (task, date) -> repo.completeOn(task, date) } }
+    }
+
+    override fun MaterialScope.main(progress: Progress): LayoutElement {
+        val tasks = progress.upNext.take(if (small) 2 else TILE_TASKS)
+        if (tasks.isEmpty()) return text(getString(R.string.empty_today).layoutString, typography = Typography.BODY_LARGE, maxLines = 3)
+        val column = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHeight(expand())
+        tasks.forEachIndexed { i, task ->
+            if (i > 0) column.addContent(space(3f))
+            column.addContent(row(task))
+        }
+        return column.build()
+    }
+
+    private fun MaterialScope.row(task: Task): LayoutElement {
+        val color = priorityColor(task.priority)?.toArgb()?.argb ?: colorScheme.onSurfaceVariant
+        val circle = LayoutElementBuilders.Box.Builder().setWidth(dp(CIRCLE_DP)).setHeight(expand())
+            .setModifiers(LayoutModifier.contentDescription(getString(R.string.complete_task, task.title)).clickable(tap(doneId(task))).toProtoLayoutModifiers())
+            .addContent(icon(CIRCLE, width = dp(22f), height = dp(22f), tintColor = color))
+            .build()
+        val title = LayoutElementBuilders.Box.Builder().setWidth(weight(1f)).setHeight(expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+            .setModifiers(LayoutModifier.clickable(open(task = task.id)).toProtoLayoutModifiers())
+            .addContent(text(task.title.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onSurface, maxLines = 2, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
+            .build()
+        return LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(LayoutModifier.background(colorScheme.surfaceContainer).clip(20f).toProtoLayoutModifiers())
+            .addContent(circle).addContent(title).addContent(space(10f))
+            .build()
+    }
+
+    companion object {
+        internal const val UNDO = "undo"
+        private const val CIRCLE_DP = 42f
+
+        /** Names the date as well: the tile may be older than a change made elsewhere. */
+        internal fun doneId(task: Task) = "${task.due?.date.orEmpty()}|${task.id}"
+
+        /** The task and date behind [doneId]. */
+        internal fun done(id: String): Pair<String, String?>? =
+            if ('|' in id) id.substringAfter('|') to id.substringBefore('|').ifEmpty { null } else null
+    }
 }
 
 /** Done of everything planned for today. */

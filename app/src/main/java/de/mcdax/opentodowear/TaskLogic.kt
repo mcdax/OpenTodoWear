@@ -305,14 +305,19 @@ internal fun favourites(s: Snapshot): List<ListRef> {
 
 internal const val DASHBOARD = "dashboard"
 
-/** Numbers for the tiles and complications. */
+/** Tasks on a tile. */
+internal const val TILE_TASKS = 3
+
+/** What the tiles and complications show. */
 data class Progress(
     val doneToday: Int,
     val leftToday: Int,
     val overdue: Int,
     val doneWeek: Int,
-    val next: Task?,
+    /** The first of those left today, as many as a tile can show. */
+    val upNext: List<Task>,
 ) {
+    val next get() = upNext.firstOrNull()
     val totalToday get() = doneToday + leftToday
 }
 
@@ -327,7 +332,7 @@ internal fun progress(s: Snapshot, clock: Clock, locale: Locale): Progress {
         leftToday = left.size,
         overdue = early,
         doneWeek = s.done.count { it.at >= week },
-        next = left.firstOrNull(),
+        upNext = left.take(TILE_TASKS),
     )
 }
 
