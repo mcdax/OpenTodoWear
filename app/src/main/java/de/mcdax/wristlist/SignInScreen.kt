@@ -79,6 +79,7 @@ internal fun SignInScreen(session: Session) {
     val tokenTitle = stringResource(R.string.api_token)
     val none = stringResource(R.string.not_set)
     val switch = stringResource(if (withToken) R.string.use_password else R.string.use_token)
+    val again = stringResource(R.string.try_again)
     val signingIn = stringResource(R.string.signing_in)
     val codeTitle = stringResource(R.string.code)
     val codeWhy = stringResource(R.string.code_why)
@@ -94,21 +95,23 @@ internal fun SignInScreen(session: Session) {
         return
     }
     val ready = server.isNotEmpty() && if (withToken) token.isNotEmpty() else email.isNotEmpty() && password.isNotEmpty()
+    fun submit() = run {
+        if (withToken) session.start(signInToken(server, token))
+        else when (val step = signIn(server, email, password)) {
+            is SignInStep.Done -> session.start(step.account)
+            is SignInStep.Code -> code = step
+        }
+    }
+    // Nothing to correct: the same entries may work the next time.
+    val retry = error in setOf(SignInError.OFFLINE, SignInError.LOCKED, SignInError.STORAGE, SignInError.OTHER)
     // The button is at the end, the answer at the top.
     LaunchedEffect(busy, error) { if (busy || error != null) list.animateScrollToItem(0) }
     Page(list, edge = {
-        EdgeAction(title, enabled = ready && !busy) {
-            run {
-                if (withToken) session.start(signInToken(server, token))
-                else when (val step = signIn(server, email, password)) {
-                    is SignInStep.Done -> session.start(step.account)
-                    is SignInStep.Code -> code = step
-                }
-            }
-        }
+        EdgeAction(title, enabled = ready && !busy) { submit() }
     }) {
         title(title)
         if (busy) note(signingIn, "state", live = true) else if (problem != null) note(problem, "state", red, live = true)
+        if (retry && ready && !busy) button(again, icon = R.drawable.ic_sync) { submit() }
         button(serverTitle, icon = R.drawable.ic_server, value = server.ifEmpty { serverExample }, enabled = !busy) { serverInput.type(serverTitle) }
         if (withToken) {
             button(tokenTitle, icon = R.drawable.ic_key, value = if (token.isEmpty()) none else "••••••••", enabled = !busy) { tokenInput.type(tokenTitle) }

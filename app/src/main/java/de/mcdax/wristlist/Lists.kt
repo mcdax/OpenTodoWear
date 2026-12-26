@@ -151,10 +151,11 @@ internal fun HomeScreen(
                 ) { Text(add, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
-        if (status != null) note(status, "status")
         if (data.encrypted) note(encrypted)
         listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
         listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
+        // Below the lists used most: coming and going, it must not move them.
+        if (status != null) note(status, "status")
         if (favourites.isNotEmpty()) {
             heading(favouritesTitle, "favourites")
             favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
@@ -291,10 +292,18 @@ internal fun TaskRow(
     ) {
         Row(Modifier.height(IntrinsicSize.Min).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             var ticked by remember(task.id, task.due?.date) { mutableStateOf(false) }
-            CheckCircle(task, ticked, Modifier.fillMaxHeight()) {
-                ticked = true
+            var saving by remember(task.id) { mutableStateOf(false) }
+            CheckCircle(task, ticked, enabled = !ticked && !saving, Modifier.fillMaxHeight()) {
+                saving = true
                 // Not tied to this screen: leaving it right away must not lose the tick.
-                repo.launch { repo.complete(task.id, linger = TICK_MS) }
+                repo.launch {
+                    try {
+                        repo.complete(task.id, linger = TICK_MS)
+                        ticked = true
+                    } finally {
+                        saving = false
+                    }
+                }
             }
             // Still here: not saved, or taken back at once.
             if (ticked) LaunchedEffect(Unit) {
@@ -317,7 +326,7 @@ internal fun TaskRow(
 }
 
 @Composable
-internal fun CheckCircle(task: Task, ticked: Boolean, modifier: Modifier = Modifier, onTick: () -> Unit) {
+internal fun CheckCircle(task: Task, ticked: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onTick: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val label = stringResource(R.string.complete_task, task.title)
     val done = stringResource(if (ticked) R.string.is_done else R.string.is_open)
@@ -327,7 +336,7 @@ internal fun CheckCircle(task: Task, ticked: Boolean, modifier: Modifier = Modif
     Box(
         modifier
             .width(48.dp)
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = !ticked, role = Role.Checkbox) {
+            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = Role.Checkbox) {
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 onTick()
             }

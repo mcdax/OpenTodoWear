@@ -30,9 +30,9 @@ class RepositoryTest {
         override fun snapshot() = base
         var full = false
         override fun save(snapshot: Snapshot) { base = snapshot }
-        override fun queue() = ops
+        var unreadable = false
+        override fun queue() = if (unreadable) throw UnreadableQueue(IOException("broken")) else ops
         override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); this.ops = ops }
-        override fun clear() { base = null; ops = emptyList() }
     }
 
     /** Plays the server; [calls] are the changes it received. */
@@ -382,6 +382,63 @@ class RepositoryTest {
         server.parsed = Parsed("Water plants", ParsedFields(due = Due(today), recurrence = "every day"))
         assertTrue(repo.sync())
         assertEquals(listOf("2026-03-12"), server.tasks.map { it.due?.date })
+    }
+
+    @Test
+    fun `a date changed before the server read the task is the one ticked off, even after a lost answer`() = runTest {
+        val server = Server().apply { fail = IOException() }
+        val repo = repository(server)
+        repo.addLine("Water plants every day", Task(""))
+        val id = repo.state.value.data.tasks.single().id
+        repo.edit(id, setOf(Field.DUE)) { it.copy(due = Due("2026-03-20")) }
+        repo.complete(id)
+        testScheduler.advanceTimeBy(UNDO_MS)
+        server.fail = null
+        server.parsed = Parsed("Water plants", ParsedFields(due = Due(today), recurrence = "every day"))
+        server.loseAnswer = true
+        assertFalse(repo.sync())
+        assertTrue(repo.sync())
+        assertEquals("2026-03-20", server.calls.last { it.startsWith("done") }.substringAfterLast(' '))
+        assertEquals(listOf("2026-03-21"), server.tasks.map { it.due?.date })
+    }
+
+    @Test
+    fun `every task lost with a refused one is named`() = runTest {
+        val server = Server().apply { fail = IOException() }
+        val repo = repository(server)
+        repo.add(Task("", title = "Trip"))
+        val id = repo.state.value.data.tasks.single().id
+        repo.add(Task("", title = "Passport", parentId = id))
+        repo.addLine("Tickets", Task("", parentId = id))
+        server.fail = null
+        server.refuse = "create" to refused
+        repo.sync()
+        assertEquals(listOf("Trip", "Passport", "Tickets"), repo.state.value.data.refused.map { it.title })
+        assertEquals(0, repo.state.value.pending)
+    }
+
+    @Test
+    fun `an unreadable queue is reported and does not keep the app from starting`() = runTest {
+        val store = MemoryStore(Snapshot(tasks = listOf(Task("a", title = "A")))).apply { unreadable = true }
+        val repo = repository(Server(listOf(Task("a", title = "A"))), store)
+        repo.load()
+        assertTrue(repo.state.value.loaded)
+        assertTrue(repo.state.value.unreadable)
+        assertEquals(listOf("a"), repo.state.value.data.tasks.map { it.id })
+        repo.seenUnreadable()
+        assertFalse(repo.state.value.unreadable)
+        assertTrue(repo.sync())
+    }
+
+    @Test
+    fun `an open screen finds its task however many were created since`() = runTest {
+        val server = Server().apply { fail = IOException() }
+        val repo = repository(server)
+        repeat(600) { repo.add(Task("", title = "T$it")) }
+        val ids = repo.state.value.data.tasks.associate { it.title to it.id }
+        server.fail = null
+        assertTrue(repo.sync())
+        for ((title, id) in ids) assertEquals(title, server.tasks.first { it.id == repo.currentId(id) }.title)
     }
 
     @Test

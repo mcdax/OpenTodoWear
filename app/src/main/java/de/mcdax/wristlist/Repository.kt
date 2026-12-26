@@ -21,6 +21,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Why the last sync did not get through. */
 enum class Problem { OFFLINE, SERVER, SIGNED_OUT }
@@ -42,6 +43,8 @@ data class AppState(
     val restored: String? = null,
     /** A change of the last moments could not be written to the watch's storage and was dropped. */
     val notSaved: Boolean = false,
+    /** Changes from before the last start cannot be read and are therefore not sent. */
+    val unreadable: Boolean = false,
 ) {
     /** A change the server refused for good; the user should know that it is gone. */
     val refused: Refused? get() = data.refused.firstOrNull()
@@ -50,8 +53,8 @@ data class AppState(
 /** How long "Undo" is offered; the change is only sent afterwards. */
 internal const val UNDO_MS = 7_000L
 
-/** How many provisional ids are remembered; only screens that are still open need them. */
-private const val MAX_MOVED = 50
+/** How many provisional ids are remembered beyond a restart; only a screen that is restored then needs them. */
+private const val MAX_MOVED = 500
 
 /** Lists that rarely change (projects, labels, filters, preferences) are loaded at most this often. */
 private const val FULL_LOAD_MS = 5 * 60_000L
@@ -97,6 +100,9 @@ class Repository(
     private var later: Job? = null
     private var undoTimer: Job? = null
 
+    /** Every provisional id since the start, for screens that are still open. */
+    private val moved = ConcurrentHashMap<String, String>()
+
     private val mutable = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = mutable
 
@@ -105,11 +111,18 @@ class Repository(
     /** Reads the files; everything else waits for it. */
     suspend fun load() = stateLock.withLock {
         if (mutable.value.loaded) return@withLock
+        var unreadable = false
         withContext(io) {
             base = store.snapshot() ?: Snapshot()
-            ops = store.queue()
+            ops = try {
+                store.queue()
+            } catch (e: IOException) {
+                log("Queue not read", e)
+                unreadable = true
+                emptyList()
+            }
         }
-        mutable.update { it.copy(loaded = true) }
+        mutable.update { it.copy(loaded = true, unreadable = unreadable) }
         publish()
     }
 
@@ -282,6 +295,8 @@ class Repository(
 
     fun seenNotSaved() = mutable.update { it.copy(notSaved = false) }
 
+    fun seenUnreadable() = mutable.update { it.copy(unreadable = false) }
+
     /** The user has read about the first one of [Snapshot.refused]. */
     suspend fun seenRefused() = change(saveBase = true) { base = base.copy(refused = base.refused.drop(1)) }
 
@@ -410,11 +425,11 @@ class Repository(
         change(saveBase = true) {
             val moved = (base.moved + (op.tempId to created.id)).entries.toList().takeLast(MAX_MOVED).associate { it.key to it.value }
             base = base.copy(tasks = base.tasks.filterNot { it.id == created.id } + created, moved = moved)
-            ops = replaceId(ops.filterNot { it.opId == op.opId }, op.tempId, created.id).map {
-                // Only now it is known that the task repeats, or on which day it starts: just that date was ticked off.
-                if (it is Op.Complete && it.taskId == created.id && created.recurrence != null) it.copy(date = created.due?.date) else it
-            }
+            // What was sent counts: after a lost answer the server's task may have moved on already.
+            val made = created.copy(due = task.due ?: created.due, recurrence = task.recurrence ?: created.recurrence)
+            ops = withDates(replaceId(ops.filterNot { it.opId == op.opId }, op.tempId, created.id), made)
         }
+        moved[op.tempId] = created.id
     }
 
     private suspend fun labelId(name: String, opId: String): String {
@@ -433,26 +448,27 @@ class Repository(
     }
 
     /** The server's id of a task that a screen may still know under its provisional one. */
-    fun currentId(id: String): String = base.moved[id] ?: id
+    fun currentId(id: String): String = moved[id] ?: base.moved[id] ?: id
 
     private suspend fun sent(op: Op) = change(saveBase = true) {
         base = overlay(base, listOf(op))
         ops = ops.filterNot { it.opId == op.opId }
     }
 
-    /** Drops a change the server will never accept, with everything that builds on it. */
-    private suspend fun refuse(op: Op) {
-        val title = when (op) {
-            is Op.Create -> op.task.title
-            is Op.AddLine -> op.line
-            is Op.Patch -> op.task.title
-            is Op.Complete -> titleOf(op.taskId)
-            is Op.Skip -> titleOf(op.taskId)
-        }
-        change(saveBase = true) {
-            base = base.copy(refused = base.refused.filterNot { it.id == op.opId } + Refused(op.opId, title))
-            ops = without(ops, op)
-        }
+    /** Drops a change the server will never accept, with everything that builds on it; every task lost with it is named. */
+    private suspend fun refuse(op: Op) = change(saveBase = true) {
+        val (gone, left) = split(ops, op)
+        val refused = gone.filter { it.opId == op.opId || it is Op.Create || it is Op.AddLine }.map { Refused(it.opId, titleOf(it)) }
+        base = base.copy(refused = base.refused.filterNot { old -> refused.any { it.id == old.id } } + refused)
+        ops = left
+    }
+
+    private fun titleOf(op: Op) = when (op) {
+        is Op.Create -> op.task.title
+        is Op.AddLine -> op.line
+        is Op.Patch -> op.task.title
+        is Op.Complete -> titleOf(op.taskId)
+        is Op.Skip -> titleOf(op.taskId)
     }
 
     private fun titleOf(taskId: String) = base.tasks.firstOrNull { it.id == taskId }?.title.orEmpty()

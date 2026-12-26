@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 /** Signed in as [account], but [waiting] changes of the account before have not been sent yet. */
 data class Switching(val account: Account, val waiting: Int)
@@ -32,7 +33,13 @@ class Session private constructor(val context: Context) {
     /** One sign-in, sign-out or switch at a time. */
     private val lock = Mutex()
     private var accountScope: CoroutineScope? = null
-    private var store = FileStore(context.filesDir)
+
+    /** Every account has a folder of its own, so that the tasks and unsent changes of one can never reach another. */
+    private val folders = File(context.filesDir, "accounts")
+    private var store: FileStore? = null
+
+    /** The account whose data is stored here, signed in or not. */
+    private var storedKey: String? = null
     private val current = MutableStateFlow<Repository?>(null)
     private val known = MutableStateFlow(false)
     private val asking = MutableStateFlow<Switching?>(null)
@@ -54,6 +61,8 @@ class Session private constructor(val context: Context) {
         scope.launch(Dispatchers.IO) {
             lock.withLock {
                 try {
+                    storedKey = accounts.lastKey
+                    store = storedKey?.let(::storeOf)
                     account = accounts.load()
                     current.value = account?.let(::open)
                 } finally {
@@ -75,10 +84,12 @@ class Session private constructor(val context: Context) {
     fun undoMs(): Long = context.getSystemService(AccessibilityManager::class.java)
         ?.getRecommendedTimeoutMillis(UNDO_MS.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS)?.toLong() ?: UNDO_MS
 
+    private fun storeOf(key: String) = FileStore(File(folders, key))
+
     private fun open(account: Account): Repository {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         accountScope = scope
-        store = FileStore(context.filesDir)
+        val store = storeOf(account.key).also { store = it }
         val repo = Repository(
             store, Api(account.server, account.token), accounts.device, scope,
             onWaiting = { BackgroundSync.sendLater(context, undoMs()) }, undoMs = ::undoMs,
@@ -99,8 +110,7 @@ class Session private constructor(val context: Context) {
 
     private suspend fun start(new: Account, discard: Boolean) = withContext(NonCancellable + Dispatchers.IO) {
         lock.withLock {
-            val same = accounts.isLast(new)
-            val waiting = if (same) 0 else store.queue().size
+            val waiting = if (new.key == storedKey) 0 else store?.waiting() ?: 0
             if (waiting > 0 && !discard) {
                 asking.value = Switching(new, waiting)
                 return@withLock
@@ -108,20 +118,31 @@ class Session private constructor(val context: Context) {
             asking.value = null
             val old = account
             accountScope?.cancel()
-            store.close()
-            // Before the new account is written: a crash in between must not hand it the changes of the old one.
-            if (!same) store.clear()
+            store?.close()
             try {
                 accounts.save(new)
             } catch (e: Exception) {
+                // The preferences keep the new values in memory and would write them with the next change.
+                if (old != null) runCatching { accounts.save(old) }
+                store = storedKey?.let(::storeOf)
                 current.value = old?.let(::open)
+                if (new.token != old?.token) unused(new)
                 throw NotStored(e)
             }
+            storedKey = new.key
             account = new
             current.value = open(new).also { it.syncSoon() }
+            // Only now that the new account is stored for sure.
+            folders.listFiles { file -> file.name != new.key }?.forEach { it.deleteRecursively() }
             if (old != null && old.token != new.token) scope.launch { revoke(old) }
         }
         BackgroundSync.schedule(context)
+        // Changes that waited for this sign-in; the run that would have sent them has given up.
+        repository()?.let {
+            it.load()
+            if (it.state.value.pending > 0) BackgroundSync.sendLater(context, undoMs())
+        }
+        Unit
     }
 
     fun switchAccount() {
@@ -132,7 +153,12 @@ class Session private constructor(val context: Context) {
     fun keepAccount() {
         val unused = asking.value?.account ?: return
         asking.value = null
-        scope.launch { revoke(unused) }
+        unused(unused)
+    }
+
+    /** Nobody signs in with [account] after all. */
+    fun unused(account: Account) {
+        scope.launch { revoke(account) }
     }
 
     fun setBackgroundSync(on: Boolean) {
@@ -148,8 +174,10 @@ class Session private constructor(val context: Context) {
             current.value = null
             account = null
             accounts.clear()
-            store.close()
-            store.clear()
+            store?.close()
+            store = null
+            storedKey = null
+            folders.deleteRecursively()
             old
         }
         BackgroundSync.cancel(context)

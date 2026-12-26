@@ -38,16 +38,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import java.net.Inet4Address
+import java.net.InetAddress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.Inet4Address
-import java.net.InetAddress
 
 private const val WIFI_WAIT_MS = 20_000L
 
@@ -58,41 +66,31 @@ private const val CODE_VALID_MS = 5 * 60_000L
 @Composable
 internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
     val texts = rememberTexts()
     var attempt by remember { mutableIntStateOf(0) }
     var url by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(attempt) {
-        failed = null
-        withWifi(context) { address ->
-            if (address == null) {
-                failed = R.string.phone_no_wifi
-                return@withWifi
-            }
-            val finished = CompletableDeferred<Account>()
-            val signIn = PageSignIn(texts::error) { finished.complete(it) }
-            val page = withContext(Dispatchers.IO) { page(context).encodeToByteArray() }
-            val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
-            val job = launch { server.serve() }
-            if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
-            url = server.url
+    // The page is only served while the code is on screen; coming back shows a new one.
+    LaunchedEffect(attempt, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            failed = null
             try {
-                val account = withTimeoutOrNull(CODE_VALID_MS) { finished.await() }
-                if (account == null) {
-                    failed = R.string.phone_expired
-                    return@withWifi
+                withWifi(context) { address ->
+                    failed = if (address == null) R.string.phone_no_wifi else {
+                        serveSignIn(context, session, address, texts) { url = it }
+                        R.string.phone_expired
+                    }
                 }
-                // The page still has to get its answer before this screen and the server disappear.
-                kotlinx.coroutines.delay(700)
-                failed = R.string.phone_expired
-                session.start(account)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: NotStored) {
                 failed = R.string.not_saved
-            } finally {
-                url = null
-                job.cancel()
-                server.close()
+            } catch (e: Exception) {
+                // The Wi-Fi may be gone again before its address could be used.
+                log("Page not served", e)
+                failed = R.string.phone_no_wifi
             }
         }
     }
@@ -106,7 +104,7 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
         val watch = stringResource(R.string.sign_in_watch)
         Page {
             title(title)
-            note(problem ?: wait, "state")
+            note(problem ?: wait, "state", live = true)
             if (problem != null) {
                 button(again, icon = R.drawable.ic_sync) { attempt++ }
                 button(watch, icon = R.drawable.ic_keyboard, onClick = onWatch)
@@ -115,11 +113,41 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     }
 }
 
+/** Shows a code with [onUrl] until the phone has signed in with it or it has expired. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private suspend fun serveSignIn(context: Context, session: Session, address: InetAddress, texts: Texts, onUrl: (String?) -> Unit) = coroutineScope {
+    val finished = CompletableDeferred<Account>()
+    var used = false
+    val signIn = PageSignIn(texts::error) { if (!finished.complete(it)) session.unused(it) }
+    val page = withContext(Dispatchers.IO) { page(context).encodeToByteArray() }
+    val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
+    val job = launch { server.serve() }
+    if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
+    onUrl(server.url)
+    try {
+        val account = withTimeoutOrNull(CODE_VALID_MS) { finished.await() } ?: return@coroutineScope
+        used = true
+        // Signed in on the server: not to be stopped any more.
+        withContext(NonCancellable) {
+            // The page still has to get its answer before this screen and the server disappear.
+            delay(700)
+            session.start(account)
+        }
+    } finally {
+        onUrl(null)
+        job.cancel()
+        server.close()
+        // Signed in on the phone just as this screen was left.
+        finished.cancel()
+        if (!used && !finished.isCancelled) session.unused(finished.getCompleted())
+    }
+}
+
 /**
  * Asks for Wi-Fi, which a watch next to its phone usually keeps switched off, and holds it while [block] runs.
  * [block] gets the watch's address there, or null.
  */
-private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines.CoroutineScope.(InetAddress?) -> Unit) = kotlinx.coroutines.coroutineScope {
+private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines.CoroutineScope.(InetAddress?) -> Unit) = coroutineScope {
     val manager = context.getSystemService(ConnectivityManager::class.java)
     val found = CompletableDeferred<InetAddress>()
     val callback = object : ConnectivityManager.NetworkCallback() {

@@ -88,14 +88,6 @@ internal fun TaskScreen(
             }
         }
         button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
-        if (task.description.isNotBlank()) {
-            entry("description") { modifier, transformation ->
-                Text(
-                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
             iconColor = moment?.let { if (overdue(it, clock)) LateColor else if (it.date == clock.today) TodayColor else null },
@@ -107,6 +99,15 @@ internal fun TaskScreen(
         ) { editor = Editor.DEADLINE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
+        }
+        // Of any length, so it comes after what is changed most often.
+        if (task.description.isNotBlank()) {
+            entry("description") { modifier, transformation ->
+                Text(
+                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (subtasks.isNotEmpty()) {
             heading(subtasksTitle, "subtasks")

@@ -30,6 +30,7 @@
     <string name="priority_none">No priority</string>
     <string name="none">None</string>
     <string name="no_date">No date</string>
+    <string name="no_date_repeating">Stop repeating, no date</string>
     <string name="no_deadline">No deadline</string>
     <string name="repeats">repeats</string>
     <string name="postpone">Postpone</string>
@@ -149,7 +150,7 @@
         <item quantity="one">%1$d change was not sent yet and will be lost.</item>
         <item quantity="other">%1$d changes were not sent yet and will be lost.</item>
     </plurals>
-    <string name="error_read_only">This token can only read. Create one with full access.</string>
+    <string name="error_read_only">This token cannot change tasks. Create one with full access.</string>
     <string name="not_saved">The watch could not save this</string>
     <string name="switch_question">Switch account?</string>
     <string name="phone_expired">The code has expired</string>
@@ -159,4 +160,6 @@
     <string name="is_open">open</string>
     <string name="undo_task">Undo “%1$s”</string>
     <string name="not_saved_why">The change was not made. The storage may be full.</string>
+    <string name="unreadable">Changes not readable</string>
+    <string name="unreadable_why">Some changes made on the watch were not sent and cannot be read any more. Check your tasks.</string>
 </resources>

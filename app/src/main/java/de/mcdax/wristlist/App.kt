@@ -148,6 +148,13 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
         text = { Text(stringResource(R.string.not_saved_why), textAlign = TextAlign.Center) },
         edgeButton = { AlertDialogDefaults.EdgeButton(onClick = repo::seenNotSaved) },
     )
+    AlertDialog(
+        visible = state.unreadable,
+        onDismissRequest = repo::seenUnreadable,
+        title = { Text(stringResource(R.string.unreadable), textAlign = TextAlign.Center) },
+        text = { Text(stringResource(R.string.unreadable_why), textAlign = TextAlign.Center) },
+        edgeButton = { AlertDialogDefaults.EdgeButton(onClick = repo::seenUnreadable) },
+    )
 }
 
 /**

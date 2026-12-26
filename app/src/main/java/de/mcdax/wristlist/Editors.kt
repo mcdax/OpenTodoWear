@@ -89,7 +89,13 @@ internal fun DateDialog(
         val tomorrow = stringResource(R.string.tomorrow)
         val nextWeek = stringResource(R.string.next_week)
         val pick = stringResource(R.string.pick_date)
-        val none = stringResource(if (deadline) R.string.no_deadline else R.string.no_date)
+        val none = stringResource(
+            when {
+                deadline -> R.string.no_deadline
+                task.recurrence != null -> R.string.no_date_repeating
+                else -> R.string.no_date
+            }
+        )
         val postpone = stringResource(R.string.postpone)
         val postponeWhy = stringResource(R.string.postpone_why)
         val example = stringResource(if (deadline) R.string.deadline_example else R.string.date_example)

@@ -364,11 +364,14 @@ internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = op
     }
 }
 
-/** The queue without [refused] and everything that builds on it: changes to a task it would have created, and its sub-tasks. */
-internal fun without(ops: List<Op>, refused: Op): List<Op> {
+/**
+ * Splits the queue at [refused]: what goes with it because it builds on it (changes to a task it would have created,
+ * and its sub-tasks), and what stays.
+ */
+internal fun split(ops: List<Op>, refused: Op): Pair<List<Op>, List<Op>> {
     val gone = HashSet<String>()
     // The queue is in the order things were done, so what builds on a change always comes after it.
-    return ops.filterNot { op ->
+    return ops.partition { op ->
         val drop = op.opId == refused.opId || when (op) {
             is Op.Create -> op.task.parentId in gone
             is Op.AddLine -> op.task.parentId in gone
@@ -379,6 +382,22 @@ internal fun without(ops: List<Op>, refused: Op): List<Op> {
         if (drop && op is Op.Create) gone += op.tempId
         if (drop && op is Op.AddLine) gone += op.tempId
         drop
+    }
+}
+
+/**
+ * Fills in which date of [made] was ticked off, for changes made before the server had read the task and its
+ * repetition was known. Dates set in between count.
+ */
+internal fun withDates(ops: List<Op>, made: Task): List<Op> {
+    var due = made.due
+    var rule = made.recurrence
+    return ops.map { op ->
+        if (op is Op.Patch && op.taskId == made.id) {
+            if (Field.DUE in op.fields) due = op.task.due
+            if (Field.RECURRENCE in op.fields) rule = op.task.recurrence
+        }
+        if (op is Op.Complete && op.taskId == made.id && op.date == null && rule != null) op.copy(date = due?.date) else op
     }
 }
 

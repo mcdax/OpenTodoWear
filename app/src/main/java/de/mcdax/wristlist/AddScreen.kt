@@ -19,7 +19,7 @@ import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class Part { NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT }
+private enum class Part { LINE, NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT }
 
 /**
  * Adds a task in two steps: say or type it, then check what was understood and change it if needed. Without a
@@ -71,6 +71,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val example = stringResource(R.string.task_example)
     val name = stringResource(R.string.name)
     val none = stringResource(R.string.none)
+    val noDate = stringResource(R.string.no_date)
     val date = stringResource(R.string.date)
     val deadlineTitle = stringResource(R.string.deadline)
     val priority = stringResource(R.string.priority)
@@ -79,6 +80,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val description = stringResource(R.string.description)
     val inbox = stringResource(R.string.inbox)
     val reading = stringResource(R.string.reading)
+    val offlineText = stringResource(R.string.offline)
     val offlineNote = stringResource(R.string.add_offline)
     val repeats = stringResource(R.string.repeats)
 
@@ -107,33 +109,41 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
         }
     }
 
-    if (draft == null) {
+    // First on both pages and of the same height: it must not move away from the finger when the answer arrives.
+    fun PageScope.saveButton(key: String, value: String?, add: suspend () -> Unit) =
+        button(save, key, R.drawable.ic_check, value = value, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) { finish(add) }
+
+    // The answer may arrive while the line is being changed.
+    if (draft == null || part == Part.LINE) {
         Page {
             title(title)
-            button(text, key = "line", icon = R.drawable.ic_edit) { input.type(title) }
             // Not everybody wants to wait for the server; the line is complete either way.
-            button(save, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) {
-                finish { repo.addLine(text, defaults) }
+            saveButton("save", if (offline) offlineText else reading) { repo.addLine(text, defaults) }
+            button(text, key = "line", icon = R.drawable.ic_edit) { part = Part.LINE }
+            if (offline) note(offlineNote, "state", live = true)
+        }
+        TextDialog(part == Part.LINE, { part = null }, title, text, required = true) { t ->
+            if (t != text) {
+                line = t
+                saved = null
+                offline = false
             }
-            note(if (offline) offlineNote else reading, "state", live = true)
         }
         return
     }
 
     val task = draft.task
     val names = task.labels.mapNotNull { id -> data.labels.firstOrNull { it.id == id }?.name } + draft.newLabels
+    val dateText = task.due?.moment(clock.zone)?.let { texts.moment(it, clock.today) }
+    val dates = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · ")
     Page {
         title(title)
+        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels) }
         button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today, iconColor = TodayColor.takeIf { task.due != null },
-            value = listOfNotNull(task.due?.moment(clock.zone)?.let { texts.moment(it, clock.today) } ?: none, repeats.takeIf { task.recurrence != null })
-                .joinToString(" · "),
+            value = dates,
         ) { part = Part.DATE }
-        // Name and date are what has to be checked; everything below is optional.
-        button(save, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) {
-            finish { repo.add(task, draft.newLabels) }
-        }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
             val p = data.projects.firstOrNull { it.id == task.projectId }
@@ -144,6 +154,8 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
         if (names.isNotEmpty()) button(labels, icon = R.drawable.ic_label, value = names.joinToString(", ")) { part = Part.LABELS }
         button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { part = Part.DESCRIPTION }
+        // Again at the end, for whoever has gone through all of it.
+        saveButton("save at the end", null) { repo.add(task, draft.newLabels) }
     }
 
     TextDialog(part == Part.NAME, { part = null }, name, task.title, required = true) { t -> change { it.copy(task = it.task.copy(title = t)) } }

@@ -177,8 +177,22 @@ class TaskLogicTest {
             Op.Complete("4", "new-2", at = 1),
             Op.Complete("5", "other", at = 1),
         )
-        assertEquals(listOf("5"), without(ops, create).map { it.opId })
-        assertEquals(listOf("1", "2", "3", "4"), without(ops, ops.last()).map { it.opId })
+        assertEquals(listOf("5"), split(ops, create).second.map { it.opId })
+        assertEquals(listOf("1", "2", "3", "4"), split(ops, ops.last()).second.map { it.opId })
+    }
+
+    @Test
+    fun `the date that was ticked off follows changes made before the server read the task`() {
+        val made = Task("t", due = Due("2026-03-11"), recurrence = "every day")
+        val tick = Op.Complete("c", "t", at = 1)
+        fun date(vararg ops: Op) = (withDates(ops.toList(), made).last() as Op.Complete).date
+        assertEquals("2026-03-11", date(tick))
+        assertEquals("2026-03-20", date(Op.Patch("p", "t", setOf(Field.DUE), Task("t", due = Due("2026-03-20"))), tick))
+        assertEquals(null, date(Op.Patch("p", "t", setOf(Field.DUE, Field.RECURRENCE), Task("t")), tick))
+        assertEquals("2026-03-11", date(Op.Patch("p", "t", setOf(Field.PRIORITY), Task("t")), tick))
+        // Known already, or another task.
+        assertEquals("2026-03-12", date(tick.copy(date = "2026-03-12")))
+        assertEquals(null, date(tick.copy(taskId = "other")))
     }
 
     @Test

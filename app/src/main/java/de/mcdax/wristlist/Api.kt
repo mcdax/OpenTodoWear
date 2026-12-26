@@ -27,6 +27,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.InetAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -107,6 +111,15 @@ internal val httpClient: OkHttpClient by lazy {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
+        // A proxy for the internet cannot reach the own network, and must not see what is sent there unencrypted.
+        .proxySelector(object : ProxySelector() {
+            override fun select(uri: URI): List<Proxy> =
+                if (uri.scheme == "http") listOf(Proxy.NO_PROXY) else getDefault()?.select(uri) ?: listOf(Proxy.NO_PROXY)
+
+            override fun connectFailed(uri: URI, address: SocketAddress, e: IOException) {
+                getDefault()?.connectFailed(uri, address, e)
+            }
+        })
         // The name in the address may look like the home network and still lead elsewhere: checked again where the
         // connection really goes, before anything is sent.
         .addNetworkInterceptor { chain ->
@@ -178,7 +191,7 @@ internal inline fun <reified T> items(answer: JsonElement, name: String): List<T
     return list.mapNotNull { runCatching { AppJson.decodeFromJsonElement<T>(it) }.getOrNull() }
 }
 
-class Api(private val server: HttpUrl, token: String) : Backend {
+class Api(private val server: HttpUrl, private val token: String) : Backend {
     private val auth = "Authorization" to "Bearer $token"
 
     private suspend fun call(
@@ -194,11 +207,13 @@ class Api(private val server: HttpUrl, token: String) : Backend {
         val user = me["user"] as? JsonObject ?: throw NotOpenTodo()
         val auth = me["auth"] as? JsonObject
         return Me(
-            id = user.text("id").orEmpty(),
+            // Without it nobody could tell whose tasks are stored on the watch.
+            id = user.text("id")?.takeIf { it.isNotBlank() } ?: throw NotOpenTodo(),
             name = user.text("name").orEmpty().ifBlank { user.text("email").orEmpty() },
             keepOpenSubtasks = me.text("keep_open_subtasks") == "true",
             encrypted = (me["encryption"] as? JsonObject)?.text("enabled") == "true",
-            canWrite = auth?.text("scope") != "read" && auth?.text("writes_allowed") != "false",
+            // Tokens for assistants, workspaces and reading lack parts of the API that the app cannot do without.
+            canWrite = (auth?.text("scope") ?: "full") in setOf("full", "admin", "app") && !token.startsWith("otw_"),
         )
     }
 

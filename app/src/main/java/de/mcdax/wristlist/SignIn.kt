@@ -2,6 +2,8 @@ package de.mcdax.wristlist
 
 import android.os.Build
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -81,19 +83,28 @@ internal suspend fun signInToken(address: String, token: String): Account {
 }
 
 private suspend fun newToken(server: HttpUrl, email: String, cookie: String): Account {
-    val auth = "Cookie" to cookie
-    val answer = request(server, "POST", "tokens", buildJsonObject { put("name", "Wristlist (${Build.MODEL ?: "watch"})") }, auth).body as? JsonObject
-    val secret = answer?.text("secret") ?: throw NotOpenTodo()
-    val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
-    val api = Api(server, secret)
-    val me = try {
-        api.me().also { if (!it.canWrite) throw ReadOnlyToken() }
-    } catch (e: Exception) {
-        // Nobody would know of this token any more.
-        if (id.isNotEmpty()) withContext(NonCancellable) { runCatching { api.deleteToken(id) } }
-        throw e
+    val caller = currentCoroutineContext()
+    // To the end even if nobody waits any more: otherwise a token that nobody knows of would stay valid.
+    return withContext(NonCancellable) {
+        val auth = "Cookie" to cookie
+        try {
+            val name = buildJsonObject { put("name", "Wristlist (${Build.MODEL ?: "watch"})") }
+            val answer = request(server, "POST", "tokens", name, auth).body as? JsonObject
+            val secret = answer?.text("secret") ?: throw NotOpenTodo()
+            val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
+            val api = Api(server, secret)
+            try {
+                val me = api.me()
+                if (!me.canWrite) throw ReadOnlyToken()
+                caller.ensureActive()
+                Account(server, email, secret, id, me.id)
+            } catch (e: Exception) {
+                if (id.isNotEmpty()) runCatching { api.deleteToken(id) }
+                throw e
+            }
+        } finally {
+            // The password's session; if this fails, it ends by itself.
+            runCatching { request(server, "POST", "auth/logout", auth = auth) }
+        }
     }
-    // Only tidying up; the token already works.
-    runCatching { request(server, "POST", "auth/logout", auth = auth) }
-    return Account(server, email, secret, id, me.id)
 }
