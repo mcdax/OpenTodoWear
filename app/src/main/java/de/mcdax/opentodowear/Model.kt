@@ -87,6 +87,10 @@ data class SavedView(
     val color: String = "",
     val pinned: Boolean = false,
     val position: Double = 0.0,
+    // Only for filters the watch evaluates itself, see [tasksOf].
+    @SerialName("sort_by") val sortBy: String = "",
+    @SerialName("sort_dir") val sortDir: String = "",
+    @SerialName("manual_order") val manualOrder: List<String> = emptyList(),
 )
 
 /** Preferences of the account that the watch follows; they only exist in the server's change log (see [with]). */
