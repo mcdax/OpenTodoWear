@@ -8,7 +8,12 @@ what is due, tick it off, and add tasks by voice. It needs no phone app; the wat
 
 Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
 
-<!-- screenshots -->
+<table>
+<tr><td align="center" width="33%"><img src="docs/screenshots/01-menu.png" width="170" alt="Start menu"><br><sub>Start menu</sub></td><td align="center" width="33%"><img src="docs/screenshots/02-today.png" width="170" alt="Today"><br><sub>Today</sub></td><td align="center" width="33%"><img src="docs/screenshots/03-undo.png" width="170" alt="Ticked off, with undo"><br><sub>Ticked off, with undo</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Change the date"><br><sub>Change the date</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/07-upcoming.png" width="170" alt="Upcoming"><br><sub>Upcoming</sub></td><td align="center" width="33%"><img src="docs/screenshots/08-project.png" width="170" alt="Project"><br><sub>Project</sub></td><td align="center" width="33%"><img src="docs/screenshots/09-phone-sign-in.png" width="170" alt="Sign in on the phone"><br><sub>Sign in on the phone</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/10-tile-day.png" width="170" alt="Tile: day progress"><br><sub>Tile: day progress</sub></td><td align="center" width="33%"><img src="docs/screenshots/11-tile-goals.png" width="170" alt="Tile: goals"><br><sub>Tile: goals</sub></td><td align="center" width="33%"><img src="docs/screenshots/12-complications.png" width="170" alt="Complications"><br><sub>Complications</sub></td></tr>
+</table>
 
 ## Features
 
