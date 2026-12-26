@@ -92,7 +92,7 @@ class Session private constructor(val context: Context) {
         val store = storeOf(account.key).also { store = it }
         val repo = Repository(
             store, Api(account.server, account.token), accounts.device, scope,
-            onWaiting = { BackgroundSync.sendLater(context, undoMs()) }, undoMs = ::undoMs,
+            onWaiting = { BackgroundSync.sendLater(context, undoMs()) }, undoMs = ::undoMs, keys = accounts.keyStorage(account),
         )
         scope.launch { repo.load() }
         val states = repo.state.filter { it.loaded }

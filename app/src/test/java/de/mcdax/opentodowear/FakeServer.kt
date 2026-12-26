@@ -1,0 +1,104 @@
+package de.mcdax.opentodowear
+
+import java.io.IOException
+import java.time.LocalDate
+
+internal class MemoryStore(var base: Snapshot? = null, var ops: List<Op> = emptyList()) : Store {
+    override fun snapshot() = base
+    var full = false
+    override fun save(snapshot: Snapshot) { base = snapshot }
+    var unreadable = false
+    override fun queue() = if (unreadable) throw UnreadableQueue(IOException("broken")) else ops
+    override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); this.ops = ops }
+}
+
+/** Plays the server; [calls] are the changes it received. */
+internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
+    val calls = ArrayList<String>()
+    var fail: Exception? = null
+    /** Fails calls that change something, by the start of their description. */
+    var refuse: Pair<String, Exception>? = null
+    /** The change arrives, its answer does not. */
+    var loseAnswer = false
+    var labels = emptyList<Label>()
+    var projects = emptyList<Project>()
+    var views = emptyList<SavedView>()
+    var pages = ArrayDeque<Changes>()
+    var keepOpen = false
+    var encrypted = false
+    var done = emptyList<Done>()
+    var parsed: Parsed? = null
+    private val keys = HashMap<String, Pair<Task, Task>>()
+    private val labelKeys = HashSet<String>()
+
+    private fun change(text: String, block: () -> Unit) {
+        fail?.let { throw it }
+        refuse?.let { (start, e) -> if (text.startsWith(start)) throw e }
+        calls += text
+        block()
+        if (loseAnswer) { loseAnswer = false; throw IOException("lost") }
+    }
+    private fun <T> read(value: T): T { fail?.let { throw it }; return value }
+
+    override suspend fun me() = read(Me("me", "Me", keepOpen, encrypted))
+    override suspend fun openTasks() = if (encrypted) throw ApiError(409, ENCRYPTED, "") else read(tasks)
+    override suspend fun allTasks() = read(tasks)
+    var keySet: KeySet? = null
+    override suspend fun keySet() = read(keySet)
+    override suspend fun task(id: String) = read(tasks.first { it.id == id })
+    override suspend fun doneSince(date: String, zone: String) = read(done)
+    override suspend fun projects() = read(projects)
+    override suspend fun sections() = read(emptyList<Section>())
+    override suspend fun labels() = read(labels)
+    override suspend fun views() = read(views)
+    override suspend fun viewTasks(id: String) = read(emptyList<Task>())
+    override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false))
+    val written = ArrayList<SyncOp>()
+    /** Answers to the next writes; the others are taken. */
+    var answers = ArrayDeque<(List<SyncOp>) -> Written>()
+    override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written {
+        fail?.let { throw it }
+        val answer = answers.removeFirstOrNull()?.invoke(ops) ?: Written()
+        written += ops.filter { it.id !in answer.rejected }
+        return answer
+    }
+    var running: RunningEntry? = null
+    override suspend fun runningEntry() = read(running)
+    override suspend fun delete(id: String) = change("delete $id") {
+        if (tasks.none { it.id == id }) throw ApiError(404, "not_found", "")
+        tasks = tasks.filterNot { it.id == id }
+    }
+    override suspend fun parse(line: String, today: String, now: String): Parsed {
+        fail?.let { throw it }
+        calls += "parse $line $today $now"
+        parsed?.let { return it }
+        return Parsed(line.substringBefore(" tomorrow"), ParsedFields(due = Due("2026-03-12"), labels = listOf(ParsedLabel(null, "new"))))
+    }
+    override suspend fun createLabel(name: String, key: String): String {
+        change("label $name") {
+            if (labels.any { it.name == name } && key !in labelKeys) throw ApiError(400, "exists", "")
+            if (labelKeys.add(key)) labels = labels + Label("label-$name", name)
+        }
+        return "label-$name"
+    }
+    override suspend fun create(task: Task, key: String): Task {
+        var made: Task? = null
+        change("create ${task.title}") {
+            val (sent, kept) = keys.getOrPut(key) { task to task.copy(id = "id-${keys.size + 1}").also { tasks = tasks + it } }
+            if (sent.copy(position = 0.0) != task.copy(position = 0.0)) throw ApiError(409, "idempotency_conflict", "")
+            made = kept
+        }
+        return made!!
+    }
+    override suspend fun patch(id: String, fields: Set<Field>, from: Task) =
+        change("patch $id $fields") { tasks = tasks.map { if (it.id == id) it.with(fields, from) else it } }
+    override suspend fun complete(id: String, at: Long) = change("complete $id") { tasks = tasks.filterNot { it.id == id } }
+    override suspend fun completeOccurrence(id: String, date: String, at: Long) = occurrence("done", id, date)
+    override suspend fun skipOccurrence(id: String, date: String) = occurrence("skip", id, date)
+    private fun occurrence(what: String, id: String, date: String) = change("$what $id $date") {
+        val task = tasks.first { it.id == id }
+        if (task.due?.date != date || !task.canSkip) throw ApiError(400, "not_an_occurrence", "")
+        val next = LocalDate.parse(date).plusDays(1).toString()
+        tasks = tasks.map { if (it.id == id) it.copy(due = Due(next)) else it }
+    }
+}

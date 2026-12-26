@@ -48,7 +48,20 @@ data class AppState(
     val notSaved: Boolean = false,
     /** Changes from before the last start cannot be read and are therefore not sent. */
     val unreadable: Boolean = false,
+    /** The watch has the key of an encrypted account. */
+    val hasKey: Boolean = false,
+    /**
+     * The server says that the account is no longer encrypted. It could also claim that to get at the texts, so
+     * nothing is loaded or sent until the user agrees, see [Repository.goOnUnencrypted].
+     */
+    val encryptionOff: Boolean = false,
 ) {
+    /** An encrypted account whose passphrase the watch needs first. */
+    val locked: Boolean get() = data.encrypted && !hasKey
+
+    /** Syncing leads nowhere before the user has done something. */
+    val halted: Boolean get() = locked || encryptionOff
+
     /** A change the server refused for good; the user should know that it is gone. */
     val refused: Refused? get() = data.refused.firstOrNull()
 }
@@ -91,7 +104,15 @@ class Repository(
     private val undoMs: () -> Long = { UNDO_MS },
     /** Where files are read and written. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val keys: KeyStorage = NoKeys,
 ) {
+    /** Of an encrypted account that is unlocked. */
+    @Volatile private var key: AccountKey? = null
+    @Volatile private var opened: SealedBackend? = null
+
+    /** What all content goes through. */
+    private val content: Backend get() = opened ?: backend
+
     private val stateLock = Mutex()
     private val syncLock = Mutex()
     private var base = Snapshot()
@@ -124,9 +145,16 @@ class Repository(
                 unreadable = true
                 emptyList()
             }
+            use(keys.loadKey())
         }
         mutable.update { it.copy(loaded = true, unreadable = unreadable) }
         publish()
+    }
+
+    private fun use(new: AccountKey?) {
+        key = new
+        opened = new?.let { SealedBackend(backend, Vault(it.bytes), device, { base }, ::serverNow, locale) }
+        mutable.update { it.copy(hasKey = new != null) }
     }
 
     private fun publish() {
@@ -172,7 +200,7 @@ class Repository(
         syncSoon()
     }
 
-    /** Adds a task from a line that only the server can read; used while it cannot be reached. */
+    /** Adds a task from a line that was not read yet, because the server does that and cannot be reached. */
     suspend fun addLine(line: String, defaults: Task) {
         load()
         val temp = "new-${UUID.randomUUID()}"
@@ -185,10 +213,10 @@ class Repository(
         syncSoon()
     }
 
-    /** Reads a line with the server; IOException while it cannot be reached. */
+    /** Reads a line; IOException if that needs the server and it cannot be reached. */
     suspend fun parse(line: String): Parsed {
         val (today, now) = lineTime()
-        return backend.parse(line, today, now)
+        return content.parse(line, today, now)
     }
 
     private fun lineTime(): Pair<String, String> {
@@ -464,8 +492,13 @@ class Repository(
             mutable.update { it.copy(syncing = true) }
             var problem: Problem? = null
             try {
-                push()
-                pull(full || base.syncedAt == 0L || base.encrypted || clock() - fullLoadAt >= FULL_LOAD_MS)
+                try {
+                    exchange(full)
+                } catch (e: ApiError) {
+                    if (e.code != ENCRYPTED) throw e
+                    // Encrypted since the last time the watch asked.
+                    exchange(full = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -474,12 +507,78 @@ class Repository(
             } finally {
                 mutable.update { it.copy(syncing = false, problem = problem) }
             }
+            if (mutable.value.halted) return@withLock problem == null
             if (problem == null) saved { settleFocus(synced = true) }
             // Ticked off a moment ago and not sent yet so that "Undo" still works, or added while the lists were loading.
             val next = ops.minOfOrNull { it.notBefore }
-            if (problem == null && next != null && !base.encrypted) syncSoon(maxOf(0, next - clock()) + 200)
+            if (problem == null && next != null) syncSoon(maxOf(0, next - clock()) + 200)
             problem == null
         }
+    }
+
+    private suspend fun exchange(full: Boolean) {
+        val all = full || base.syncedAt == 0L || clock() - fullLoadAt >= FULL_LOAD_MS
+        // A new task must not go out readable only because the watch has missed that the account is encrypted now.
+        val me = if (all || base.encrypted || ops.any { it is Op.Create || it is Op.AddLine }) backend.me() else null
+        if (me != null && !mayGoOn(me)) return
+        push()
+        pull(me.takeIf { all })
+    }
+
+    /** False while the watch lacks the key of an encrypted account, or if the account should no longer be one. */
+    private suspend fun mayGoOn(me: Me): Boolean {
+        val key = key
+        val keySet = if (key != null && me.encrypted) backend.keySet() else null
+        val off = key != null && keySet == null
+        if (off != mutable.value.encryptionOff) mutable.update { it.copy(encryptionOff = off) }
+        if (off) return false
+        if (!me.encrypted) {
+            if (base.encrypted) change(saveBase = true) { base = base.copy(encrypted = false) }
+            return true
+        }
+        if (key != null && keySet?.createdAt == key.since) {
+            // New tasks carry the user's id.
+            if (!base.encrypted || base.userId != me.id) change(saveBase = true) { base = base.copy(encrypted = true, userId = me.id) }
+            return true
+        }
+        // Never unlocked here, or encrypted anew since then.
+        if (key != null) replaceKey(null)
+        change(saveBase = true) {
+            base = base.copy(
+                encrypted = true, userId = me.id, userName = me.name, syncedAt = 0,
+                tasks = emptyList(), done = emptyList(), viewTasks = emptyMap(), viewProblems = emptyMap(),
+            )
+        }
+        return false
+    }
+
+    private suspend fun replaceKey(new: AccountKey?) {
+        withContext(NonCancellable + io) { keys.saveKey(new) }
+        use(new)
+    }
+
+    /**
+     * Gets the key of an encrypted account with its [passphrase], which goes nowhere. Throws [WrongPassphrase] or
+     * [UnusableKeySet].
+     */
+    suspend fun unlock(passphrase: String) {
+        load()
+        val keySet = backend.keySet()
+        if (keySet != null) {
+            val bytes = withContext(Dispatchers.Default) { unlock(keySet, passphrase) }
+            syncLock.withLock { replaceKey(AccountKey(bytes, keySet.createdAt)) }
+        }
+        syncSoon()
+    }
+
+    /** The user knows that the account is no longer encrypted. */
+    suspend fun goOnUnencrypted() {
+        syncLock.withLock {
+            change(saveBase = true) { base = base.copy(encrypted = false, syncedAt = 0) }
+            replaceKey(null)
+            mutable.update { it.copy(encryptionOff = false) }
+        }
+        syncSoon()
     }
 
     private suspend fun push() {
@@ -494,12 +593,8 @@ class Repository(
             try {
                 send(next)
             } catch (e: ApiError) {
-                if (e.signedOut || e.temporary) throw e
-                if (e.code == "encryption_enabled") {
-                    // Not the fault of this change: it stays, and the lists say what is the matter.
-                    change(saveBase = true) { base = base.copy(encrypted = true) }
-                    return
-                }
+                // Encrypted is not the fault of this change either: it stays.
+                if (e.signedOut || e.temporary || e.code == ENCRYPTED) throw e
                 log("Refused: ${next::class.simpleName} ${e.code}", e)
                 refuse(next)
             } finally {
@@ -515,33 +610,33 @@ class Repository(
             is Op.AddLine -> {
                 // What the server read is written down: if the line were read again after a lost answer, it could mean
                 // something else by then, and the server would not recognise the task it already has.
-                val draft = draft(op.line, backend.parse(op.line, op.today, op.now), op.task)
+                val draft = draft(op.line, content.parse(op.line, op.today, op.now), op.task)
                 val create = Op.Create(op.opId, op.tempId, draft.task, draft.newLabels)
                 change { ops = ops.map { if (it.opId == op.opId) create else it } }
                 create(create)
             }
             is Op.Skip -> {
                 try {
-                    backend.skipOccurrence(op.taskId, op.date)
+                    content.skipOccurrence(op.taskId, op.date)
                 } catch (e: ApiError) {
                     if (e.code != "not_an_occurrence") throw e
                     // Already moved on: an answer got lost, or it was done elsewhere. Otherwise it really cannot be skipped.
-                    val task = backend.task(op.taskId)
+                    val task = content.task(op.taskId)
                     if (task.completedAt == null && task.deletedAt == null && task.due?.date == op.date) throw e
                 }
                 sent(op)
             }
             is Op.Patch -> {
-                backend.patch(op.taskId, op.fields, op.task)
+                content.patch(op.taskId, op.fields, op.task)
                 sent(op)
             }
             is Op.Complete -> {
-                if (op.date == null) backend.complete(op.taskId, op.at) else completeDate(op, op.date)
+                if (op.date == null) content.complete(op.taskId, op.at) else completeDate(op, op.date)
                 sent(op)
             }
             is Op.Delete -> {
                 try {
-                    backend.delete(op.taskId)
+                    content.delete(op.taskId)
                 } catch (e: ApiError) {
                     // Already in the trash, by an answer that got lost or from elsewhere.
                     if (e.status != 404) throw e
@@ -553,7 +648,7 @@ class Repository(
     }
 
     private suspend fun sendWrite(op: Op.Write, again: Boolean = true) {
-        val answer = backend.write(device, base.cursor, endOther(op.changes) + op.changes)
+        val answer = content.write(device, base.cursor, endOther(op.changes) + op.changes)
         if (again && CLOCK_SKEW in answer.rejected.values) {
             // The clock of the watch was wrong when this was done. It counts from now on.
             var new = op
@@ -578,7 +673,7 @@ class Repository(
     private suspend fun endOther(changes: List<SyncOp>): List<SyncOp> {
         val new = changes.lastOrNull { it.entity == TIME_ENTRY && it.field == "started_at" } ?: return emptyList()
         val start = (new.value as? JsonPrimitive)?.longOrNull ?: return emptyList()
-        val other = backend.runningEntry() ?: return emptyList()
+        val other = content.runningEntry() ?: return emptyList()
         // Started later: then it is this one that has to end, and the device with the other one takes care of that.
         if (other.id == new.entityId || other.startedAt > start) return emptyList()
         if (changes.any { it.entityId == other.id && it.field == "ended_at" }) return emptyList()
@@ -594,12 +689,12 @@ class Repository(
 
     private suspend fun completeDate(op: Op.Complete, date: String) {
         try {
-            backend.completeOccurrence(op.taskId, date, op.at)
+            content.completeOccurrence(op.taskId, date, op.at)
         } catch (e: ApiError) {
             if (e.code != "not_an_occurrence") throw e
             // Already done (an answer got lost), or a rule that counts from completion, which has no dates of its own.
-            val task = backend.task(op.taskId)
-            if (task.completedAt == null && task.deletedAt == null && task.due?.date == date) backend.complete(op.taskId, op.at)
+            val task = content.task(op.taskId)
+            if (task.completedAt == null && task.deletedAt == null && task.due?.date == date) content.complete(op.taskId, op.at)
         }
     }
 
@@ -616,7 +711,7 @@ class Repository(
             }
         }
         val task = (ops.firstOrNull { it.opId == op.opId } as? Op.Create ?: return).task
-        val created = backend.create(task, op.opId)
+        val created = content.create(task, op.opId)
         change(saveBase = true) {
             val moved = (base.moved + (op.tempId to created.id)).entries.toList().takeLast(MAX_MOVED).associate { it.key to it.value }
             base = base.copy(tasks = base.tasks.filterNot { it.id == created.id } + created, moved = moved)
@@ -632,11 +727,11 @@ class Repository(
         base.labels.named()?.let { return it }
         val key = "$opId.${UUID.nameUUIDFromBytes(name.lowercase().toByteArray())}"
         val id = try {
-            backend.createLabel(name, key)
+            content.createLabel(name, key)
         } catch (e: ApiError) {
             if (e.signedOut || e.temporary) throw e
             // Created elsewhere in the meantime?
-            backend.labels().named() ?: throw e
+            content.labels().named() ?: throw e
         }
         change(saveBase = true) { base = base.copy(labels = base.labels.filterNot { it.id == id } + Label(id, name)) }
         return id
@@ -670,25 +765,15 @@ class Repository(
 
     private fun titleOf(taskId: String) = base.tasks.firstOrNull { it.id == taskId }?.title.orEmpty()
 
-    private suspend fun pull(full: Boolean) {
+    /** [me]: loads what rarely changes too. */
+    private suspend fun pull(me: Me?) {
         val at = clock()
         val c = now()
         // Enough for this week whatever day it starts on, plus a day for the account's day start.
         val since = c.today.minusDays(8).toString()
-        val me = if (full) backend.me() else null
-        if (me?.encrypted == true) {
-            // Nothing in it can be read here, and some of the lists are not even given out.
-            change(saveBase = true) {
-                base = base.copy(
-                    encrypted = true, userId = me.id, userName = me.name, syncedAt = at,
-                    tasks = emptyList(), done = emptyList(), viewTasks = emptyMap(),
-                )
-            }
-            return
-        }
         val (tasks, done, rest) = coroutineScope {
-            val tasks = async { backend.openTasks() }
-            val done = async { backend.doneSince(since, c.zone.id) }
+            val tasks = async { content.openTasks() }
+            val done = async { content.doneSince(since, c.zone.id) }
             val rest = async { me?.let { loadRest(it) } }
             Triple(tasks.await(), done.await(), rest.await())
         }
@@ -701,17 +786,17 @@ class Repository(
                 syncedAt = at,
             )
         }
-        if (full) fullLoadAt = at
+        if (me != null) fullLoadAt = at
         pullChanges()
         refreshViews()
     }
 
     /** What rarely changes, as a change to the snapshot. */
     private suspend fun loadRest(user: Me): (Snapshot) -> Snapshot = coroutineScope {
-        val projects = async { backend.projects() }
-        val sections = async { backend.sections() }
-        val labels = async { backend.labels() }
-        val views = async { backend.views() }
+        val projects = async { content.projects() }
+        val sections = async { content.sections() }
+        val labels = async { content.labels() }
+        val views = async { content.views() }
         val lists = Snapshot(projects = projects.await(), sections = sections.await(), labels = labels.await(), views = views.await());
         { old ->
             old.copy(
@@ -745,19 +830,48 @@ class Repository(
     }
 
     private suspend fun refreshViews() {
-        val wanted = favourites(base).filter { it.kind == ListKind.VIEW }.map { it.id }.take(MAX_VIEWS)
-        val open = openView?.let(::listOf).orEmpty()
-        val results = (open + wanted).distinct().mapNotNull { id -> viewResult(id)?.let { id to it } }
+        val results = HashMap<String, List<String>>()
+        val problems = HashMap<String, String>()
+        if (base.encrypted) {
+            val context = filterContext()
+            for (view in base.views) if (view.kind != DASHBOARD) try {
+                if (sealed(view.query)) problems[view.id] = "" else results[view.id] = tasksOf(view, context, base.projects, locale())
+            } catch (e: NotOnWatch) {
+                problems[view.id] = e.term
+            } catch (e: FilterError) {
+                problems[view.id] = ""
+            }
+        } else {
+            val wanted = favourites(base).filter { it.kind == ListKind.VIEW }.map { it.id }.take(MAX_VIEWS)
+            for (id in (openView?.let(::listOf).orEmpty() + wanted).distinct()) {
+                val tasks = viewResult(id)
+                if (tasks != null) results[id] = tasks else problems[id] = ""
+            }
+        }
         val known = base.views.mapTo(HashSet()) { it.id }
-        if (results.isEmpty() && base.viewTasks.keys.all { it in known }) return
-        change(saveBase = true) { base = base.copy(viewTasks = (base.viewTasks + results).filterKeys { it in known }) }
+        if (results.isEmpty() && problems.isEmpty() && (base.viewTasks.keys + base.viewProblems.keys).all { it in known }) return
+        change(saveBase = true) {
+            base = base.copy(
+                viewTasks = (base.viewTasks + results - problems.keys).filterKeys { it in known },
+                viewProblems = (base.viewProblems - results.keys + problems).filterKeys { it in known },
+            )
+        }
+    }
+
+    /** The server does not evaluate the filters of encrypted accounts. */
+    private fun filterContext(): FilterContext {
+        val clock = now()
+        return FilterContext(
+            clock, base.prefs.dayStart, startOfWeek(clock.today, base.prefs.weekStart, locale()).dayOfWeek, base.userId,
+            base.tasks, base.projects, base.labels, base.sections,
+        )
     }
 
     /** Null if the server cannot evaluate this one (e.g. a broken filter); the others still count. */
     private suspend fun viewResult(id: String): List<String>? = try {
         backend.viewTasks(id).map { it.id }
     } catch (e: ApiError) {
-        if (e.signedOut || e.temporary) throw e
+        if (e.signedOut || e.temporary || e.code == ENCRYPTED) throw e
         log("Filter $id: ${e.code}", e)
         null
     }
@@ -768,7 +882,13 @@ class Repository(
     fun progress(): Progress = progress(mutable.value.data, now(), locale())
 }
 
-private const val CLOCK_SKEW = "clock_skew"
+internal const val CLOCK_SKEW = "clock_skew"
+
+/** For accounts that are not encrypted. */
+private object NoKeys : KeyStorage {
+    override fun loadKey(): AccountKey? = null
+    override fun saveKey(key: AccountKey?) = Unit
+}
 
 internal fun problemOf(e: Throwable): Problem = when {
     e is ApiError && e.signedOut -> Problem.SIGNED_OUT

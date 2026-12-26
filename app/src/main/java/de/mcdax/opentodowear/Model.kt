@@ -63,6 +63,8 @@ data class Project(
     val position: Double = 0.0,
     @SerialName("parent_id") val parentId: String? = null,
     val archived: Boolean = false,
+    /** Set by the watch: the name arrived encrypted. */
+    val sealed: Boolean = false,
 )
 
 @Serializable
@@ -124,14 +126,16 @@ data class Snapshot(
     val views: List<SavedView> = emptyList(),
     /** Completed since the start of last week. */
     val done: List<Done> = emptyList(),
-    /** Last result of the saved filters that were opened or are favourites: task ids in the server's order. */
+    /** Last result of the saved filters that were opened or are favourites: task ids in the order of the filter. */
     val viewTasks: Map<String, List<String>> = emptyMap(),
+    /** Filters without a result, with the part of the query the watch cannot evaluate ("" if it is the whole). */
+    val viewProblems: Map<String, String> = emptyMap(),
     val prefs: AccountPrefs = AccountPrefs(),
     val userId: String = "",
     val userName: String = "",
     /** The account leaves open sub-tasks open when their parent is completed. */
     val keepOpenSubtasks: Boolean = false,
-    /** End-to-end encrypted account: titles arrive as cipher text, the watch cannot show them. */
+    /** End-to-end encrypted account: nothing is loaded or sent without its key, see [SealedBackend]. */
     val encrypted: Boolean = false,
     /** Last complete load, epoch ms; 0 = never. */
     val syncedAt: Long = 0,

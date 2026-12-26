@@ -27,6 +27,8 @@ data class KeySet(
     val salt: String = "",
     val iterations: Int = 0,
     val wrappedByPassphrase: String = "",
+    /** Stays the same when the passphrase is changed; encrypted anew, the account has another key and another date. */
+    val createdAt: Long = 0,
 )
 
 /** The passphrase does not fit the key set. */

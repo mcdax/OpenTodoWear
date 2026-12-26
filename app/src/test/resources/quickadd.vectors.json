@@ -1,0 +1,8636 @@
+{
+ "comment": "The English and German cases of web/src/lib/nlp/quickadd.vectors.json in OpenTodo (AGPL-3.0).",
+ "cases": [
+  {
+   "name": "Water plants every Monday",
+   "line": "Water plants every Monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Change filter every 3 days after completion",
+   "line": "Change filter every 3 days after completion",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Change filter",
+    "due": {
+     "date": "2026-10-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 3 days after completion",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Board meeting every 2nd Tuesday until 31 Dec",
+   "line": "Board meeting every 2nd Tuesday until 31 Dec",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Board meeting",
+    "due": {
+     "date": "2026-10-13"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2nd tuesday until 2026-12-31",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Standup daily at 9:30",
+   "line": "Standup daily at 9:30",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Standup",
+    "due": {
+     "date": "2026-10-10",
+     "time": "09:30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day",
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: every 3 hours",
+   "line": "Check logs every 3 hours",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Check logs every 3 hours",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Pay rent every month every 1st",
+   "line": "Pay rent every month every 1st",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay rent every 1st",
+    "due": {
+     "date": "2026-10-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every month",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Invoice every month 3 Nov at 10:00",
+   "line": "Invoice every month 3 Nov at 10:00",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Invoice",
+    "due": {
+     "date": "2026-11-03",
+     "time": "10:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every month",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Gym every weekday for 10 times",
+   "line": "Gym every weekday for 10 times",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Gym",
+    "due": {
+     "date": "2026-10-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every weekday for 10 times",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Review every mon, wed and fri #home",
+   "line": "Review every mon, wed and fri #home",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Review",
+    "due": {
+     "date": "2026-10-09"
+    },
+    "projectId": "p-home",
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday, wednesday, friday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Close books every last friday",
+   "line": "Close books every last friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Close books",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every last friday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Pay card every 15th",
+   "line": "Pay card every 15th",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay card",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 15th",
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: every client",
+   "line": "Call every client",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call every client",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Dentist tomorrow at 15:00 remind me 30 min before",
+   "line": "Dentist tomorrow at 15:00 remind me 30 min before",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Dentist",
+    "due": {
+     "date": "2026-10-10",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": -30
+     }
+    ]
+   }
+  },
+  {
+   "name": "Flight 3 Nov at 06:00 remind me 1 day before remind me 2 hours before",
+   "line": "Flight 3 Nov at 06:00 remind me 1 day before remind me 2 hours before",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Flight",
+    "due": {
+     "date": "2026-11-03",
+     "time": "06:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": -1440
+     },
+     {
+      "kind": "offset",
+      "minutes": -120
+     }
+    ]
+   }
+  },
+  {
+   "name": "negative: reminder word alone",
+   "line": "Email Sarah to remind me",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Email Sarah to remind me",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: remind Bob",
+   "line": "Tell Ana to remind Bob",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Tell Ana to remind Bob",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Zahnarzt morgen um 15 Uhr erinnere mich 30 Minuten vorher",
+   "line": "Zahnarzt morgen um 15 Uhr erinnere mich 30 Minuten vorher",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Zahnarzt",
+    "due": {
+     "date": "2026-10-10",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": -30
+     }
+    ]
+   }
+  },
+  {
+   "name": "Call mom today at 19:00 remind me at due time",
+   "line": "Call mom today at 19:00 remind me at due time",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mom",
+    "due": {
+     "date": "2026-10-09",
+     "time": "19:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "at due time without a due date",
+   "line": "Call mom remind me at due time",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mom",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "due-time phrase without a reminder word stays literal",
+   "line": "Call mom at 19:00 at due time",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mom at due time",
+    "due": {
+     "date": "2026-10-09",
+     "time": "19:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Zahnarzt morgen um 15 Uhr erinnere mich zur fälligkeit",
+   "line": "Zahnarzt morgen um 15 Uhr erinnere mich zur fälligkeit",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Zahnarzt",
+    "due": {
+     "date": "2026-10-10",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "Dentist tomorrow at 15:00 remind me at 9",
+   "line": "Dentist tomorrow at 15:00 remind me at 9",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Dentist",
+    "due": {
+     "date": "2026-10-10",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "moment",
+      "date": null,
+      "time": "09:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Pay rent 3 Nov remind me at 8",
+   "line": "Pay rent 3 Nov remind me at 8",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-11-03"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "moment",
+      "date": null,
+      "time": "08:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Call mum remind me at 9",
+   "line": "Call mum remind me at 9",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mum",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "moment",
+      "date": null,
+      "time": "09:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Book tickets remind me 20 Oct at 9",
+   "line": "Book tickets remind me 20 Oct at 9",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Book tickets",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "moment",
+      "date": "2026-10-20",
+      "time": "09:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "Prepare slides remind me 1 day before",
+   "line": "Prepare slides remind me 1 day before",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Prepare slides",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [
+     {
+      "kind": "offset",
+      "minutes": -1440
+     }
+    ]
+   }
+  },
+  {
+   "name": "Gießen jeden Montag",
+   "line": "Gießen jeden Montag",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Gießen",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Water plants every Monday remind me at 8",
+   "line": "Water plants every Monday remind me at 8",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": [
+     {
+      "kind": "moment",
+      "date": null,
+      "time": "08:00"
+     }
+    ]
+   }
+  },
+  {
+   "name": "negative: quoted reminder",
+   "line": "Read \"remind me at 9\" essay",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Read remind me at 9 essay",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Werktags Zeitung lesen",
+   "line": "Werktags Zeitung lesen",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Zeitung lesen",
+    "due": {
+     "date": "2026-10-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every weekday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Buy milk tomorrow p2 @shop +15",
+   "line": "Buy milk tomorrow p2 @shop +15",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Buy milk",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [
+     "shop"
+    ],
+    "priority": 2,
+    "estimateMinutes": 15,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Zahnarzt nächsten Mittwoch um 15 Uhr",
+   "line": "Zahnarzt nächsten Mittwoch um 15 Uhr",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Zahnarzt",
+    "due": {
+     "date": "2026-10-14",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal weekday: Dentist second Monday",
+   "line": "Dentist second Monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Dentist",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal weekday: Dentist 2nd monday",
+   "line": "Dentist 2nd monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Dentist",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal weekday with a time",
+   "line": "Board second Tuesday at 10:00",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Board",
+    "due": {
+     "date": "2026-10-13",
+     "time": "10:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal weekday de",
+   "line": "Treffen am zweiten Montag",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Treffen",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal weekday named month de",
+   "line": "Bericht dritten Freitag im November",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Bericht",
+    "due": {
+     "date": "2026-11-20"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "last weekday de",
+   "line": "Abschluss letzten Freitag",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Abschluss",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: ordinal without a weekday stays literal",
+   "line": "Pay the second invoice",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay the second invoice",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "first Monday already past rolls to next month",
+   "line": "Pay rent first Monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-11-02"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "last Friday of the month",
+   "line": "Close books last Friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Close books",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "last Friday reads as a date (dismissable)",
+   "line": "Review notes from last Friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Review notes from",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "named month with an article",
+   "line": "Report the 3rd Friday of November",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Report",
+    "due": {
+     "date": "2026-11-20"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "named month already past rolls to next year",
+   "line": "Audit first Friday of October",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Audit",
+    "due": {
+     "date": "2027-10-01"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "named month with a year",
+   "line": "Audit first Friday of October 2028",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Audit",
+    "due": {
+     "date": "2028-10-06"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "one-off of the month",
+   "line": "Bins last Wednesday of the month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Bins",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal weekday in December rolls into January",
+   "line": "Party first Friday",
+   "ctx": {
+    "today": "2026-12-10",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Party",
+    "due": {
+     "date": "2027-01-01"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: fifth Friday stays literal",
+   "line": "Audit 5th Friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Audit 5th Friday",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: seconds is not an ordinal",
+   "line": "wait 30 seconds Monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "wait 30 seconds",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "every second Monday",
+   "line": "Board every second Monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Board",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2nd monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "every 2nd monday of the month",
+   "line": "Board every 2nd monday of the month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Board",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2nd monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "of the month de",
+   "line": "Treffen jeden zweiten Montag im Monat",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Treffen",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2nd monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "every last friday of the month",
+   "line": "Close books every last friday of the month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Close books",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every last friday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: of the month after a weekly rule stays",
+   "line": "Review every monday of the month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Review of the month",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "count before weekday en",
+   "line": "Board every 2 Mondays",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Board every 2 Mondays",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "count before weekday de",
+   "line": "Treffen alle 2 Montage",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Treffen alle 2 Montage",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Spent and estimate (en)",
+   "line": "Draft the offer 30m/2h",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Draft the offer",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 120,
+    "spentMinutes": 30,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Spent and estimate (de)",
+   "line": "Angebot schreiben 30m/2h",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de",
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Angebot schreiben",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 120,
+    "spentMinutes": 30,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Dates are not durations",
+   "line": "Pay rent 30/12",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de",
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-12-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Plus stays an estimate only",
+   "line": "Draft the offer +30m",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Draft the offer",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 30,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Write #Home/Docs picks Docs under Home",
+   "line": "Write #Home/Docs",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     },
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-work-docs",
+      "name": "Docs",
+      "parent_id": "p-work"
+     },
+     {
+      "id": "p-home-docs",
+      "name": "Docs",
+      "parent_id": "p-home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Write",
+    "due": null,
+    "projectId": "p-home-docs",
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "day parts: Stretch tomorrow morning",
+   "line": "Stretch tomorrow morning",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": "morning",
+    "evening": false
+   }
+  },
+  {
+   "name": "day parts: Call Ana this afternoon",
+   "line": "Call Ana this afternoon",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Call Ana",
+    "due": {
+     "date": "2026-10-14"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": "afternoon",
+    "evening": false
+   }
+  },
+  {
+   "name": "day parts: Dinner fri evening",
+   "line": "Dinner fri evening",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Dinner",
+    "due": {
+     "date": "2026-10-16"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": null,
+    "evening": true
+   }
+  },
+  {
+   "name": "day parts: Morning run tomorrow stays literal",
+   "line": "Morning run tomorrow",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Morning run",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": null,
+    "evening": false
+   }
+  },
+  {
+   "name": "day parts: tonight works with day parts on",
+   "line": "Read tonight",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Read",
+    "due": {
+     "date": "2026-10-14"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": null,
+    "evening": true
+   }
+  },
+  {
+   "name": "day parts off: Call Ana this morning",
+   "line": "Call Ana this morning",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call Ana this morning",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": null,
+    "evening": false
+   }
+  },
+  {
+   "name": "day parts off: Stretch tomorrow morning keeps the word",
+   "line": "Stretch tomorrow morning",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Stretch morning",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": null,
+    "evening": false
+   }
+  },
+  {
+   "name": "day parts: German Einkaufen heute Nachmittag",
+   "line": "Einkaufen heute Nachmittag",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Einkaufen",
+    "due": {
+     "date": "2026-10-14"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": "afternoon",
+    "evening": false
+   }
+  },
+  {
+   "name": "day parts: German Joggen morgen früh",
+   "line": "Joggen morgen früh",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "dayParts": true
+   },
+   "expect": {
+    "title": "Joggen",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "dayPart": "morning",
+    "evening": false
+   }
+  },
+  {
+   "name": "Energy: a full line",
+   "line": "Draft the strategy #Work ~deep +2h",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Draft the strategy",
+    "due": null,
+    "projectId": "p-work",
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 120,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": "deep"
+   }
+  },
+  {
+   "name": "Energy: prefix and German",
+   "line": "Rechnungen ablegen ~L",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Rechnungen ablegen",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": "low"
+   }
+  },
+  {
+   "name": "Energy: not a token",
+   "line": "Dinner for ~6 people",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Dinner for ~6 people",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": ""
+   }
+  },
+  {
+   "name": "Energy: switch off",
+   "line": "Call ~low",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call ~low",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": ""
+   }
+  },
+  {
+   "name": "Energy: same in the CLI",
+   "line": "Sort receipts ~low",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Sort receipts",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": "low"
+   }
+  },
+  {
+   "name": "Energy: the last token wins",
+   "line": "Plan ~low the week ~Medium",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Plan the week",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": "medium"
+   }
+  },
+  {
+   "name": "Energy: a longer prefix, a comma and a priority",
+   "line": "Review ~me, p2",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Review",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": 2,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": "medium"
+   }
+  },
+  {
+   "name": "Energy: an unknown word stays",
+   "line": "Climb ~high tomorrow",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Climb ~high",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": ""
+   }
+  },
+  {
+   "name": "Energy: quoted stays",
+   "line": "Name it \"~deep\" ~d",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "energy": true
+   },
+   "expect": {
+    "title": "Name it ~deep",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "energy": "deep"
+   }
+  },
+  {
+   "name": "Collect the invoices from September and send them to the accountant next monday at 10am (en)",
+   "line": "Collect the invoices from September and send them to the accountant next monday at 10am",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Collect the invoices from September and send them to the accountant",
+    "due": {
+     "date": "2026-11-02",
+     "time": "10:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "September report tomorrow (en)",
+   "line": "September report tomorrow",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "September report",
+    "due": {
+     "date": "2026-10-29"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Pay rent in September (en)",
+   "line": "Pay rent in September",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay rent in",
+    "due": {
+     "date": "2027-09-01"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "File the invoices from September (en)",
+   "line": "File the invoices from September",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "File the invoices from September",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Rechnungen seit März ablegen (de)",
+   "line": "Rechnungen seit März ablegen",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Rechnungen seit März ablegen",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Rechnungen von September an den Steuerberater schicken nächsten Montag um 10 Uhr (de)",
+   "line": "Rechnungen von September an den Steuerberater schicken nächsten Montag um 10 Uhr",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Rechnungen von September an den Steuerberater schicken",
+    "due": {
+     "date": "2026-11-02",
+     "time": "10:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Miete zahlen im September (de)",
+   "line": "Miete zahlen im September",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Miete zahlen im",
+    "due": {
+     "date": "2027-09-01"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Send timesheet every other friday (en)",
+   "line": "Send timesheet every other friday",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Send timesheet",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Review budget every other week (en)",
+   "line": "Review budget every other week",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Review budget",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Pay invoice every other month (en)",
+   "line": "Pay invoice every other month",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay invoice",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 months",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Water ferns every other day (en)",
+   "line": "Water ferns every other day",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Water ferns",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 days",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Renew passport every other year (en)",
+   "line": "Renew passport every other year",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Renew passport",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 years",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Stundenzettel senden jeden zweiten Freitag (de)",
+   "line": "Stundenzettel senden jeden zweiten Freitag",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Stundenzettel senden",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Budget prüfen jede zweite Woche (de)",
+   "line": "Budget prüfen jede zweite Woche",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Budget prüfen",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Rechnung zahlen jeden zweiten Monat (de)",
+   "line": "Rechnung zahlen jeden zweiten Monat",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Rechnung zahlen",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 months",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Farne gießen jeden zweiten Tag (de)",
+   "line": "Farne gießen jeden zweiten Tag",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Farne gießen",
+    "due": {
+     "date": "2026-10-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 days",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Time sectors: this week on a Monday-week Wednesday",
+   "line": "Draft the budget this week #Work",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Draft the budget",
+    "due": null,
+    "projectId": "p-work",
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": "2026-W44"
+   }
+  },
+  {
+   "name": "Time sectors: next week alone keeps its date meaning",
+   "line": "Call Ana next week",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Call Ana",
+    "due": {
+     "date": "2026-11-02"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": ""
+   }
+  },
+  {
+   "name": "Time sectors: sometime next week is the sector",
+   "line": "Call Bo sometime next week",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Call Bo",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": "2026-W45"
+   }
+  },
+  {
+   "name": "Time sectors: next quarter",
+   "line": "Plan the offsite next quarter",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Plan the offsite",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": "2027-Q1"
+   }
+  },
+  {
+   "name": "Time sectors: a deadline stays beside the sector",
+   "line": "Close the books this quarter deadline friday",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Close the books",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": "2026-Q4"
+   }
+  },
+  {
+   "name": "Time sectors: the date wins and the phrase stays in the title",
+   "line": "Review this week plan friday",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Review this week plan",
+    "due": {
+     "date": "2026-10-30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": ""
+   }
+  },
+  {
+   "name": "Time sectors: switch off, the phrase stays in the title",
+   "line": "Clean the garage this month",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ]
+   },
+   "expect": {
+    "title": "Clean the garage this month",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": ""
+   }
+  },
+  {
+   "name": "Time sectors: German, sometime next week",
+   "line": "Bericht schreiben irgendwann nächste woche",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "de"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Bericht schreiben",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": "2026-W45"
+   }
+  },
+  {
+   "name": "Time sectors: a Sunday week on a Sunday is the week of the Monday after",
+   "line": "Plan the week this week",
+   "ctx": {
+    "today": "2026-11-01",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true,
+    "weekStart": 0
+   },
+   "expect": {
+    "title": "Plan the week",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": "2026-W45"
+   }
+  },
+  {
+   "name": "Time sectors: someday stays someday",
+   "line": "Learn the cello someday",
+   "ctx": {
+    "today": "2026-10-28",
+    "now": "10:00",
+    "projects": [
+     {
+      "id": "p-work",
+      "name": "Work"
+     }
+    ],
+    "languages": [
+     "en"
+    ],
+    "sectors": true
+   },
+   "expect": {
+    "title": "Learn the cello",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "sector": ""
+   }
+  },
+  {
+   "name": "ordinal generic weekday en",
+   "line": "Pay rent every first weekday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-11-02"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 1st weekday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal generic weekday en numeric workday",
+   "line": "Payroll every 2nd workday of the month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Payroll",
+    "due": {
+     "date": "2026-11-03"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2nd weekday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal generic weekday with a time",
+   "line": "Invoices every 1st weekday at 15:00",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Invoices",
+    "due": {
+     "date": "2026-11-02",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 1st weekday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "ordinal generic weekday de",
+   "line": "Miete jeden ersten Werktag",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Miete",
+    "due": {
+     "date": "2026-11-02"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 1st weekday",
+    "reminders": []
+   }
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Take out the bins"
+   },
+   "line": "Take out the bins tomorrow &vanessa",
+   "name": "assignee: in the field's shared project"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": "p-flat",
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Take out the bins"
+   },
+   "line": "#flat Take out the bins &vanessa",
+   "name": "assignee: in the line's project"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": "p-flat",
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Take out the bins"
+   },
+   "line": "&vanessa Take out the bins #flat",
+   "name": "assignee: before the project token"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-office",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": "p-flat",
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Water plants"
+   },
+   "line": "#flat Water plants &vanessa",
+   "name": "assignee: the line's project wins over the field's"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Call &bianchi"
+   },
+   "line": "Call &bianchi",
+   "name": "assignee: a member of another project never matches"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-home",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins &vanessa"
+   },
+   "line": "Bins &vanessa",
+   "name": "assignee: a personal project assigns no one"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins &vanessa"
+   },
+   "line": "Bins &vanessa",
+   "name": "assignee: no project assigns no one"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins"
+   },
+   "line": "Bins &van",
+   "name": "assignee: a unique prefix"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins &sa"
+   },
+   "line": "Bins &sa",
+   "name": "assignee: an ambiguous prefix stays text"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-sam",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins"
+   },
+   "line": "Bins &sam",
+   "name": "assignee: a first name before a longer one"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-sam",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins"
+   },
+   "line": "Bins &sl",
+   "name": "assignee: the email name"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins"
+   },
+   "line": "Bins &vanessa-rossi",
+   "name": "assignee: the whole name with a dash"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-zoe",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Bins"
+   },
+   "line": "Bins &ZOE",
+   "name": "assignee: letter case and accents"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Fish & chips for R&D"
+   },
+   "line": "Fish & chips for R&D",
+   "name": "assignee: an ampersand alone or inside a word stays text"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Ask then call"
+   },
+   "line": "Ask &vanessa, then call",
+   "name": "assignee: a trailing comma"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-van",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Swap &nobody &sam"
+   },
+   "line": "Swap &nobody &vanessa &sam",
+   "name": "assignee: the first one that names someone"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "",
+    "due": null,
+    "estimateMinutes": null,
+    "labels": [],
+    "priority": null,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "&vanessa fan club"
+   },
+   "line": "\"&vanessa\" fan club",
+   "name": "assignee: quoted text stays"
+  },
+  {
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     },
+     {
+      "id": "p-flat",
+      "name": "Flat"
+     },
+     {
+      "id": "p-office",
+      "name": "Office"
+     }
+    ],
+    "projectId": "p-flat",
+    "members": [
+     {
+      "projectId": "p-flat",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-van",
+      "name": "Vanessa Rossi",
+      "email": "vanessa@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-sam",
+      "name": "Sam Lee",
+      "email": "sl@example.com"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-samira",
+      "name": "Samira Haddad"
+     },
+     {
+      "projectId": "p-flat",
+      "id": "u-zoe",
+      "name": "Zoë Martín"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-me",
+      "name": "Alex Kim",
+      "email": "alex@example.com"
+     },
+     {
+      "projectId": "p-office",
+      "id": "u-vb",
+      "name": "Vanessa Bianchi"
+     }
+    ]
+   },
+   "expect": {
+    "assigneeId": "u-me",
+    "due": {
+     "date": "2026-10-16"
+    },
+    "estimateMinutes": 15,
+    "labels": [
+     "money"
+    ],
+    "priority": 2,
+    "projectId": null,
+    "recurrence": null,
+    "reminders": [],
+    "spentMinutes": null,
+    "title": "Pay rent"
+   },
+   "line": "Pay rent friday &alex @money p2 +15m",
+   "name": "assignee: with the other tokens"
+  },
+  {
+   "name": "by before a date sets the deadline",
+   "line": "Install winter tires by March 31",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Install winter tires",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2027-03-31"
+   }
+  },
+  {
+   "name": "on before a date keeps setting the due date",
+   "line": "Install winter tires on March 31",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Install winter tires",
+    "due": {
+     "date": "2027-03-31"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "due before a date keeps setting the due date",
+   "line": "Install winter tires due March 31",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Install winter tires",
+    "due": {
+     "date": "2027-03-31"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "by before a bare time is a due time",
+   "line": "call back by 5pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "call back",
+    "due": {
+     "date": "2026-10-09",
+     "time": "17:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "a due date and a by deadline",
+   "line": "Pay tax tomorrow by friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay tax",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2026-10-16"
+   }
+  },
+  {
+   "name": "a due date and a deadline word",
+   "line": "Pay tax tomorrow deadline friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay tax",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2026-10-16"
+   }
+  },
+  {
+   "name": "by before a date with a time is a due date and time",
+   "line": "Pay tax by friday 5pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay tax",
+    "due": {
+     "date": "2026-10-16",
+     "time": "17:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "by before a date with at and a time is a due date and time",
+   "line": "Pay tax by friday at 5pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay tax",
+    "due": {
+     "date": "2026-10-16",
+     "time": "17:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "by without a date stays in the title",
+   "line": "Book by Stephen King",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Book by Stephen King",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "a rule keeps its due date and takes a by deadline",
+   "line": "Water plants every monday by friday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": [],
+    "deadline": "2026-10-16"
+   }
+  },
+  {
+   "name": "a rule alone sets no deadline",
+   "line": "Water plants every monday",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "German bis sets the deadline",
+   "line": "Reifen wechseln bis Freitag",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Reifen wechseln",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2026-10-16"
+   }
+  },
+  {
+   "name": "German bis before a time is a due time",
+   "line": "Reifen wechseln bis 17 Uhr",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Reifen wechseln",
+    "due": {
+     "date": "2026-10-09",
+     "time": "17:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "German bis in a rule is its end",
+   "line": "Gießen jeden Montag bis Juni",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Gießen",
+    "due": {
+     "date": "2026-10-12"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday until 2027-06-01",
+    "reminders": [],
+    "deadline": ""
+   }
+  },
+  {
+   "name": "Bins today and repeat every other Saturday (en, issue 1016, on a Wednesday)",
+   "line": "take the bins out today and repeat every other Saturday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-04"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks on saturday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Bins today and repeat every other Saturday (en, issue 1016, on a Saturday)",
+   "line": "take the bins out today and repeat every other Saturday",
+   "ctx": {
+    "today": "2026-11-07",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Bins every other Saturday (en, issue 1016, on a Wednesday)",
+   "line": "take the bins out every other Saturday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Bins every other Saturday (en, issue 1016, on a Saturday)",
+   "line": "take the bins out every other Saturday",
+   "ctx": {
+    "today": "2026-11-07",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Bins every other Saturday starting today (en, issue 1016, on a Wednesday)",
+   "line": "take the bins out every other saturday starting today",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Bins every other Saturday starting today (en, issue 1016, on a Saturday)",
+   "line": "take the bins out every other saturday starting today",
+   "ctx": {
+    "today": "2026-11-07",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Bins every other Saturday starting next week (en)",
+   "line": "take the bins out every other saturday starting next week",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "take the bins out",
+    "due": {
+     "date": "2026-11-14"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Repeat connector before a rule (en)",
+   "line": "Water plants repeat every monday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-11-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Repeating connector before a rule (en)",
+   "line": "Water plants repeating every monday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-11-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "And then connector after a date (en)",
+   "line": "Call mom tomorrow and then every sunday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mom",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every sunday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "And connector after a date (en)",
+   "line": "Call mom tomorrow and every sunday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mom",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every sunday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Start phrase after a rule (en)",
+   "line": "Stretch every day starting tomorrow",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Start phrase before a rule (en)",
+   "line": "Stretch starting tomorrow every day",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Start phrase with from and a date (en)",
+   "line": "Gym every monday from November 16",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Gym",
+    "due": {
+     "date": "2026-11-16"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Start phrase before the until tail (en)",
+   "line": "Gym every monday starting tomorrow until December 31",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Gym",
+    "due": {
+     "date": "2026-11-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday until 2026-12-31",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Start phrase with connector before (en)",
+   "line": "Stretch starting tomorrow and repeat every 3 days",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 3 days",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Every 2 weeks on a weekday (en)",
+   "line": "Review every 2 weeks on friday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Review",
+    "due": {
+     "date": "2026-11-06"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Every 2 weeks on a weekday with a date (en)",
+   "line": "Review today every 2 weeks on fri",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Review",
+    "due": {
+     "date": "2026-11-04"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks on friday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Every 3 weeks on two weekdays (en)",
+   "line": "Clean every 3 weeks on mon and thu",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Clean",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 3 weeks on monday, thursday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Every week on weekdays is the weekday rule (en)",
+   "line": "Standup every week on mon and thu",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Standup",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday, thursday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Repeat stays in a title without a rule (en)",
+   "line": "Repeat the test",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Repeat the test",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Repeat stays in a title with a date (en)",
+   "line": "Repeat the test tomorrow",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Repeat the test",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Repeat stays before a bare every (en)",
+   "line": "Plan repeat every",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Plan repeat every",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "From stays in a title when no date follows (en)",
+   "line": "Work from home every friday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Work from home",
+    "due": {
+     "date": "2026-11-06"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every friday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Starting stays without a rule (en)",
+   "line": "Call mom starting tomorrow",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call mom starting",
+    "due": {
+     "date": "2026-11-05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "From stays without a rule (en)",
+   "line": "Leave from Monday",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Leave from",
+    "due": {
+     "date": "2026-11-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Heute und dann jeden zweiten Samstag (de)",
+   "line": "Müll rausbringen heute und dann jeden zweiten Samstag",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Müll rausbringen",
+    "due": {
+     "date": "2026-11-04"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks on saturday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Jeden zweiten Samstag ab heute (de)",
+   "line": "Müll rausbringen jeden zweiten Samstag ab heute",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Müll rausbringen",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Wiederholen vor einer Regel (de)",
+   "line": "Blumen gießen wiederholen jeden Montag",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Blumen gießen",
+    "due": {
+     "date": "2026-11-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Alle 2 Wochen am Samstag (de)",
+   "line": "Training alle 2 Wochen am Samstag",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Training",
+    "due": {
+     "date": "2026-11-07"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Wiederholen bleibt ohne Regel (de)",
+   "line": "Test wiederholen",
+   "ctx": {
+    "today": "2026-11-04",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Test wiederholen",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed range is not a date, month first (dash-ranges)",
+   "line": "Buy 3-4 tomatoes",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Buy 3-4 tomatoes",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed range at the start is not a date (dash-ranges)",
+   "line": "4-5 scoops of pinto beans",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "4-5 scoops of pinto beans",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed date with a year is a date, month first (dash-ranges)",
+   "line": "Pay rent 3-4-2027",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2027-03-04"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A slashed date is still a date, month first (dash-ranges)",
+   "line": "Pay rent 3/4",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2027-03-04"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed date is a date, day first (dash-ranges)",
+   "line": "Pay rent 3-4",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayMonthOrder": "DM"
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2027-04-03"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed date after \"on\" is a date, month first (dash-ranges)",
+   "line": "Dentist on 3-4",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Dentist",
+    "due": {
+     "date": "2027-03-04"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed date after \"on\", with a time, month first (dash-ranges)",
+   "line": "Dentist on 3-4 at 9",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Dentist",
+    "due": {
+     "date": "2027-03-04",
+     "time": "09:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "A dashed deadline after \"by\", month first (dash-ranges)",
+   "line": "File taxes by 4-15",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "File taxes",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2027-04-15"
+   }
+  },
+  {
+   "name": "A dashed end after \"until\", month first (dash-ranges)",
+   "line": "Water plants every day until 12-31",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-10-09"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day until 2026-12-31",
+    "reminders": []
+   }
+  },
+  {
+   "name": "A range and a date in one line, month first (dash-ranges)",
+   "line": "Read pages 3-4 tomorrow",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Read pages 3-4",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "An impossible month-first dash stays text (dash-ranges)",
+   "line": "Party 25-12",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Party 25-12",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Dutch inactive: Fix the door over lunch",
+   "line": "Fix the door over lunch",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Fix the door over lunch",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Dutch inactive: Pick up the kids om 3 uur",
+   "line": "Pick up the kids om 3 uur",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Pick up the kids om 3 uur",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Weekday before a date: Meeting Monday, March 3",
+   "line": "Meeting Monday, March 3",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Meeting",
+    "due": {
+     "date": "2027-03-03"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Change the clocks every last Sunday in March",
+   "line": "Change the clocks every last Sunday in March",
+   "ctx": {
+    "today": "2026-11-13",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Change the clocks",
+    "due": {
+     "date": "2027-03-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every last sunday of march",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Thanksgiving every 4th Thursday of November",
+   "line": "Thanksgiving every 4th Thursday of November",
+   "ctx": {
+    "today": "2026-11-13",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Thanksgiving",
+    "due": {
+     "date": "2026-11-26"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 4th thursday of november",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Uhren umstellen jeden letzten Sonntag im März",
+   "line": "Uhren umstellen jeden letzten Sonntag im März",
+   "ctx": {
+    "today": "2026-11-13",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Uhren umstellen",
+    "due": {
+     "date": "2027-03-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every last sunday of march",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Russian: words stay literal when Russian is inactive",
+   "line": "Купить молоко завтра",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Купить молоко завтра",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "link: becomes an attachment",
+   "line": "Review the mockup https://example.com/mockup tomorrow",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Review the mockup",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": [
+     "https://example.com/mockup"
+    ]
+   }
+  },
+  {
+   "name": "link: sentence punctuation leaves with it",
+   "line": "Read the spec at https://example.com/a(b).",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Read the spec at",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": [
+     "https://example.com/a(b)"
+    ]
+   }
+  },
+  {
+   "name": "link: an unbalanced bracket is not the URL's",
+   "line": "Docs https://example.com/x) here",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Docs here",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": [
+     "https://example.com/x"
+    ]
+   }
+  },
+  {
+   "name": "link: a token that does not start with it stays",
+   "line": "See (https://example.com/x) please",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "See (https://example.com/x) please",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "link: quoted is text",
+   "line": "Note \"https://example.com\" again",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Note https://example.com again",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "link: a line that is only a link keeps it",
+   "line": "https://example.com/article",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "https://example.com/article",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "link: a link and a date only keep the link as title",
+   "line": "https://example.com/a tomorrow",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "https://example.com/a",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "link: other schemes stay",
+   "line": "Open javascript:alert(1) ftp://example.com/f",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Open javascript:alert(1) ftp://example.com/f",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "link: no host is no link",
+   "line": "Try https:///path please",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Try https:///path please",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "link: five at most",
+   "line": "Links https://a.example/1 https://a.example/2 https://a.example/3 https://a.example/4 https://a.example/5 https://a.example/6",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Links https://a.example/6",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": [
+     "https://a.example/1",
+     "https://a.example/2",
+     "https://a.example/3",
+     "https://a.example/4",
+     "https://a.example/5"
+    ]
+   }
+  },
+  {
+   "name": "link: with a project and a label",
+   "line": "Book https://example.com/hotel #Home @trip",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Book",
+    "due": null,
+    "projectId": "p-home",
+    "labels": [
+     "trip"
+    ],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": [
+     "https://example.com/hotel"
+    ]
+   }
+  },
+  {
+   "name": "link: any letter case",
+   "line": "Check HTTPS://Example.com/Page",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ],
+    "links": true
+   },
+   "expect": {
+    "title": "Check",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": [
+     "HTTPS://Example.com/Page"
+    ]
+   }
+  },
+  {
+   "name": "link: not read without ctx.links",
+   "line": "Read https://example.com/post",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Read https://example.com/post",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "links": []
+   }
+  },
+  {
+   "name": "Past time: at 4pm at 16:05 is tomorrow",
+   "line": "Get milk at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Get milk",
+    "due": {
+     "date": "2026-10-10",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 4pm at 15:59 is today",
+   "line": "Get milk 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "15:59",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Get milk",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: exactly now is today",
+   "line": "Get milk at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Get milk",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: one minute past is tomorrow",
+   "line": "Get milk at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:01",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Get milk",
+    "due": {
+     "date": "2026-10-10",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: today 4pm stays today",
+   "line": "Get milk today 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Get milk",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: in 2 hours is unchanged",
+   "line": "Call in 2 hours",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "18:05"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "In minutes: in 5 minutes",
+   "line": "Call in 5 minutes",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "In minutes: in 90 min passes the hour",
+   "line": "Call in 90 min",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "17:35"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "In minutes: past midnight is tomorrow",
+   "line": "Leave in 30 minutes",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "23:50",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Leave",
+    "due": {
+     "date": "2026-10-10",
+     "time": "00:20"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "In minutes: German in 10 Minuten",
+   "line": "Tee in 10 Minuten",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Tee",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "In hours: past midnight carries the minutes",
+   "line": "Call in 3 hours",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "22:45",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-10",
+     "time": "01:45"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: every day at 4pm starts tomorrow",
+   "line": "Stretch every day at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-10-10",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: every friday at 7am on a Friday starts next week",
+   "line": "Gym every friday at 7am",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Gym",
+    "due": {
+     "date": "2026-10-16",
+     "time": "07:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every friday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: a start phrase keeps its date",
+   "line": "Stretch every day starting today at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 2am at 01:00 with a 04:00 day start is the next logical day",
+   "line": "Call at 2am",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "01:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-10",
+     "time": "02:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 4pm at 01:00 with a 04:00 day start is the next logical day",
+   "line": "Call at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "01:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-10",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 6am at 05:00 with a 04:00 day start is today",
+   "line": "Call at 6am",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "05:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "06:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 12:30am at 01:00 with a 04:00 day start is the first one still ahead",
+   "line": "Call at 12:30am",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "01:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-11",
+     "time": "00:30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 00:59 at 01:00 with a 04:00 day start is two days on",
+   "line": "Call 00:59",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "01:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-11",
+     "time": "00:59"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: 01:00 at 01:00 with a 04:00 day start is now, the next calendar day",
+   "line": "Call 01:00",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "01:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-10",
+     "time": "01:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: a deadline of today keeps the due date",
+   "line": "Call 9am by today",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "09:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2026-10-09"
+   }
+  },
+  {
+   "name": "Past time: a deadline of tonight keeps the due date",
+   "line": "Call at 9am by tonight",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "09:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2026-10-09"
+   }
+  },
+  {
+   "name": "Past time: a later deadline does not name the day",
+   "line": "Call at 9am deadline tomorrow",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-10",
+     "time": "09:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "deadline": "2026-10-10"
+   }
+  },
+  {
+   "name": "Past time: rollPastTime off (routine runs) keeps a passed time today",
+   "line": "Standup at 9:30",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "12:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "rollPastTime": false
+   },
+   "expect": {
+    "title": "Standup",
+    "due": {
+     "date": "2026-10-09",
+     "time": "09:30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: rollPastTime off keeps a recurrence on today",
+   "line": "Stretch every day at 4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "16:05",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "rollPastTime": false
+   },
+   "expect": {
+    "title": "Stretch",
+    "due": {
+     "date": "2026-10-09",
+     "time": "16:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every day",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Past time: rollPastTime off with a 04:00 day start keeps the logical today",
+   "line": "Call at 2am",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "01:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [],
+    "dayStart": 240,
+    "rollPastTime": false
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "02:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Do laundry tmr",
+   "line": "Do laundry tmr",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Do laundry",
+    "due": {
+     "date": "2026-10-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Latvian: Zvanīt rīt",
+   "line": "Zvanīt rīt",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Zvanīt rīt",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Latvian review regression: Work tomorrow every other week on Monday",
+   "line": "Work tomorrow every other week on Monday",
+   "ctx": {
+    "today": "2026-12-02",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Work",
+    "due": {
+     "date": "2026-12-03"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks on monday",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Latvian review regression: Iemācīties burāt kaut kad",
+   "line": "Iemācīties burāt kaut kad",
+   "ctx": {
+    "today": "2026-12-02",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Iemācīties burāt kaut kad",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "someday": false
+   }
+  },
+  {
+   "name": "Day of month: Pay rent every month on the 15th",
+   "line": "Pay rent every month on the 15th",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 15th",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Day of month: Pay rent monthly on the 15th",
+   "line": "Pay rent monthly on the 15th",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 15th",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Day of month: Pay rent on the 15th of every month",
+   "line": "Pay rent on the 15th of every month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 15th",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Day of month: Pay rent on the 15th of the month stays literal",
+   "line": "Pay rent on the 15th of the month",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Pay rent on the 15th of the month",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Day of month: Invoice every month on 3 Nov keeps due date",
+   "line": "Invoice every month on 3 Nov",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Invoice",
+    "due": {
+     "date": "2026-11-03"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every month",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Day of month (de): Miete jeden Monat am 15.",
+   "line": "Miete jeden Monat am 15.",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Miete",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 15th",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Day of month (de): Miete am 15. jeden Monats",
+   "line": "Miete am 15. jeden Monats",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Miete",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 15th",
+    "reminders": []
+   }
+  },
+  {
+   "name": "start before a date and a time sets the start (quick-add-start)",
+   "line": "Write report start friday 9am",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Write report",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-16",
+    "startTime": "09:00"
+   }
+  },
+  {
+   "name": "start before a date alone",
+   "line": "Write report starts on friday",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Write report",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-16",
+    "startTime": ""
+   }
+  },
+  {
+   "name": "start before a time alone starts today",
+   "line": "Write report start at 9am",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Write report",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-14",
+    "startTime": "09:00"
+   }
+  },
+  {
+   "name": "start with a due date and a deadline",
+   "line": "Essay start monday due friday deadline 20 october",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Essay",
+    "due": {
+     "date": "2026-10-16"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-19",
+    "startTime": "",
+    "deadline": "2026-10-20"
+   }
+  },
+  {
+   "name": "start without a date stays in the title",
+   "line": "Start the essay tomorrow",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Start the essay",
+    "due": {
+     "date": "2026-10-15"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "",
+    "startTime": ""
+   }
+  },
+  {
+   "name": "only the first start phrase counts",
+   "line": "Plan start friday start monday",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Plan start",
+    "due": {
+     "date": "2026-10-19"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-16",
+    "startTime": ""
+   }
+  },
+  {
+   "name": "a dated start is not parked",
+   "line": "Plan start friday someday",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Plan someday",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-16",
+    "startTime": "",
+    "someday": false
+   }
+  },
+  {
+   "name": "German start word",
+   "line": "Bericht Beginn Freitag 9 Uhr",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Bericht",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": [],
+    "startDate": "2026-10-16",
+    "startTime": "09:00"
+   }
+  },
+  {
+   "name": "a rule's start phrase is unchanged",
+   "line": "Water plants every monday starting november 2",
+   "ctx": {
+    "today": "2026-10-14",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Water plants",
+    "due": {
+     "date": "2026-11-02"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every monday",
+    "reminders": [],
+    "startDate": "",
+    "startTime": ""
+   }
+  },
+  {
+   "name": "time range: 15:00-16:30",
+   "line": "Exam 15:00-16:30",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Exam",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 90,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: bare 24-hour hours",
+   "line": "Exam 15-16",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Exam",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 60,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: pm on the end reaches the start",
+   "line": "Call 3-4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 60,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: 3pm-4:30pm",
+   "line": "Call 3pm-4:30pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 90,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: en dash and a date",
+   "line": "Gym 9:30–11 tomorrow",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Gym",
+    "due": {
+     "date": "2026-10-10",
+     "time": "09:30"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 90,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: spaces and pm words",
+   "line": "Exam 6:25 pm - 9 PM",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Exam",
+    "due": {
+     "date": "2026-10-09",
+     "time": "18:25"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 155,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: pm on the end would put the start after it",
+   "line": "Meet 11-1pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Meet",
+    "due": {
+     "date": "2026-10-09",
+     "time": "11:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 120,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: noon to 1pm",
+   "line": "Lunch 12-1pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Lunch",
+    "due": {
+     "date": "2026-10-09",
+     "time": "12:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 60,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: an explicit estimate wins",
+   "line": "Call 15:00 - 16:00 +2h",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 120,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: German line",
+   "line": "Termin 15-16",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Termin",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 60,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: time range past midnight",
+   "line": "Shift 22:00-02:00",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Shift 22:00-02:00",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: small number range stays text",
+   "line": "Buy 3-4 tomatoes",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Buy 3-4 tomatoes",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "negative: a number before a range does not join it",
+   "line": "Call 1 3-4pm",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Call 1",
+    "due": {
+     "date": "2026-10-09",
+     "time": "15:00"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": 60,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "time range: a dashed date day first stays a date",
+   "line": "Termin 10-12",
+   "ctx": {
+    "today": "2026-10-09",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": [
+     {
+      "id": "p-home",
+      "name": "Home"
+     }
+    ]
+   },
+   "expect": {
+    "title": "Termin",
+    "due": {
+     "date": "2026-12-10"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Count in words: in three days (en)",
+   "line": "Call mum in three days",
+   "ctx": {
+    "today": "2026-12-25",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Call mum",
+    "due": {
+     "date": "2026-12-28"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  },
+  {
+   "name": "Count in words: alle zwei Wochen (de)",
+   "line": "Gießen alle zwei Wochen",
+   "ctx": {
+    "today": "2026-12-25",
+    "now": "10:00",
+    "languages": [
+     "de"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Gießen",
+    "due": {
+     "date": "2026-12-25"
+    },
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": "every 2 weeks",
+    "reminders": []
+   }
+  },
+  {
+   "name": "Count in words stay in the title without a unit (en)",
+   "line": "Buy two apples",
+   "ctx": {
+    "today": "2026-12-25",
+    "now": "10:00",
+    "languages": [
+     "en"
+    ],
+    "projects": []
+   },
+   "expect": {
+    "title": "Buy two apples",
+    "due": null,
+    "projectId": null,
+    "labels": [],
+    "priority": null,
+    "estimateMinutes": null,
+    "spentMinutes": null,
+    "recurrence": null,
+    "reminders": []
+   }
+  }
+ ]
+}

@@ -21,7 +21,7 @@ import java.util.Locale
 internal class FilterError(message: String) : Exception(message)
 
 /** The filter is fine but asks for something the watch does not know. */
-internal class NotOnWatch(term: String) : Exception(term)
+internal class NotOnWatch(val term: String) : Exception(term)
 
 /** What a filter is evaluated against. [tasks] are the open ones, for "blocked". */
 internal class FilterContext(

@@ -99,6 +99,8 @@ data class RunningEntry(val id: String, val startedAt: Long)
 interface Backend {
     suspend fun me(): Me
     suspend fun openTasks(): List<Task>
+    /** Also completed ones; the only list of tasks the server gives out for encrypted accounts. */
+    suspend fun allTasks(): List<Task>
     suspend fun task(id: String): Task
     suspend fun doneSince(date: String, zone: String): List<Done>
     suspend fun projects(): List<Project>
@@ -120,6 +122,9 @@ interface Backend {
 
     /** The account's running time entry. */
     suspend fun runningEntry(): RunningEntry?
+
+    /** How an encrypted account can be unlocked; null if it is not encrypted. */
+    suspend fun keySet(): KeySet?
 }
 
 private val JSON_TYPE = "application/json".toMediaType()
@@ -242,6 +247,8 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
     override suspend fun openTasks(): List<Task> =
         items(call("POST", "tasks/query", buildJsonObject { put("query", "open") }), "tasks")
 
+    override suspend fun allTasks(): List<Task> = items(call("GET", "tasks"), "tasks")
+
     override suspend fun task(id: String): Task = AppJson.decodeFromJsonElement(call("GET", "tasks/$id"))
 
     override suspend fun doneSince(date: String, zone: String): List<Done> =
@@ -306,6 +313,14 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
 
     override suspend fun runningEntry(): RunningEntry? = readRunning(call("GET", "time-entries/running"))
 
+    override suspend fun keySet(): KeySet? = try {
+        val keys = (call("GET", "encryption/keys") as? JsonObject)?.get("keys") as? JsonObject ?: throw NotOpenTodo()
+        AppJson.decodeFromJsonElement<KeySet>(keys)
+    } catch (e: ApiError) {
+        if (e.code != "encryption_disabled") throw e
+        null
+    }
+
     /** Ends the access of this watch on the server. */
     suspend fun deleteToken(id: String) {
         call("DELETE", "tokens/$id")
@@ -356,7 +371,7 @@ internal fun readWritten(answer: JsonObject): Written {
     return Written(rejected.toMap(), answer.long("serverTime") ?: 0)
 }
 
-private fun dueJson(due: Due?): JsonElement = if (due == null) JsonNull else buildJsonObject {
+internal fun dueJson(due: Due?): JsonElement = if (due == null) JsonNull else buildJsonObject {
     put("date", due.date)
     due.time?.let { put("time", it) }
     due.tz?.let { put("tz", it) }

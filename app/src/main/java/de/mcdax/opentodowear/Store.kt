@@ -146,6 +146,7 @@ class AccountStore(context: Context) {
     /** Reads and writes the disk and the Keystore: not for the main thread. */
     fun save(account: Account) {
         val saved = prefs.edit()
+            .apply { if (account.key != lastKey) remove("vault") }
             .putString("server", account.server.toString())
             .putString("email", account.email)
             .putString("token", encrypt(account.token))
@@ -153,6 +154,22 @@ class AccountStore(context: Context) {
             .putString("userId", account.userId)
             .commit()
         if (!saved) throw java.io.IOException("account not saved")
+    }
+
+    /** The key of an encrypted account, stored like the token. Whoever is signed in by now does not get that of [account]. */
+    fun keyStorage(account: Account): KeyStorage = object : KeyStorage {
+        private val mine = account.key
+
+        override fun loadKey(): AccountKey? {
+            val stored = prefs.getString("vault", null)?.takeIf { lastKey == mine } ?: return null
+            return runCatching { AccountKey.read(decrypt(stored)) }.onFailure { android.util.Log.w(LOG, "Key no longer readable", it) }.getOrNull()
+        }
+
+        override fun saveKey(key: AccountKey?) {
+            if (lastKey != mine) return
+            val saved = prefs.edit().apply { if (key == null) remove("vault") else putString("vault", encrypt(key.write())) }.commit()
+            if (!saved) throw java.io.IOException("key not saved")
+        }
     }
 
     /** The token is of no use afterwards, even if the file itself cannot be changed. */
