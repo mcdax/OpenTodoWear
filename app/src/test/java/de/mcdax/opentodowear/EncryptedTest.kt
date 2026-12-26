@@ -239,6 +239,42 @@ class EncryptedTest {
     }
 
     @Test
+    fun `nor does what was added before if the account is encrypted while a sync is under way`() = runTest {
+        val server = object : Server(listOf(Task("a", title = "A"))) {
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
+                super.patch(id, fields, from)
+                encrypted = true
+                keySet = KeySet(createdAt = 5)
+            }
+        }
+        val repo = repository(server, MemoryKeys())
+        repo.sync()
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.add(Task("", title = "Secret"))
+        repo.sync(full = true)
+        assertEquals(listOf("patch a [PRIORITY]"), server.calls)
+        assertTrue(repo.state.value.locked)
+    }
+
+    @Test
+    fun `what waits sealed is not sent after the account got another key`() = runTest {
+        val server = SealedServer()
+        val repo = repository(server)
+        repo.sync()
+        repo.add(Task("", title = "Milk", description = "Two", deadline = "2026-03-20"))
+        // Right after the task they are tried once more.
+        repeat(2) { server.answers.add { ops -> Written(ops.filter { it.field in setOf("description", "deadline") }.associate { it.id to "limit_storage" }) } }
+        repo.sync()
+        assertTrue("tried again by itself", repo.holding)
+        server.keySet = KeySet(createdAt = 6)
+        val before = server.written.size
+        repo.sync()
+        assertEquals("the rest still waits", 1, repo.state.value.pending)
+        assertEquals("Milk", repo.state.value.refused?.title)
+        assertEquals(before, server.written.size)
+    }
+
+    @Test
     fun `a project that was private once stays so, whatever the server says later`() = runTest {
         val server = SealedServer()
         val store = MemoryStore()

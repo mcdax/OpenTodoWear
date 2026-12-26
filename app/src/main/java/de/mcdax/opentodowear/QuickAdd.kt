@@ -9,6 +9,7 @@ import java.time.Month
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /*
  * Reads a typed or spoken line like "Dentist tomorrow at 15:00 p1 @errand" without the server, for encrypted
@@ -358,8 +359,9 @@ internal class QuickAdd(
             priority == null && PRIORITY.matches(word) -> priority = word.drop(1).toInt()
             estimate == null && DURATION.matches(word) -> {
                 val (minutes, hours, more) = DURATION.matchEntire(word)!!.destructured
-                val all = if (hours.isEmpty()) minutes.toInt()
-                else (hours.replace(',', '.').toDouble() * 60).toInt() + (more.toIntOrNull() ?: 0)
+                val rest = more.ifEmpty { "0" }.toInt()
+                if (rest > 59) return null
+                val all = if (hours.isEmpty()) minutes.toInt() else (hours.replace(',', '.').toDouble() * 60 + rest).roundToInt()
                 estimate = all.takeIf { it in 1..WEEK_MINUTES } ?: return null
             }
             else -> return null
@@ -374,8 +376,11 @@ internal class QuickAdd(
         val byId = open.associateBy { it.id }
         fun Project.fits(path: List<String>): Boolean =
             key(name) == path.last() && (path.size == 1 || byId[parentId]?.fits(path.dropLast(1)) == true)
-        val exact = open.filter { it.fits(listOf(key(text))) }.ifEmpty { open.filter { it.fits(text.split('/').map(::key)) } }
-        if (exact.isNotEmpty()) return exact.minWith(compareBy({ it.parentId != null }, { it.id }))
+        val path = text.split('/').map(::key)
+        if ("" in path) return null
+        fun depth(project: Project) = generateSequence(project) { byId[it.parentId] }.take(open.size).count()
+        val exact = open.filter { it.fits(path) }
+        if (exact.isNotEmpty() || path.size > 1) return exact.minWithOrNull(compareBy(::depth, { it.id }))
         return open.filter { key(it.name).startsWith(key(text)) }.singleOrNull()
     }
 
@@ -540,7 +545,7 @@ internal class QuickAdd(
         val (count, end) = (if (n > 0) count(i + n, w) else null) ?: return null
         val (unit, after) = unit(end, w) ?: return null
         val minutes = when (unit) { "minute" -> count; "hour" -> count * 60; else -> return null }
-        val real = if (now < LocalTime.parse(data.prefs.dayStart)) today.plusDays(1) else today
+        val real = if (now < dayStart) today.plusDays(1) else today
         val moment = LocalDateTime.of(real, now).plusMinutes(minutes.toLong())
         return Match(At(moment.toLocalTime(), date = moment.toLocalDate()), after)
     }

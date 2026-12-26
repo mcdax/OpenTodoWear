@@ -96,9 +96,10 @@ data class FocusRun(
 
     /**
      * What a button outside the app was made for. It is there longer than the phase it belongs to, and must not touch
-     * the next one. [rev] alone is not enough: a phase that starts by itself writes nothing down.
+     * the next one. Not [rev]: a phase that starts by itself writes nothing down, and one that is written down later
+     * is still the same.
      */
-    val mark: String get() = "$rev/$phase/$startedAt/$resumedAt"
+    val mark: String get() = "$taskId/$phase/$startedAt/$resumedAt"
 
     /** The time to show: what is left, what has passed if there is no end, what was worked once it is over. */
     fun shown(now: Long): Long = when {
@@ -208,17 +209,24 @@ private fun FocusRun.finish(prefs: FocusPrefs): FocusRun {
 }
 
 /** What has become of the stored session until [now]. */
-internal fun FocusRun.at(now: Long, prefs: FocusPrefs): FocusRun {
-    var run = this
-    // Phases that start by themselves can follow each other for hours; far more than that is a clock gone wrong.
-    repeat(MAX_PHASES) {
-        if (now < (run.plannedEnd ?: return run)) return run
-        run = run.finish(prefs)
-    }
-    return run
+internal fun FocusRun.at(now: Long, prefs: FocusPrefs): FocusRun = phases(now, prefs).last()
+
+/** The stored session and every phase that has followed by itself until [now]. */
+private fun FocusRun.phases(now: Long, prefs: FocusPrefs): List<FocusRun> {
+    val phases = mutableListOf(this)
+    // They can follow each other for hours; far more than that is a clock gone wrong.
+    while (phases.size <= MAX_PHASES && now >= (phases.last().plannedEnd ?: Long.MAX_VALUE)) phases += phases.last().finish(prefs)
+    return phases
 }
 
+/** The work phases that started and ended by themselves until [now], which nobody has written down. */
+internal fun FocusRun.missed(now: Long, prefs: FocusPrefs): List<FocusRun> =
+    phases(now, prefs).drop(1).dropLast(1).filter { it.phase == FocusPhase.WORK }.takeIf { it.size <= MAX_MISSED }.orEmpty()
+
 private const val MAX_PHASES = 1_000
+
+/** More than a day of work without a sync: rather a wrong clock than work. */
+private const val MAX_MISSED = 50
 
 /** Ends the phase before its time. */
 internal fun FocusRun.stop(now: Long) = when (phase) {

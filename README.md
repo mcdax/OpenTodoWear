@@ -23,7 +23,8 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
 - **Tick off** with the circle in front of a task. "Undo" stays for a few seconds. Repeating tasks move on to their
   next date.
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
-  so it understands the same as in the web app, in the same languages. Check and change the result before saving.
+  so it understands the same as in the web app, in the same languages. (With end-to-end encryption the watch reads it
+  itself, in English and German.) Check and change the result before saving.
 - **Change tasks:** date and time, deadline, priority; add sub-tasks; put a task into today's focus; delete it.
   "Tomorrow", "Next week" and "Postpone" are one tap away. Name, description and project can be set while adding a
   task, labels by saying or typing `@label`.
@@ -40,8 +41,8 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
 - English and German; five accent colours; no analytics, no tracking.
 
 Not possible on the watch: comments, reminders, assigning tasks, and creating projects or filters. If you say a
-reminder or time spent while adding a task, the whole sentence is kept in its description. An encrypted account is
-unlocked with its passphrase, not with the recovery key.
+reminder or time spent while adding a task, the whole sentence is kept in its description; in an encrypted account
+those words stay in the name. An encrypted account is unlocked with its passphrase, not with the recovery key.
 
 ## Install
 

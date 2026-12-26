@@ -90,7 +90,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // The periodic run comes back by itself. Unsent changes must not depend on it, it may be switched off: tried
         // again, less and less often, until they are gone or only the user can help.
         val state = repo.state.value
-        val again = inputData.getBoolean(BackgroundSync.KEY_SEND, false) && !done && state.pending > 0 &&
+        val again = inputData.getBoolean(BackgroundSync.KEY_SEND, false) && (!done || repo.holding) && state.pending > 0 &&
             state.problem != Problem.SIGNED_OUT && !state.halted
         return if (again) Result.retry() else Result.success()
     }
@@ -106,6 +106,8 @@ class ScheduleReceiver : BroadcastReceiver() {
             try {
                 val repo = session.repository() ?: return@launch
                 repo.load()
+                // How far the clock is from the server's has changed with it.
+                if (intent.action == Intent.ACTION_TIME_CHANGED) repo.syncSoon()
                 FocusAlarm.update(context, repo)
                 BackgroundSync.schedule(context)
                 Surfaces.update(context)

@@ -102,6 +102,29 @@ class QuickAddTest {
     fun `a day start it cannot read counts as midnight`() {
         val odd = data.copy(prefs = AccountPrefs(dayStart = "late"))
         assertEquals(Due("2026-03-12", "09:00"), readLine("Call Jo at 9:00", "2026-03-11", "10:00", odd, Locale.US).fields.due)
+        assertEquals(Due("2026-03-11", "10:10"), readLine("Call Jo in 10 minutes", "2026-03-11", "10:00", odd, Locale.US).fields.due)
+    }
+
+    @Test
+    fun `finds a project only by its name`() {
+        val one = data.copy(projects = listOf(Project("s", name = "Shared")))
+        fun found(line: String, all: Snapshot) = readLine(line, "2026-03-11", "10:00", all, Locale.US).fields.projectId
+        for (line in listOf("Secret #-", "Secret #_", "Secret #/", "Secret #Shared/", "Secret #Sha/red")) assertNull(line, found(line, one))
+        assertEquals("s", found("Milk #sha", one))
+        val nested = data.copy(projects = listOf(
+            Project("r", name = "Root"), Project("q", name = "Sub", parentId = "r"),
+            Project("a", name = "Home", parentId = "q"), Project("b", name = "Home", parentId = "r"),
+        ))
+        assertEquals("the one further up", "b", found("Milk #home", nested))
+        assertEquals("a", found("Milk #sub/home", nested))
+    }
+
+    @Test
+    fun `an hour has sixty minutes`() {
+        fun minutes(line: String) = readLine(line, "2026-03-11", "10:00", data, Locale.US).fields.estimateMinutes
+        assertEquals(90, minutes("Report +1h30"))
+        assertEquals(77, minutes("Report +1.29h"))
+        assertNull(minutes("Report +1h90").takeIf { it != 0 })
     }
 
     @Test

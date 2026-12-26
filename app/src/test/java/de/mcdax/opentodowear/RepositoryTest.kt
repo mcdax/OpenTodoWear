@@ -762,6 +762,50 @@ class RepositoryTest {
     }
 
     @Test
+    fun `phases that came and went without a sync are logged once`() = runTest {
+        val m = 60_000
+        for (sync in listOf(true, false)) {
+            val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
+            val repo = repository(server, scope = nothingInBackground)
+            repo.sync()
+            val from = repo.serverNow()
+            repo.startFocus("a", FocusMode.POMODORO)
+            repo.sync()
+            // Work, break, work, break and five minutes into the third time at work.
+            testScheduler.advanceTimeBy(65 * 60_000)
+            val mark = repo.focusView()!!.run.mark
+            if (sync) repo.sync() else repo.focus { run, now, _ -> run?.stop(now) }
+            if (sync) assertEquals("a button on show still works", mark, repo.focusView()!!.run.mark)
+            repo.sync()
+            repo.sync()
+            val times = server.entries().values.map { it["started_at"] to it["ended_at"] }
+            val last = if (sync) "null" else "${from + 65 * m}"
+            assertEquals(listOf("$from" to "${from + 25 * m}", "${from + 30 * m}" to "${from + 55 * m}", "${from + 60 * m}" to last), times)
+        }
+    }
+
+    @Test
+    fun `undo works after a restart as long as nothing is sent`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"), Task("b", title = "b", parentId = "a"), Task("c", title = "c")))
+        val store = MemoryStore()
+        val repo = repository(server, store, scope = nothingInBackground)
+        repo.sync()
+        repo.complete("a")
+        val id = repo.state.value.undo!!.opIds.last()
+        val restarted = repository(server, store, scope = nothingInBackground)
+        restarted.undo("something else")
+        restarted.undo(id)
+        assertEquals(listOf("a", "b", "c"), restarted.state.value.data.tasks.map { it.id }.sorted())
+        assertEquals(0, restarted.state.value.pending)
+        restarted.complete("a")
+        val late = restarted.state.value.undo!!.opIds.last()
+        testScheduler.advanceTimeBy(60_000)
+        val again = repository(server, store, scope = nothingInBackground)
+        again.undo(late)
+        assertEquals("too late", listOf("c"), again.state.value.data.tasks.map { it.id })
+    }
+
+    @Test
     fun `work does not start by itself before everything is read`() = runTest {
         val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
         val repo = repository(server, scope = nothingInBackground)

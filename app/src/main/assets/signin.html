@@ -153,6 +153,9 @@ async function send(values) {
     const answer = await ask(values)
     if (answer.state === 'done') {
       $('form').hidden = true
+      $('form').reset()
+      key = null
+      history.replaceState(null, '', location.pathname)
       $('intro').textContent = texts.page_done
       return
     }

@@ -119,7 +119,7 @@ class Repository(
     private var ops: List<Op> = emptyList()
     @Volatile private var sending: String? = null
     /** Refused for now by the last sync, and what builds on it: tried again with the next one. */
-    private var heldIds: Set<String> = emptySet()
+    @Volatile private var heldIds: Set<String> = emptySet()
     /** Just ticked off, but still shown in its list until the tick has been seen. */
     private var lingering: Set<String> = emptySet()
     private var fullLoadAt = 0L
@@ -131,6 +131,9 @@ class Repository(
 
     private val mutable = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = mutable
+
+    /** Something was refused for now and waits for a later sync, although the last one worked. */
+    val holding: Boolean get() = heldIds.isNotEmpty()
 
     fun now(): Clock = clockAt(FixedTime.on(clock(), zone()), zone(), base.prefs.dayStart)
 
@@ -374,8 +377,9 @@ class Repository(
             if (open != null && current?.entryId != open) endEntry(open, stored.plannedEnd ?: now)
             else if (open != null && next.entryId != open) endEntry(open, now)
             // Worked on since it started by itself, and no sync has written that down yet.
-            if (current != null && startedAlone(current) && now > current.startedAt && data.focusView(now, device)?.own == true) {
-                entry(current, data.userId, current.startedAt, now)
+            if (current != null && data.focusView(now, device)?.own == true) {
+                missed(stored, now, prefs, data.userId)
+                if (startedAlone(current) && now > current.startedAt) entry(current, data.userId, current.startedAt, now)
             }
             saveFocus(next, data.userId, now)
         }
@@ -405,19 +409,26 @@ class Repository(
         return id
     }
 
+    /** Time entries for work phases that started and ended by themselves since [stored] was written down. */
+    private fun Stamper.missed(stored: FocusRun, now: Long, prefs: FocusPrefs, userId: String) {
+        if (userId.isNotEmpty()) stored.missed(now, prefs).forEach { run -> entry(run, userId, run.startedAt, run.plannedEnd) }
+    }
+
     private fun Stamper.endEntry(id: String, at: Long) = set(TIME_ENTRY, id, "ended_at", JsonPrimitive(at))
 
     /**
      * Writes down what the clock has done to this watch's own session: the time entry of a phase that is over ends,
-     * and with [synced] a work phase that started by itself gets one. That one waits for a sync because another
-     * device may have ended the session long ago.
+     * and with [synced] the work phases that started by themselves get one, also those that are over again. They wait
+     * for a sync because another device may have ended the session long ago.
      */
     suspend fun settleFocus(synced: Boolean = false) {
         load()
         fun due(): Boolean {
             val view = focusView()?.takeIf { it.own } ?: return false
-            val open = FocusRun.read(mutable.value.data.focusRun)?.entryId
-            return open != null && open != base.focusClosed && view.run.entryId != open || synced && startedAlone(view.run)
+            val stored = FocusRun.read(mutable.value.data.focusRun) ?: return false
+            val open = stored.entryId
+            return open != null && open != base.focusClosed && view.run.entryId != open ||
+                synced && (startedAlone(view.run) || stored.missed(serverNow(), FocusPrefs(mutable.value.data.prefs.focus)).isNotEmpty())
         }
         if (!due()) return
         var closed: String? = null
@@ -425,11 +436,16 @@ class Repository(
             val view = focusView()?.takeIf { it.own } ?: return@change
             val stored = FocusRun.read(mutable.value.data.focusRun) ?: return@change
             val open = stored.entryId?.takeIf { it != base.focusClosed && it != view.run.entryId }
-            val alone = synced && startedAlone(view.run)
+            val now = serverNow()
+            val prefs = FocusPrefs(mutable.value.data.prefs.focus)
+            val alone = synced && (startedAlone(view.run) || stored.missed(now, prefs).isNotEmpty())
             if (open == null && !alone) return@change
             write {
                 if (open != null) endEntry(open, stored.plannedEnd ?: stored.startedAt)
-                if (alone) saveFocus(view.run, mutable.value.data.userId, view.run.startedAt)
+                if (alone) {
+                    missed(stored, now, prefs, mutable.value.data.userId)
+                    saveFocus(view.run, mutable.value.data.userId, view.run.startedAt)
+                }
             }
             closed = open
         }
@@ -453,7 +469,9 @@ class Repository(
      * button may be older than what is offered now.
      */
     suspend fun undo(expected: String? = null) {
-        val undo = mutable.value.undo?.takeIf { expected == null || expected in it.opIds } ?: return
+        load()
+        val offered = mutable.value.undo
+        val undo = (if (offered == null) expected?.let(::waitingUndo) else offered.takeIf { expected == null || expected in it.opIds }) ?: return
         var restored: String? = null
         change {
             if (sending !in undo.opIds && ops.any { it.opId in undo.opIds }) {
@@ -462,6 +480,14 @@ class Repository(
             }
         }
         mutable.update { it.copy(undo = it.undo.takeIf { now -> now != undo }, restored = restored) }
+    }
+
+    /** What the queue still knows of an "Undo" that was offered before the app was restarted. */
+    private fun waitingUndo(opId: String): Undo? {
+        val until = ops.firstOrNull { it.opId == opId }?.notBefore?.takeIf { it > clock() } ?: return null
+        val group = ops.filter { it.notBefore == until }
+        val last = group.last()
+        return Undo(group.map { it.opId }, titleOf(last), last.onTask ?: return null, last is Op.Delete)
     }
 
     fun seenRestored() = mutable.update { it.copy(restored = null) }
@@ -573,8 +599,18 @@ class Repository(
     }
 
     private suspend fun replaceKey(new: AccountKey?) {
+        if (key != null && new?.mark != key?.mark) dropSealed()
         withContext(NonCancellable + io) { keys.saveKey(new) }
         use(new)
+    }
+
+    /** Texts that are waiting sealed with the old key: nobody could read them any more. The user is told which task it was. */
+    private suspend fun dropSealed() = change(saveBase = true) {
+        fun SyncOp.unreadable() = (value as? JsonPrimitive)?.let { it.isString && sealed(it.content) } == true
+        val lost = ops.flatMap { op -> (op as? Op.Write)?.changes.orEmpty().filter { it.unreadable() } }
+        if (lost.isEmpty()) return@change
+        ops = ops.mapNotNull { op -> if (op is Op.Write) op.copy(changes = op.changes.filterNot { it.unreadable() }).takeIf { it.changes.isNotEmpty() } else op }
+        base = base.copy(refused = base.refused + lost.distinctBy { it.entityId }.map { Refused(it.id, titleOf(it.entityId)) })
     }
 
     /** See [unlockAccount]; also throws [NotStored]. */
@@ -598,8 +634,8 @@ class Repository(
     /** The user knows that the account is no longer encrypted. */
     suspend fun goOnUnencrypted() {
         syncLock.withLock {
-            change(saveBase = true) { base = base.copy(encrypted = false, syncedAt = 0, personal = emptySet(), personalKey = "") }
             replaceKey(null)
+            change(saveBase = true) { base = base.copy(encrypted = false, syncedAt = 0, personal = emptySet(), personalKey = "") }
             mutable.update { it.copy(encryptionOff = false) }
         }
         syncSoon()
@@ -609,6 +645,7 @@ class Repository(
     private suspend fun push(checked: Boolean): Boolean {
         val tried = HashSet<String>()
         val held = ArrayList<Op>()
+        // Only until something is sent: that can take a while, and the account may be encrypted by the end of it.
         var safe = checked
         while (true) {
             var op: Op? = null
@@ -619,8 +656,8 @@ class Repository(
             }
             val next = op ?: return true
             try {
-                // Added while the others were on their way.
-                if (!safe && (next is Op.Create || next is Op.AddLine)) safe = mayGoOn(backend.me()) || return false
+                if (!safe && (next is Op.Create || next is Op.AddLine) && !mayGoOn(backend.me())) return false
+                safe = false
                 try {
                     send(next)
                 } catch (e: ApiError) {
