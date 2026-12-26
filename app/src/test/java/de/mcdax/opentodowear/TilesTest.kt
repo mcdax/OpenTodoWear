@@ -1,8 +1,12 @@
 package de.mcdax.opentodowear
 
+import androidx.wear.protolayout.DimensionBuilders.DpProp
+import androidx.wear.protolayout.DimensionBuilders.ExpandedDimensionProp
+import androidx.wear.protolayout.expression.VersionBuilders.VersionInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TilesTest {
@@ -41,5 +45,15 @@ class TilesTest {
     fun `links into the app are not taps on the tile`() {
         for (id in listOf("", "add", "TODAY", "some-task-id")) assertNull(Taps.what(id))
         assertNotEquals(null, Taps.what(Taps.id("x")))
+    }
+
+    @Test
+    fun `a ring gets a size of its own where the renderer cannot fit it`() {
+        fun renderer(minor: Int) = VersionInfo.Builder().setMajor(1).setMinor(minor).build()
+        assertTrue(ringSize(renderer(403), 227, half = false) is ExpandedDimensionProp)
+        for (minor in listOf(200, 300, 402)) {
+            assertEquals(113.5f, (ringSize(renderer(minor), 227, half = false) as DpProp).value, 0.1f)
+            assertEquals(76.8f, (ringSize(renderer(minor), 192, half = true) as DpProp).value, 0.1f)
+        }
     }
 }

@@ -17,6 +17,7 @@ import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.ResourceBuilders.Resources
 import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.expression.VersionBuilders.VersionInfo
 import androidx.wear.protolayout.material3.ColorScheme
 import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.ProgressIndicatorColors
@@ -61,6 +62,13 @@ private val images = mapOf(ADD_ICON to R.drawable.ic_add, UNDO_ICON to R.drawabl
 /** Screens lower than this get the low layouts. */
 private const val SMALL_DP = 210
 private const val BAR_DP = 6f
+
+/**
+ * How large a ring is on a screen of [screenDp]; [half] if it shares the row with something else. Tile renderers
+ * before 1.403 (Wear OS 5 and older) cannot fit a ring to its space and would draw it smaller than its numbers.
+ */
+internal fun ringSize(renderer: VersionInfo, screenDp: Int, half: Boolean): ContainerDimension =
+    if (renderer.major > 1 || renderer.major == 1 && renderer.minor >= 403) expand() else dp(screenDp * if (half) 0.4f else 0.5f)
 
 abstract class WristTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -158,11 +166,12 @@ abstract class WristTile : TileService() {
     /** On the smallest watches the space between title and button is too low for numbers inside a ring. */
     internal val MaterialScope.small get() = deviceConfiguration.screenHeightDp < SMALL_DP
 
-    internal fun MaterialScope.ring(value: Int, goal: Int, stroke: Float, description: String) = circularProgressIndicator(
+    internal fun MaterialScope.ring(value: Int, goal: Int, stroke: Float, description: String, half: Boolean) = circularProgressIndicator(
         staticProgress = share(value, goal),
         modifier = LayoutModifier.contentDescription(description),
         strokeWidth = stroke,
         colors = ProgressIndicatorColors(colorScheme.primary, colorScheme.surfaceContainerHigh),
+        size = ringSize(deviceConfiguration.rendererSchemaVersion, deviceConfiguration.screenHeightDp, half),
     )
 
     /** [value] with [below] under it. */
@@ -173,7 +182,7 @@ abstract class WristTile : TileService() {
 
     /** A ring that fills up, with the numbers inside. */
     internal fun MaterialScope.numbersInRing(value: Int, goal: Int, below: String, large: Boolean, description: String): LayoutElement =
-        fill().addContent(ring(value, goal, if (large) 8f else 6f, description)).addContent(numbers(value, below, large)).build()
+        fill().addContent(ring(value, goal, if (large) 8f else 6f, description, half = !large)).addContent(numbers(value, below, large)).build()
 
     /** The low form of [numbersInRing]: numbers, a bar that fills up, a label. */
     internal fun MaterialScope.bar(value: Int, goal: Int, label: String, description: String): LayoutElement {
@@ -253,7 +262,7 @@ class TasksTile : WristTile() {
 
     override suspend fun tapped(repo: Repository, id: String) {
         val what = Taps.what(id) ?: return
-        repo.saved { 
+        repo.saved {
             val undo = undoOf(what)
             if (undo != null) repo.undo(undo) else done(what)?.let { (task, date) -> repo.completeOn(task, date) }
         }
@@ -315,7 +324,7 @@ class DayTile : WristTile() {
         val total = progress.totalToday
         val description = getString(R.string.done_of_today, done, total)
         val of = getString(R.string.of, total)
-        return if (small) sideBySide(4f, ring(done, total, 7f, description), numbers(done, of, large = false))
+        return if (small) sideBySide(4f, ring(done, total, 7f, description, half = true), numbers(done, of, large = false))
         else numbersInRing(done, total, of, large = true, description)
     }
 }
