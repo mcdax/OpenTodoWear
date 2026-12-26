@@ -5,15 +5,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-private enum class Part { DATE, DEADLINE, PRIORITY, PROJECT }
+private enum class Part { LINE, NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT }
 
 /**
  * Adds a task in two steps: say or type it, then check what was understood and change it if needed. Without a
@@ -24,6 +30,8 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
     val data = state.data
     var line by rememberSaveable { mutableStateOf(testLine) }
     // JSON, so that the draft survives the input screen and the watch falling asleep.
@@ -32,8 +40,8 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     var part by rememberSaveable { mutableStateOf<Part?>(null) }
     val draft = remember(saved) { saved?.let { AppJson.decodeFromString<Draft>(it) } }
     val defaults = remember(ref, parentId) {
-        val parent = data.tasks.firstOrNull { it.id == parentId }
-        if (parent != null) Task(id = "", parentId = parentId, projectId = parent.projectId, sectionId = parent.sectionId)
+        val parent = data.tasks.firstOrNull { it.id == parentId?.let(repo::currentId) }
+        if (parent != null) Task(id = "", parentId = parent.id, projectId = parent.projectId, sectionId = parent.sectionId)
         else defaultsFor(ref, clock.today)
     }
 
@@ -55,8 +63,6 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     }
 
     val input = rememberTextInput { line = it; saved = null; offline = false }
-    val renamed = rememberTextInput { text -> change { it.copy(task = it.task.copy(title = text)) } }
-    val described = rememberTextInput { text -> change { it.copy(task = it.task.copy(description = text)) } }
 
     val title = stringResource(if (parentId != null) R.string.add_subtask else R.string.add_task)
     val save = stringResource(R.string.save)
@@ -65,6 +71,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val example = stringResource(R.string.task_example)
     val name = stringResource(R.string.name)
     val none = stringResource(R.string.none)
+    val noDate = stringResource(R.string.no_date)
     val date = stringResource(R.string.date)
     val deadlineTitle = stringResource(R.string.deadline)
     val priority = stringResource(R.string.priority)
@@ -73,6 +80,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val description = stringResource(R.string.description)
     val inbox = stringResource(R.string.inbox)
     val reading = stringResource(R.string.reading)
+    val offlineText = stringResource(R.string.offline)
     val offlineNote = stringResource(R.string.add_offline)
     val repeats = stringResource(R.string.repeats)
 
@@ -91,31 +99,50 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     }
 
     fun finish(block: suspend () -> Unit) {
-        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        repo.launch(block)
-        onDone()
+        if (saving) return
+        saving = true
+        scope.launch {
+            if (repo.saved(block)) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onDone()
+            } else saving = false
+        }
     }
 
-    if (draft == null) {
-        Page(edge = {
-            // Not everybody wants to wait for the server; the line is complete either way.
-            EdgeAction(save, R.drawable.ic_check, enabled = offline) { finish { repo.addLine(text, defaults) } }
-        }) {
+    // First on both pages and of the same height: it must not move away from the finger when the answer arrives.
+    fun PageScope.saveButton(key: String, value: String?, add: suspend () -> Unit) =
+        button(save, key, R.drawable.ic_check, value = value, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) { finish(add) }
+
+    // The answer may arrive while the line is being changed.
+    if (draft == null || part == Part.LINE) {
+        Page {
             title(title)
-            button(text, key = "line", icon = R.drawable.ic_edit) { input.type(title) }
-            note(if (offline) offlineNote else reading, "state")
+            // Not everybody wants to wait for the server; the line is complete either way.
+            saveButton("save", if (offline) offlineText else reading) { repo.addLine(text, defaults) }
+            button(text, key = "line", icon = R.drawable.ic_edit) { part = Part.LINE }
+            if (offline) note(offlineNote, "state", live = true)
+        }
+        TextDialog(part == Part.LINE, { part = null }, title, text, required = true) { t ->
+            if (t != text) {
+                line = t
+                saved = null
+                offline = false
+            }
         }
         return
     }
 
     val task = draft.task
-    Page(edge = { EdgeAction(save, R.drawable.ic_check) { finish { repo.add(task, draft.newLabels) } } }) {
+    val names = task.labels.mapNotNull { id -> data.labels.firstOrNull { it.id == id }?.name } + draft.newLabels
+    val dateText = task.due?.moment(clock.zone)?.let { texts.moment(it, clock.today) }
+    val dates = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · ")
+    Page {
         title(title)
-        button(task.title, key = "name", icon = R.drawable.ic_edit) { renamed.type(name) }
+        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels) }
+        button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today, iconColor = TodayColor.takeIf { task.due != null },
-            value = listOfNotNull(task.due?.moment(clock.zone)?.let { texts.moment(it, clock.today) } ?: none, repeats.takeIf { task.recurrence != null })
-                .joinToString(" · "),
+            value = dates,
         ) { part = Part.DATE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
@@ -124,18 +151,32 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
                 part = Part.PROJECT
             }
         }
-        val names = task.labels.mapNotNull { id -> data.labels.firstOrNull { it.id == id }?.name } + draft.newLabels
-        if (names.isNotEmpty()) {
-            button(labels, icon = R.drawable.ic_label, value = names.joinToString(", "), trailing = "✕") {
-                change { it.copy(task = it.task.copy(labels = emptyList()), newLabels = emptyList()) }
-            }
-        }
+        if (names.isNotEmpty()) button(labels, icon = R.drawable.ic_label, value = names.joinToString(", ")) { part = Part.LABELS }
         button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
-        button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { described.type(description) }
+        button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { part = Part.DESCRIPTION }
+        // Again at the end, for whoever has gone through all of it.
+        saveButton("save at the end", null) { repo.add(task, draft.newLabels) }
     }
 
-    DateDialog(part == Part.DATE, { part = null }, repo, clock.today, task, deadline = false) { c -> change { it.copy(task = it.task.dated(c)) } }
-    DateDialog(part == Part.DEADLINE, { part = null }, repo, clock.today, task, deadline = true) { c ->
+    TextDialog(part == Part.NAME, { part = null }, name, task.title, required = true) { t -> change { it.copy(task = it.task.copy(title = t)) } }
+    TextDialog(part == Part.DESCRIPTION, { part = null }, description, task.description, required = false) { t ->
+        change { it.copy(task = it.task.copy(description = t)) }
+    }
+    AlertDialog(
+        visible = part == Part.LABELS,
+        onDismissRequest = { part = null },
+        title = { Text(stringResource(R.string.remove_labels), textAlign = TextAlign.Center) },
+        text = { Text(names.joinToString(", "), textAlign = TextAlign.Center) },
+        confirmButton = {
+            AlertDialogDefaults.ConfirmButton(onClick = {
+                part = null
+                change { it.copy(task = it.task.copy(labels = emptyList()), newLabels = emptyList()) }
+            })
+        },
+        dismissButton = { AlertDialogDefaults.DismissButton(onClick = { part = null }) },
+    )
+    DateDialog(part == Part.DATE, { part = null }, repo, clock, task, deadline = false) { c -> change { it.copy(task = it.task.dated(c)) } }
+    DateDialog(part == Part.DEADLINE, { part = null }, repo, clock, task, deadline = true) { c ->
         change { it.copy(task = it.task.copy(deadline = c.due?.date)) }
     }
     PriorityDialog(part == Part.PRIORITY, { part = null }, task.priority) { p -> change { it.copy(task = it.task.copy(priority = p)) } }

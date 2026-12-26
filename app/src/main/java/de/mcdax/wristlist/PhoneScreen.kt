@@ -38,51 +38,59 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import java.net.Inet4Address
+import java.net.InetAddress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.Inet4Address
-import java.net.InetAddress
 
 private const val WIFI_WAIT_MS = 20_000L
+
+/** A code left on the screen should not work for ever. */
+private const val CODE_VALID_MS = 5 * 60_000L
 
 /** Shows a QR code that opens the sign-in page on the phone, and finishes by itself once the phone has sent it. */
 @Composable
 internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
     val texts = rememberTexts()
     var attempt by remember { mutableIntStateOf(0) }
     var url by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(attempt) {
-        failed = false
-        withWifi(context) { address ->
-            if (address == null) {
-                failed = true
-                return@withWifi
-            }
-            val finished = CompletableDeferred<Account>()
-            val signIn = PageSignIn(texts::error) { finished.complete(it) }
-            val page = withContext(Dispatchers.IO) { page(context, session).encodeToByteArray() }
-            val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
-            val job = launch { server.serve() }
-            if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
-            url = server.url
+    // The page is only served while the code is on screen; coming back shows a new one.
+    LaunchedEffect(attempt, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            failed = null
             try {
-                val account = finished.await()
-                // The page still has to get its answer before this screen and the server disappear.
-                kotlinx.coroutines.delay(700)
-                session.start(account)
-            } finally {
-                url = null
-                job.cancel()
-                server.close()
+                withWifi(context) { address ->
+                    failed = if (address == null) R.string.phone_no_wifi else {
+                        serveSignIn(context, session, address, texts) { url = it }
+                        R.string.phone_expired
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NotStored) {
+                failed = R.string.not_saved
+            } catch (e: Exception) {
+                // The Wi-Fi may be gone again before its address could be used.
+                log("Page not served", e)
+                failed = R.string.phone_no_wifi
             }
         }
     }
@@ -90,14 +98,14 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     val current = url
     if (current != null) CodePage(current) else {
         val wait = stringResource(R.string.phone_wait)
-        val none = stringResource(R.string.phone_no_wifi)
+        val problem = failed?.let { stringResource(it) }
         val title = stringResource(R.string.sign_in_phone)
         val again = stringResource(R.string.try_again)
         val watch = stringResource(R.string.sign_in_watch)
         Page {
             title(title)
-            note(if (failed) none else wait, "state")
-            if (failed) {
+            note(problem ?: wait, "state", live = true)
+            if (problem != null) {
                 button(again, icon = R.drawable.ic_sync) { attempt++ }
                 button(watch, icon = R.drawable.ic_keyboard, onClick = onWatch)
             }
@@ -105,11 +113,41 @@ internal fun PhoneScreen(session: Session, onWatch: () -> Unit) {
     }
 }
 
+/** Shows a code with [onUrl] until the phone has signed in with it or it has expired. */
+@OptIn(ExperimentalCoroutinesApi::class)
+private suspend fun serveSignIn(context: Context, session: Session, address: InetAddress, texts: Texts, onUrl: (String?) -> Unit) = coroutineScope {
+    val finished = CompletableDeferred<Account>()
+    var used = false
+    val signIn = PageSignIn(texts::error) { if (!finished.complete(it)) session.unused(it) }
+    val page = withContext(Dispatchers.IO) { page(context).encodeToByteArray() }
+    val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
+    val job = launch { server.serve() }
+    if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
+    onUrl(server.url)
+    try {
+        val account = withTimeoutOrNull(CODE_VALID_MS) { finished.await() } ?: return@coroutineScope
+        used = true
+        // Signed in on the server: not to be stopped any more.
+        withContext(NonCancellable) {
+            // The page still has to get its answer before this screen and the server disappear.
+            delay(700)
+            session.start(account)
+        }
+    } finally {
+        onUrl(null)
+        job.cancel()
+        server.close()
+        // Signed in on the phone just as this screen was left.
+        finished.cancel()
+        if (!used && !finished.isCancelled) session.unused(finished.getCompleted())
+    }
+}
+
 /**
  * Asks for Wi-Fi, which a watch next to its phone usually keeps switched off, and holds it while [block] runs.
  * [block] gets the watch's address there, or null.
  */
-private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines.CoroutineScope.(InetAddress?) -> Unit) = kotlinx.coroutines.coroutineScope {
+private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines.CoroutineScope.(InetAddress?) -> Unit) = coroutineScope {
     val manager = context.getSystemService(ConnectivityManager::class.java)
     val found = CompletableDeferred<InetAddress>()
     val callback = object : ConnectivityManager.NetworkCallback() {
@@ -128,7 +166,7 @@ private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines
     }
 }
 
-private fun page(context: Context, session: Session): String {
+private fun page(context: Context): String {
     val names = mapOf(
         "page_title" to R.string.page_title, "page_intro" to R.string.page_intro, "page_done" to R.string.page_done,
         "page_lost" to R.string.page_lost, "page_key" to R.string.page_key, "server" to R.string.server,
@@ -136,12 +174,8 @@ private fun page(context: Context, session: Session): String {
         "api_token" to R.string.api_token, "code_why" to R.string.code_why, "sign_in" to R.string.sign_in,
         "signing_in" to R.string.signing_in, "use_token" to R.string.use_token, "use_password" to R.string.use_password,
     ).mapValues { context.getString(it.value) }
-    val last = mapOf(
-        "last_server" to session.accounts.lastServer.removePrefix("https://").removeSuffix("/"),
-        "last_email" to session.accounts.lastEmail.takeIf { '@' in it }.orEmpty(),
-    )
     val html = context.assets.open("signin.html").use { it.readBytes().decodeToString() }
-    return fillPage(html, names + last, context.resources.configuration.locales[0].language)
+    return fillPage(html, names, context.resources.configuration.locales[0].language)
 }
 
 @Composable

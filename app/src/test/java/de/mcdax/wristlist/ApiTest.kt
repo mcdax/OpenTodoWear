@@ -39,7 +39,8 @@ class ApiTest {
     @Test
     fun `only changed fields are sent, and an empty date is sent as null`() = runBlocking {
         api.patch("a b", setOf(Field.DUE), Task("a b", title = "x", priority = 1))
-        assertEquals("""PATCH /todo/api/v1/tasks/a%20b Bearer secret {"due":null,"recurrence":null}""", requests.single())
+        assertEquals("""PATCH /todo/api/v1/tasks/a%20b Bearer secret {"due":null}""", requests.single())
+        assertEquals("""{"due":null,"recurrence":null}""", patchBody(setOf(Field.DUE, Field.RECURRENCE), Task("")).toString())
         assertEquals("""{"deadline":"2026-01-02","priority":2}""", patchBody(setOf(Field.DEADLINE, Field.PRIORITY), Task("", priority = 2, deadline = "2026-01-02")).toString())
         assertEquals(
             """{"title":"T","project_id":"p","due":{"date":"2026-01-02","time":"09:00"},"labels":["l"]}""",
@@ -58,6 +59,71 @@ class ApiTest {
         assertThrows(NotOpenTodo::class.java) { runBlocking { api.projects() } }
         status = 502
         assertTrue(assertThrows(ApiError::class.java) { runBlocking { api.projects() } }.temporary)
+    }
+
+    @Test
+    fun `http is for the own network only`() {
+        fun own(ip: String) = ownNetwork(java.net.InetAddress.getByName(ip))
+        for (ip in listOf("192.168.1.5", "10.0.0.1", "172.16.3.4", "127.0.0.1", "169.254.1.1", "100.64.0.1", "fd00::1", "fe80::1", "::1")) assertTrue(ip, own(ip))
+        for (ip in listOf("8.8.8.8", "172.32.0.1", "100.128.0.1", "2001:db8::1")) assertTrue(ip, !own(ip))
+    }
+
+    @Test
+    fun `a token that may only read is turned away`() {
+        val address = "http://127.0.0.1:${server.address.port}/todo"
+        body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"read"}}"""
+        assertEquals(SignInError.READ_ONLY, signInError(assertThrows(Exception::class.java) { runBlocking { signInToken(address, "t") } }))
+        for (scope in listOf("full", "admin", "app")) {
+            body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"$scope"}}"""
+            assertEquals("u", runBlocking { signInToken(address, "t") }.userId)
+        }
+        assertEquals(SignInError.READ_ONLY, signInError(assertThrows(Exception::class.java) { runBlocking { signInToken(address, "otw_t") } }))
+        body = body.replace("app", "agent")
+        assertEquals(SignInError.READ_ONLY, signInError(assertThrows(Exception::class.java) { runBlocking { signInToken(address, "t") } }))
+    }
+
+    @Test
+    fun `an account without an id is not accepted`() {
+        val address = "http://127.0.0.1:${server.address.port}/todo"
+        for (user in listOf("""{"name":"U"}""", """{"id":"","name":"U"}""")) {
+            body = """{"user":$user}"""
+            assertThrows(NotOpenTodo::class.java) { runBlocking { signInToken(address, "t") } }
+        }
+    }
+
+    @Test
+    fun `every account has its own storage`() {
+        val keys = listOf("https://a/" to "1", "https://a/" to "2", "https://b/" to "1").map { (server, user) -> accountKey(server, user) }
+        assertEquals(3, keys.distinct().size)
+        assertTrue(keys.all { Regex("[0-9a-f]{64}").matches(it) })
+        assertEquals(keys[0], accountKey("https://a/", "1"))
+    }
+
+    @Test
+    fun `what goes to the own network avoids the proxy`() {
+        val before = java.net.ProxySelector.getDefault()
+        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress.createUnresolved("proxy", 8080))
+        try {
+            java.net.ProxySelector.setDefault(object : java.net.ProxySelector() {
+                override fun select(uri: java.net.URI) = listOf(proxy)
+                override fun connectFailed(uri: java.net.URI, address: java.net.SocketAddress, e: java.io.IOException) = Unit
+            })
+            val selector = httpClient.proxySelector
+            assertEquals(listOf(java.net.Proxy.NO_PROXY), selector.select(java.net.URI("http://192.168.1.2/")))
+            assertEquals(listOf(proxy), selector.select(java.net.URI("https://example.com/")))
+        } finally {
+            java.net.ProxySelector.setDefault(before)
+        }
+    }
+
+    @Test
+    fun `one code on the watch signs in once`() = runBlocking {
+        val address = "http://127.0.0.1:${server.address.port}/todo"
+        body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"full"}}"""
+        val accounts = ArrayList<Account>()
+        val page = PageSignIn({ it.name }) { accounts += it }
+        repeat(2) { assertEquals("done", page.answer(PageRequest(address, token = "t")).state) }
+        assertEquals(1, accounts.size)
     }
 
     @Test

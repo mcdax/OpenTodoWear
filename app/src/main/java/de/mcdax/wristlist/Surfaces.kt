@@ -33,7 +33,7 @@ internal object Surfaces {
 
 /** Progress for a tile or complication, or null while nobody is signed in. */
 internal suspend fun currentProgress(context: Context): Progress? {
-    val repo = Session.get(context).repository.value ?: return null
+    val repo = Session.get(context).repository() ?: return null
     repo.load()
     return repo.progress()
 }

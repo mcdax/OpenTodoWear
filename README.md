@@ -8,7 +8,12 @@ what is due, tick it off, and add tasks by voice. It needs no phone app; the wat
 
 Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
 
-<!-- screenshots -->
+<table>
+<tr><td align="center" width="33%"><img src="docs/screenshots/01-menu.png" width="170" alt="Start menu"><br><sub>Start menu</sub></td><td align="center" width="33%"><img src="docs/screenshots/02-today.png" width="170" alt="Today"><br><sub>Today</sub></td><td align="center" width="33%"><img src="docs/screenshots/03-undo.png" width="170" alt="Ticked off, with undo"><br><sub>Ticked off, with undo</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Change the date"><br><sub>Change the date</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/07-upcoming.png" width="170" alt="Upcoming"><br><sub>Upcoming</sub></td><td align="center" width="33%"><img src="docs/screenshots/08-project.png" width="170" alt="Project"><br><sub>Project</sub></td><td align="center" width="33%"><img src="docs/screenshots/09-phone-sign-in.png" width="170" alt="Sign in on the phone"><br><sub>Sign in on the phone</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/10-tile-day.png" width="170" alt="Tile: day progress"><br><sub>Tile: day progress</sub></td><td align="center" width="33%"><img src="docs/screenshots/11-tile-goals.png" width="170" alt="Tile: goals"><br><sub>Tile: goals</sub></td><td align="center" width="33%"><img src="docs/screenshots/12-complications.png" width="170" alt="Complications"><br><sub>Complications</sub></td></tr>
+</table>
 
 ## Features
 
@@ -17,8 +22,8 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
   next date.
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
   so it understands the same as in the web app, in the same languages. Check and change the result before saving.
-- **Change tasks:** name, date and time, deadline, priority, project, description, sub-tasks. "Tomorrow", "Next week"
-  and "Postpone" are one tap away.
+- **Change tasks:** date and time, deadline, priority; add sub-tasks. "Tomorrow", "Next week" and "Postpone" are one tap
+  away. Name, description and project can be set while adding a task, labels by saying or typing `@label`.
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
 - **Two tiles:** progress of the day, and daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
@@ -26,7 +31,8 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
   watch itself, no other server is involved. Two-factor codes and API tokens work too.
 - English and German; five accent colours; no analytics, no tracking.
 
-Not possible on the watch: comments, reminders, assigning tasks, and creating projects, labels or filters. If your
+Not possible on the watch: comments, reminders, assigning tasks, and creating projects or filters. If you say a
+reminder or time spent while adding a task, the whole sentence is kept in its description. If your
 account uses end-to-end encryption, the app says so: it cannot read encrypted texts.
 
 ## Install
@@ -42,7 +48,7 @@ You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.2
 
 Updates install over it the same way and keep everything.
 
-`https://` is required, except for servers in the home network.
+`https://` is required, except for servers with a private address (such as `192.168.…` or a VPN like Tailscale).
 
 ## Build
 
@@ -51,12 +57,13 @@ Updates install over it the same way and keep everything.
 ```
 
 Release builds are signed with the key named in `local.properties` (`signing.storeFile`, `signing.storePassword`,
-`signing.keyAlias`, `signing.keyPassword`), otherwise with the debug key.
+`signing.keyAlias`, `signing.keyPassword`) or in the environment (`SIGNING_STORE_FILE`, `SIGNING_STORE_PASSWORD`,
+`SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`), otherwise with the debug key.
 
 ## Tests
 
 - **Unit tests:** `./gradlew testDebugUnitTest`. They run with lint and the build on every push to a pull
-  request ([Tests](.github/workflows/tests.yml)).
+  request ([Tests](.github/workflows/tests.yml)). Pull requests that only change documentation need no tests.
 - **Emulator tests:** a maintainer comments `/test` on a pull request. The app then runs on Wear OS 7, 5, 4 and 3, on
   Android 11 without Wear OS and on a round display, against a throwaway OpenTodo server: signing in from the phone,
   ticking off, undo, repeating tasks, adding, changing, filters, offline use, signing out. The full run is required

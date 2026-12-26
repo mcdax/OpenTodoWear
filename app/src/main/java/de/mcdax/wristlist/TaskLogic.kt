@@ -59,6 +59,22 @@ internal fun Due.moment(zone: ZoneId): Moment? {
     return Moment(here.toLocalDate(), here.toLocalTime())
 }
 
+/** This date on another [day] of the watch's calendar; its time stays the same instant of the day in its own zone. */
+internal fun Due.on(day: LocalDate, zone: ZoneId): Due {
+    val from = tz?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+    val at = moment(zone)?.time
+    if (from == null || at == null) return copy(date = day.toString())
+    val there = ZonedDateTime.of(day, at, zone).withZoneSameInstant(from)
+    return copy(date = there.toLocalDate().toString(), time = there.toLocalTime().toString())
+}
+
+/**
+ * A series whose dates are fixed by its rule. One "after completion" has no next date before it is done, so none of
+ * its dates can be skipped.
+ */
+internal val Task.canSkip: Boolean
+    get() = recurrence != null && due != null && !recurrence.contains("after completion", ignoreCase = true)
+
 /** The moment lists are computed for. [now] decides about start times, [today] about everything else. */
 data class Clock(val today: LocalDate, val now: LocalDateTime, val zone: ZoneId)
 
@@ -329,7 +345,8 @@ internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
 
 internal fun Task.with(fields: Set<Field>, from: Task): Task {
     var t = this
-    if (Field.DUE in fields) t = t.copy(due = from.due, recurrence = from.recurrence)
+    if (Field.DUE in fields) t = t.copy(due = from.due)
+    if (Field.RECURRENCE in fields) t = t.copy(recurrence = from.recurrence)
     if (Field.DEADLINE in fields) t = t.copy(deadline = from.deadline)
     if (Field.PRIORITY in fields) t = t.copy(priority = from.priority)
     return t
@@ -347,11 +364,14 @@ internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = op
     }
 }
 
-/** The queue without [refused] and everything that builds on it: changes to a task it would have created, and its sub-tasks. */
-internal fun without(ops: List<Op>, refused: Op): List<Op> {
+/**
+ * Splits the queue at [refused]: what goes with it because it builds on it (changes to a task it would have created,
+ * and its sub-tasks), and what stays.
+ */
+internal fun split(ops: List<Op>, refused: Op): Pair<List<Op>, List<Op>> {
     val gone = HashSet<String>()
     // The queue is in the order things were done, so what builds on a change always comes after it.
-    return ops.filterNot { op ->
+    return ops.partition { op ->
         val drop = op.opId == refused.opId || when (op) {
             is Op.Create -> op.task.parentId in gone
             is Op.AddLine -> op.task.parentId in gone
@@ -362,6 +382,22 @@ internal fun without(ops: List<Op>, refused: Op): List<Op> {
         if (drop && op is Op.Create) gone += op.tempId
         if (drop && op is Op.AddLine) gone += op.tempId
         drop
+    }
+}
+
+/**
+ * Fills in which date of [made] was ticked off, for changes made before the server had read the task and its
+ * repetition was known. Dates set in between count.
+ */
+internal fun withDates(ops: List<Op>, made: Task): List<Op> {
+    var due = made.due
+    var rule = made.recurrence
+    return ops.map { op ->
+        if (op is Op.Patch && op.taskId == made.id) {
+            if (Field.DUE in op.fields) due = op.task.due
+            if (Field.RECURRENCE in op.fields) rule = op.task.recurrence
+        }
+        if (op is Op.Complete && op.taskId == made.id && op.date == null && rule != null) op.copy(date = due?.date) else op
     }
 }
 

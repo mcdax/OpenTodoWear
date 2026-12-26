@@ -3,6 +3,7 @@ package de.mcdax.wristlist
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 
@@ -66,10 +67,18 @@ internal fun priorityColor(priority: Int): Color = when (priority) {
 internal val LateColor = Color(0xFFFF8178)
 internal val TodayColor = Color(0xFF7FD69A)
 
-/** A project's or label's colour ("#22a06b"), lightened so that it is recognisable on a dark surface. */
+/** What icons and dots need at least to be seen on a button. */
+private const val MIN_CONTRAST = 3f
+private val ButtonSurface = Color(0xFF212327)
+
+private fun contrast(light: Color, dark: Color) = (light.luminance() + 0.05f) / (dark.luminance() + 0.05f)
+
+/** A project's or label's colour ("#22a06b"), lightened as far as it takes to recognise it on a dark surface. */
 internal fun listColor(hex: String): Color? {
     val rgb = hex.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16) ?: return null
-    return Color(0xFF000000 or rgb).copy(alpha = 0.78f).compositeOver(Color.White)
+    val color = Color(0xFF000000 or rgb)
+    return generateSequence(0.78f) { it - 0.08f }.map { color.copy(alpha = it).compositeOver(Color.White) }
+        .first { contrast(it, ButtonSurface) >= MIN_CONTRAST }
 }
 
 @Composable

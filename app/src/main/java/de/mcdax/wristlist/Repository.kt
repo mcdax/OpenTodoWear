@@ -21,12 +21,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Why the last sync did not get through. */
 enum class Problem { OFFLINE, SERVER, SIGNED_OUT }
-
-/** A change the server refused for good; the user should know that it is gone. */
-data class Refused(val id: String, val title: String)
 
 /** A task just ticked off, while it can still be taken back. */
 data class Undo(val opIds: List<String>, val title: String, val taskId: String)
@@ -43,11 +41,20 @@ data class AppState(
     val undo: Undo? = null,
     /** The task "Undo" just brought back, until a list has scrolled to it. */
     val restored: String? = null,
-    val refused: Refused? = null,
-)
+    /** A change of the last moments could not be written to the watch's storage and was dropped. */
+    val notSaved: Boolean = false,
+    /** Changes from before the last start cannot be read and are therefore not sent. */
+    val unreadable: Boolean = false,
+) {
+    /** A change the server refused for good; the user should know that it is gone. */
+    val refused: Refused? get() = data.refused.firstOrNull()
+}
 
 /** How long "Undo" is offered; the change is only sent afterwards. */
 internal const val UNDO_MS = 7_000L
+
+/** How many provisional ids are remembered beyond a restart; only a screen that is restored then needs them. */
+private const val MAX_MOVED = 500
 
 /** Lists that rarely change (projects, labels, filters, preferences) are loaded at most this often. */
 private const val FULL_LOAD_MS = 5 * 60_000L
@@ -75,6 +82,10 @@ class Repository(
     private val locale: () -> Locale = Locale::getDefault,
     /** After every change of the data: tiles and complications show it too. */
     private val onChanged: () -> Unit = {},
+    /** Something new has to be sent, even if the app is closed now. */
+    private val onWaiting: () -> Unit = {},
+    /** How long "Undo" is offered; some people need more time and tell the system so. */
+    private val undoMs: () -> Long = { UNDO_MS },
     /** Where files are read and written. */
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -83,9 +94,14 @@ class Repository(
     private var base = Snapshot()
     private var ops: List<Op> = emptyList()
     @Volatile private var sending: String? = null
+    /** Just ticked off, but still shown in its list until the tick has been seen. */
+    private var lingering: Set<String> = emptySet()
     private var fullLoadAt = 0L
     private var later: Job? = null
     private var undoTimer: Job? = null
+
+    /** Every provisional id since the start, for screens that are still open. */
+    private val moved = ConcurrentHashMap<String, String>()
 
     private val mutable = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = mutable
@@ -95,32 +111,51 @@ class Repository(
     /** Reads the files; everything else waits for it. */
     suspend fun load() = stateLock.withLock {
         if (mutable.value.loaded) return@withLock
+        var unreadable = false
         withContext(io) {
             base = store.snapshot() ?: Snapshot()
-            ops = store.queue()
+            ops = try {
+                store.queue()
+            } catch (e: IOException) {
+                log("Queue not read", e)
+                unreadable = true
+                emptyList()
+            }
         }
-        mutable.update { it.copy(loaded = true) }
+        mutable.update { it.copy(loaded = true, unreadable = unreadable) }
         publish()
     }
 
     private fun publish() {
-        val data = overlay(base, ops)
+        val data = overlay(base, ops.filterNot { it.opId in lingering })
         mutable.update { it.copy(data = data, pending = ops.size) }
         onChanged()
     }
 
-    /** Changes [ops] (and [base]) and writes them down before anybody sees the result. */
+    /**
+     * Changes [ops] (and [base]) and writes them down before anybody sees the result. If they cannot be written,
+     * nothing has changed and the caller gets the exception.
+     */
     private suspend fun change(saveBase: Boolean = false, block: () -> Unit) = withContext(NonCancellable) {
-        stateLock.withLock {
-            val before = ops
-            block()
-            withContext(io) {
-                // The base first: a crash in between then repeats a change (the server recognises it) instead of losing it.
-                if (saveBase) store.save(base)
-                if (ops !== before) store.saveQueue(ops)
+        val more = stateLock.withLock {
+            val oldOps = ops
+            val oldBase = base
+            try {
+                block()
+                withContext(io) {
+                    // The base first: a crash in between then repeats a change (the server recognises it) instead of losing it.
+                    if (saveBase) store.save(base)
+                    if (ops !== oldOps) store.saveQueue(ops)
+                }
+            } catch (e: Exception) {
+                ops = oldOps
+                base = oldBase
+                throw e
             }
             publish()
+            ops.size > oldOps.size
         }
+        if (more) onWaiting()
     }
 
     // --- What the user does ---
@@ -129,8 +164,8 @@ class Repository(
     suspend fun add(task: Task, newLabels: List<String> = emptyList()) {
         load()
         val temp = "new-${UUID.randomUUID()}"
-        val op = Op.Create(UUID.randomUUID().toString(), temp, task.copy(id = temp, position = clock().toDouble(), createdAt = clock()), newLabels)
-        change { ops = ops + op }
+        val new = task.copy(id = temp, position = clock().toDouble(), createdAt = clock())
+        change { ops = ops + Op.Create(UUID.randomUUID().toString(), temp, new.copy(parentId = new.parentId?.let(::currentId)), newLabels) }
         syncSoon()
     }
 
@@ -143,7 +178,7 @@ class Repository(
             UUID.randomUUID().toString(), temp, line, today, now,
             defaults.copy(id = temp, title = line, position = clock().toDouble(), createdAt = clock()),
         )
-        change { ops = ops + op }
+        change { ops = ops + op.copy(task = op.task.copy(parentId = op.task.parentId?.let(::currentId))) }
         syncSoon()
     }
 
@@ -161,14 +196,15 @@ class Repository(
     suspend fun edit(taskId: String, fields: Set<Field>, change: (Task) -> Task) {
         load()
         change {
-            val task = overlay(base, ops).tasks.firstOrNull { it.id == taskId } ?: return@change
+            val id = currentId(taskId)
+            val task = overlay(base, ops).tasks.firstOrNull { it.id == id } ?: return@change
             val changed = change(task)
-            val waiting = ops.firstOrNull { it is Op.Create && it.tempId == taskId && it.opId != sending } as? Op.Create
-            ops = if (waiting != null) {
-                // Not sent yet: simply a different new task.
+            val waiting = ops.firstOrNull { it is Op.Create && it.tempId == id && !it.tried } as? Op.Create
+            ops = if (waiting != null && ops.none { it is Op.Patch && it.taskId == id }) {
+                // Never sent: simply a different new task.
                 ops.map { if (it === waiting) waiting.copy(task = waiting.task.with(fields, changed)) else it }
             } else {
-                ops + Op.Patch(UUID.randomUUID().toString(), taskId, fields, changed)
+                ops + Op.Patch(UUID.randomUUID().toString(), id, fields, changed)
             }
         }
         syncSoon()
@@ -178,40 +214,51 @@ class Repository(
     suspend fun skip(taskId: String) {
         load()
         change {
-            val task = overlay(base, ops).tasks.firstOrNull { it.id == taskId } ?: return@change
-            val date = task.due?.date?.takeIf { task.recurrence != null } ?: return@change
-            ops = ops + Op.Skip(UUID.randomUUID().toString(), taskId, date)
+            val id = currentId(taskId)
+            val task = overlay(base, ops).tasks.firstOrNull { it.id == id } ?: return@change
+            val date = task.due?.date?.takeIf { task.canSkip } ?: return@change
+            ops = ops + Op.Skip(UUID.randomUUID().toString(), id, date)
         }
         syncSoon()
     }
 
     /**
      * Ticks a task off, with its open sub-tasks unless the account wants to keep those. A repeating task only
-     * finishes its current date; its sub-tasks stay for the next one.
+     * finishes its current date; its sub-tasks stay for the next one. It is saved at once but stays in its list for
+     * [linger] ms, so that the tick can be seen.
      */
-    suspend fun complete(taskId: String) {
+    suspend fun complete(taskId: String, linger: Long = 0) {
         load()
         val now = clock()
+        val wait = undoMs()
         var undo: Undo? = null
         change {
             val tasks = overlay(base, ops).tasks
-            val task = tasks.firstOrNull { it.id == taskId } ?: return@change
-            val below = if (task.recurrence != null || base.keepOpenSubtasks) emptyList() else descendants(tasks, taskId)
+            val task = tasks.firstOrNull { it.id == currentId(taskId) } ?: return@change
+            val below = if (task.recurrence != null || base.keepOpenSubtasks) emptyList() else descendants(tasks, task.id)
             // Sub-tasks first: if something fails in between, the parent is still there and shows what is left.
             val new = (below.reversed() + task).map { t ->
-                Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, now + UNDO_MS)
+                Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, now + wait)
             }
             ops = ops + new
-            undo = Undo(new.map { it.opId }, task.title, taskId)
+            undo = Undo(new.map { it.opId }, task.title, task.id)
+            if (linger > 0) lingering = lingering + new.map { it.opId }
         }
         val offered = undo ?: return
         mutable.update { it.copy(undo = offered) }
         undoTimer?.cancel()
         undoTimer = scope.launch {
-            delay(UNDO_MS)
+            delay(wait)
             mutable.update { if (it.undo == offered) it.copy(undo = null) else it }
         }
-        syncSoon(UNDO_MS + 200)
+        syncSoon(wait + 200)
+        if (linger > 0) scope.launch {
+            delay(linger)
+            stateLock.withLock {
+                lingering = lingering - offered.opIds.toSet()
+                publish()
+            }
+        }
     }
 
     /** Takes back what [AppState.undo] offers, unless it is already on its way. */
@@ -229,12 +276,29 @@ class Repository(
 
     fun seenRestored() = mutable.update { it.copy(restored = null) }
 
-    /** Runs [block] even if the screen that asked for it is gone. */
+    /** Runs a change even if the screen that asked for it is gone. */
     fun launch(block: suspend () -> Unit) {
-        scope.launch { block() }
+        scope.launch { saved(block) }
     }
 
-    fun seenRefused() = mutable.update { it.copy(refused = null) }
+    /** Runs a change; false if it could not be written, which [AppState.notSaved] then tells the user. */
+    suspend fun saved(block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log("Change not saved", e)
+        mutable.update { it.copy(notSaved = true) }
+        false
+    }
+
+    fun seenNotSaved() = mutable.update { it.copy(notSaved = false) }
+
+    fun seenUnreadable() = mutable.update { it.copy(unreadable = false) }
+
+    /** The user has read about the first one of [Snapshot.refused]. */
+    suspend fun seenRefused() = change(saveBase = true) { base = base.copy(refused = base.refused.drop(1)) }
 
     /** Syncs in the background after [wait] ms; a later call replaces an earlier one that has not started. */
     fun syncSoon(wait: Long = 0) {
@@ -257,7 +321,7 @@ class Repository(
             var problem: Problem? = null
             try {
                 push()
-                pull(full || base.syncedAt == 0L || clock() - fullLoadAt >= FULL_LOAD_MS)
+                pull(full || base.syncedAt == 0L || base.encrypted || clock() - fullLoadAt >= FULL_LOAD_MS)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -266,9 +330,9 @@ class Repository(
             } finally {
                 mutable.update { it.copy(syncing = false, problem = problem) }
             }
-            // Ticked off a moment ago: not sent yet so that "Undo" still works.
-            val waiting = ops.filter { it.notBefore > clock() }.minOfOrNull { it.notBefore }
-            if (problem == null && waiting != null) syncSoon(waiting - clock() + 200)
+            // Ticked off a moment ago and not sent yet so that "Undo" still works, or added while the lists were loading.
+            val next = ops.minOfOrNull { it.notBefore }
+            if (problem == null && next != null && !base.encrypted) syncSoon(maxOf(0, next - clock()) + 200)
             problem == null
         }
     }
@@ -286,6 +350,11 @@ class Repository(
                 send(next)
             } catch (e: ApiError) {
                 if (e.signedOut || e.temporary) throw e
+                if (e.code == "encryption_enabled") {
+                    // Not the fault of this change: it stays, and the lists say what is the matter.
+                    change(saveBase = true) { base = base.copy(encrypted = true) }
+                    return
+                }
                 log("Refused: ${next::class.simpleName} ${e.code}", e)
                 refuse(next)
             } finally {
@@ -297,17 +366,23 @@ class Repository(
 
     private suspend fun send(op: Op) {
         when (op) {
-            is Op.Create -> create(op, op.tempId, op.task, op.newLabels)
+            is Op.Create -> create(op)
             is Op.AddLine -> {
+                // What the server read is written down: if the line were read again after a lost answer, it could mean
+                // something else by then, and the server would not recognise the task it already has.
                 val draft = draft(op.line, backend.parse(op.line, op.today, op.now), op.task)
-                create(op, op.tempId, draft.task, draft.newLabels)
+                val create = Op.Create(op.opId, op.tempId, draft.task, draft.newLabels)
+                change { ops = ops.map { if (it.opId == op.opId) create else it } }
+                create(create)
             }
             is Op.Skip -> {
                 try {
                     backend.skipOccurrence(op.taskId, op.date)
                 } catch (e: ApiError) {
-                    // Already moved on: an answer got lost, or it was done elsewhere.
                     if (e.code != "not_an_occurrence") throw e
+                    // Already moved on: an answer got lost, or it was done elsewhere. Otherwise it really cannot be skipped.
+                    val task = backend.task(op.taskId)
+                    if (task.completedAt == null && task.deletedAt == null && task.due?.date == op.date) throw e
                 }
                 sent(op)
             }
@@ -333,43 +408,67 @@ class Repository(
         }
     }
 
-    private suspend fun create(op: Op, temp: String, task: Task, newLabels: List<String>) {
-        val labels = newLabels.map { name -> labelId(name) }
-        val created = backend.create(task.copy(labels = (task.labels + labels).distinct()), op.opId)
-        change(saveBase = true) {
-            base = base.copy(tasks = base.tasks.filterNot { it.id == created.id } + created)
-            ops = replaceId(ops.filterNot { it.opId == op.opId }, temp, created.id)
-            moved = moved + (temp to created.id)
+    private suspend fun create(op: Op.Create) {
+        if (!op.tried) {
+            val labels = op.newLabels.map { labelId(it, op.opId) }
+            // From here on the content is fixed. Changes made on the watch while the labels were created are still in it.
+            change {
+                ops = ops.map {
+                    if (it is Op.Create && it.opId == op.opId) {
+                        it.copy(task = it.task.copy(labels = (it.task.labels + labels).distinct()), newLabels = emptyList(), tried = true)
+                    } else it
+                }
+            }
         }
+        val task = (ops.firstOrNull { it.opId == op.opId } as? Op.Create ?: return).task
+        val created = backend.create(task, op.opId)
+        change(saveBase = true) {
+            val moved = (base.moved + (op.tempId to created.id)).entries.toList().takeLast(MAX_MOVED).associate { it.key to it.value }
+            base = base.copy(tasks = base.tasks.filterNot { it.id == created.id } + created, moved = moved)
+            // What was sent counts: after a lost answer the server's task may have moved on already.
+            val made = created.copy(due = task.due ?: created.due, recurrence = task.recurrence ?: created.recurrence)
+            ops = withDates(replaceId(ops.filterNot { it.opId == op.opId }, op.tempId, created.id), made)
+        }
+        moved[op.tempId] = created.id
     }
 
-    private suspend fun labelId(name: String): String {
-        base.labels.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it.id }
-        val id = backend.createLabel(name)
-        change(saveBase = true) { base = base.copy(labels = base.labels + Label(id, name)) }
+    private suspend fun labelId(name: String, opId: String): String {
+        fun List<Label>.named() = firstOrNull { it.name.equals(name, ignoreCase = true) }?.id
+        base.labels.named()?.let { return it }
+        val key = "$opId.${UUID.nameUUIDFromBytes(name.lowercase().toByteArray())}"
+        val id = try {
+            backend.createLabel(name, key)
+        } catch (e: ApiError) {
+            if (e.signedOut || e.temporary) throw e
+            // Created elsewhere in the meantime?
+            backend.labels().named() ?: throw e
+        }
+        change(saveBase = true) { base = base.copy(labels = base.labels.filterNot { it.id == id } + Label(id, name)) }
         return id
     }
 
-    /** Temporary ids and what became of them, for a screen that still shows a task under its old one. */
-    @Volatile private var moved: Map<String, String> = emptyMap()
-    fun currentId(id: String): String = moved[id] ?: id
+    /** The server's id of a task that a screen may still know under its provisional one. */
+    fun currentId(id: String): String = moved[id] ?: base.moved[id] ?: id
 
     private suspend fun sent(op: Op) = change(saveBase = true) {
         base = overlay(base, listOf(op))
         ops = ops.filterNot { it.opId == op.opId }
     }
 
-    /** Drops a change the server will never accept, with everything that builds on it. */
-    private suspend fun refuse(op: Op) {
-        val title = when (op) {
-            is Op.Create -> op.task.title
-            is Op.AddLine -> op.line
-            is Op.Patch -> op.task.title
-            is Op.Complete -> titleOf(op.taskId)
-            is Op.Skip -> titleOf(op.taskId)
-        }
-        change { ops = without(ops, op) }
-        mutable.update { it.copy(refused = Refused(op.opId, title)) }
+    /** Drops a change the server will never accept, with everything that builds on it; every task lost with it is named. */
+    private suspend fun refuse(op: Op) = change(saveBase = true) {
+        val (gone, left) = split(ops, op)
+        val refused = gone.filter { it.opId == op.opId || it is Op.Create || it is Op.AddLine }.map { Refused(it.opId, titleOf(it)) }
+        base = base.copy(refused = base.refused.filterNot { old -> refused.any { it.id == old.id } } + refused)
+        ops = left
+    }
+
+    private fun titleOf(op: Op) = when (op) {
+        is Op.Create -> op.task.title
+        is Op.AddLine -> op.line
+        is Op.Patch -> op.task.title
+        is Op.Complete -> titleOf(op.taskId)
+        is Op.Skip -> titleOf(op.taskId)
     }
 
     private fun titleOf(taskId: String) = base.tasks.firstOrNull { it.id == taskId }?.title.orEmpty()
@@ -379,16 +478,29 @@ class Repository(
         val c = now()
         // Enough for this week whatever day it starts on, plus a day for the account's day start.
         val since = c.today.minusDays(8).toString()
+        val me = if (full) backend.me() else null
+        if (me?.encrypted == true) {
+            // Nothing in it can be read here, and some of the lists are not even given out.
+            change(saveBase = true) {
+                base = base.copy(
+                    encrypted = true, userId = me.id, userName = me.name, syncedAt = at,
+                    tasks = emptyList(), done = emptyList(), viewTasks = emptyMap(),
+                )
+            }
+            return
+        }
         val (tasks, done, rest) = coroutineScope {
             val tasks = async { backend.openTasks() }
             val done = async { backend.doneSince(since, c.zone.id) }
-            val rest = async { if (full) loadRest() else null }
+            val rest = async { me?.let { loadRest(it) } }
             Triple(tasks.await(), done.await(), rest.await())
         }
         change(saveBase = true) {
-            base = (rest?.invoke(base) ?: base).copy(
+            val new = rest?.invoke(base) ?: base
+            base = new.copy(
                 tasks = tasks.filter { it.completedAt == null && it.deletedAt == null },
-                done = done,
+                // In shared projects others tick off tasks too; that is not this user's progress.
+                done = done.filter { it.by == null || it.by == new.userId },
                 syncedAt = at,
             )
         }
@@ -400,13 +512,11 @@ class Repository(
     }
 
     /** What rarely changes, as a change to the snapshot. */
-    private suspend fun loadRest(): (Snapshot) -> Snapshot = coroutineScope {
-        val me = async { backend.me() }
+    private suspend fun loadRest(user: Me): (Snapshot) -> Snapshot = coroutineScope {
         val projects = async { backend.projects() }
         val sections = async { backend.sections() }
         val labels = async { backend.labels() }
         val views = async { backend.views() }
-        val user = me.await()
         val lists = Snapshot(projects = projects.await(), sections = sections.await(), labels = labels.await(), views = views.await());
         { old ->
             old.copy(
@@ -485,9 +595,23 @@ data class Draft(val task: Task, val newLabels: List<String> = emptyList())
 internal fun draft(line: String, parsed: Parsed, defaults: Task): Draft {
     val f = parsed.fields
     val otherProject = f.projectId != null && f.projectId != defaults.projectId
+    val title = parsed.title.ifBlank { line }
+    val notes = buildList {
+        addAll(f.links.filterNot { it in title })
+        // The watch cannot set reminders or time spent: what was said about them must not get lost.
+        if (f.reminders.isNotEmpty() || f.spentMinutes != null) add(line)
+    }
     val task = defaults.copy(
-        title = parsed.title.ifBlank { line },
-        due = f.due ?: defaults.due,
+        title = title,
+        description = (listOf(defaults.description) + notes).filter { it.isNotBlank() }.joinToString("\n"),
+        // "someday" instead of the day of the list it was added to.
+        due = f.due ?: defaults.due.takeIf { f.start == null },
+        deadline = f.deadline ?: defaults.deadline,
+        start = f.start ?: defaults.start,
+        evening = f.evening || defaults.evening,
+        dayPart = f.dayPart,
+        energy = f.energy,
+        estimateMinutes = f.estimateMinutes,
         recurrence = f.recurrence ?: defaults.recurrence,
         priority = f.priority ?: defaults.priority,
         projectId = f.projectId ?: defaults.projectId,

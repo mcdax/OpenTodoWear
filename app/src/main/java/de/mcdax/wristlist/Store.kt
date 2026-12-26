@@ -14,6 +14,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -24,28 +25,54 @@ import javax.crypto.spec.GCMParameterSpec
 interface Store {
     fun snapshot(): Snapshot?
     fun save(snapshot: Snapshot)
+    /** Throws [UnreadableQueue] once if there are changes that cannot be read; they are then kept aside. */
     fun queue(): List<Op>
     fun saveQueue(ops: List<Op>)
-    fun clear()
 }
 
-/** JSON files in the app's private storage, replaced as a whole so that a crash never leaves half a file. */
-class FileStore(dir: File) : Store {
+/** Changes that were not sent yet are stored but cannot be read: not the same as having none. */
+class UnreadableQueue(cause: Throwable) : java.io.IOException(cause)
+
+/** JSON files in [dir], replaced as a whole so that a crash never leaves half a file. */
+class FileStore(private val dir: File) : Store {
     private val snapshotFile = AtomicFile(File(dir, "snapshot.json"))
     private val queueFile = AtomicFile(File(dir, "queue.json"))
+
+    /** An unreadable queue; the next start tries again, perhaps with a newer version of the app. */
+    private val asideFile = File(dir, "queue.unreadable.json")
 
     private var closed = false
 
     @Synchronized override fun snapshot() = read(snapshotFile, Snapshot.serializer())
     @Synchronized override fun save(snapshot: Snapshot) = write(snapshotFile, Snapshot.serializer(), snapshot)
-    @Synchronized override fun queue() = read(queueFile, ListSerializer(Op.serializer())).orEmpty()
-    @Synchronized override fun saveQueue(ops: List<Op>) = write(queueFile, ListSerializer(Op.serializer()), ops)
-    @Synchronized override fun clear() {
-        snapshotFile.delete()
-        queueFile.delete()
+
+    @Synchronized override fun queue(): List<Op> {
+        val ops = try {
+            decode(queueFile.readFully())
+        } catch (_: FileNotFoundException) {
+            emptyList()
+        } catch (e: Exception) {
+            android.util.Log.w(LOG, "Unreadable queue", e)
+            queueFile.baseFile.renameTo(asideFile)
+            throw UnreadableQueue(e)
+        }
+        if (closed || !asideFile.exists()) return ops
+        val rescued = runCatching { decode(asideFile.readBytes()) }.getOrNull() ?: return ops
+        // Older than everything in the queue. Written before the file goes: a crash in between only finds them twice.
+        return (rescued + ops).distinctBy { it.opId }.also {
+            saveQueue(it)
+            asideFile.delete()
+        }
     }
 
-    /** From here on nothing is written: a sync that is just being cancelled must not bring back what the next account must not see. */
+    /** How many changes would be lost without this store. */
+    @Synchronized fun waiting(): Int = runCatching { queue().size }.getOrDefault(0) + if (asideFile.exists()) 1 else 0
+
+    private fun decode(bytes: ByteArray) = AppJson.decodeFromString(ListSerializer(Op.serializer()), bytes.decodeToString())
+
+    @Synchronized override fun saveQueue(ops: List<Op>) = write(queueFile, ListSerializer(Op.serializer()), ops)
+
+    /** From here on nothing can be written: a sync that is just being cancelled must not bring back what the next account must not see. */
     @Synchronized fun close() {
         closed = true
     }
@@ -60,7 +87,8 @@ class FileStore(dir: File) : Store {
     }
 
     private fun <T> write(file: AtomicFile, type: KSerializer<T>, value: T) {
-        if (closed) return
+        if (closed) throw java.io.IOException("closed")
+        dir.mkdirs()
         val out = file.startWrite()
         try {
             out.write(AppJson.encodeToString(type, value).encodeToByteArray())
@@ -75,7 +103,13 @@ class FileStore(dir: File) : Store {
 internal const val LOG = "Wristlist"
 
 /** The signed-in account. */
-data class Account(val server: HttpUrl, val email: String, val token: String, val tokenId: String)
+data class Account(val server: HttpUrl, val email: String, val token: String, val tokenId: String, val userId: String)
+
+/** Names the data of one user on one server; no two accounts share it. */
+internal fun accountKey(server: String, userId: String): String =
+    MessageDigest.getInstance("SHA-256").digest("$server\n$userId".toByteArray()).joinToString("") { "%02x".format(it) }
+
+internal val Account.key: String get() = accountKey(server.toString(), userId)
 
 /**
  * After sign-in keeps only an API token of its own, never the password. The token is stored encrypted with a key
@@ -92,6 +126,10 @@ class AccountStore(context: Context) {
     val lastServer: String get() = prefs.getString("server", "").orEmpty()
     val lastEmail: String get() = prefs.getString("email", "").orEmpty()
 
+    /** The account whose tasks are stored here, even if its token can no longer be read. */
+    val lastKey: String? get() = prefs.getString("userId", null)?.let { accountKey(lastServer, it) }
+
+    /** Not for the main thread, see [save]. */
     fun load(): Account? {
         val stored = prefs.getString("token", null) ?: return null
         val server = lastServer.toHttpUrlOrNull() ?: return null
@@ -102,20 +140,28 @@ class AccountStore(context: Context) {
             android.util.Log.w(LOG, "Token no longer readable", e)
             return null
         }
-        return Account(server, lastEmail, token, prefs.getString("tokenId", "").orEmpty())
+        return Account(server, lastEmail, token, prefs.getString("tokenId", "").orEmpty(), prefs.getString("userId", "").orEmpty())
     }
 
+    /** Reads and writes the disk and the Keystore: not for the main thread. */
     fun save(account: Account) {
-        prefs.edit()
+        val saved = prefs.edit()
             .putString("server", account.server.toString())
             .putString("email", account.email)
             .putString("token", encrypt(account.token))
             .putString("tokenId", account.tokenId)
-            .apply()
+            .putString("userId", account.userId)
+            .commit()
+        if (!saved) throw java.io.IOException("account not saved")
     }
 
+    /** The token is of no use afterwards, even if the file itself cannot be changed. */
     fun clear() {
-        prefs.edit().remove("token").remove("tokenId").apply()
+        val name = device
+        if (prefs.edit().clear().putString("device", name).commit()) return
+        android.util.Log.w(LOG, "Account not removed; removing its key")
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
+            .onFailure { android.util.Log.w(LOG, "Key not removed", it) }
     }
 
     private fun key(): SecretKey {

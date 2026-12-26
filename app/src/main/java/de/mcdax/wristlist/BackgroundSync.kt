@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZoneId
@@ -27,10 +28,11 @@ object BackgroundSync {
     private const val SEND = "send"
     private const val NEW_DAY = "day"
     internal const val KEY_NEW_DAY = "newDay"
+    internal const val KEY_SEND = "send"
 
     private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-    fun schedule(context: Context) {
+    suspend fun schedule(context: Context) {
         val work = WorkManager.getInstance(context)
         if (SettingsStore.get(context).flow.value.backgroundSync) {
             val request = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(online).build()
@@ -42,8 +44,9 @@ object BackgroundSync {
     }
 
     /** One run shortly after the account's day starts: "Today" shows other tasks then, connection or not. */
-    fun scheduleNewDay(context: Context) {
-        val repo = Session.get(context).repository.value ?: return
+    suspend fun scheduleNewDay(context: Context) {
+        val repo = Session.get(context).repository() ?: return
+        repo.load()
         val wait = untilNewDay(ZonedDateTime.now(ZoneId.systemDefault()), repo.state.value.data.prefs.dayStart)
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInitialDelay(wait.toMillis(), TimeUnit.MILLISECONDS)
@@ -52,10 +55,11 @@ object BackgroundSync {
         WorkManager.getInstance(context).enqueueUniqueWork(NEW_DAY, ExistingWorkPolicy.REPLACE, request)
     }
 
-    /** Sends what is still waiting as soon as there is a connection. */
-    fun sendLater(context: Context) {
+    /** Sends what is still waiting as soon as there is a connection, [wait] ms from now at the earliest. */
+    fun sendLater(context: Context, wait: Long) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online)
-            .setInitialDelay(UNDO_MS + 500, TimeUnit.MILLISECONDS).build()
+            .setInputData(androidx.work.workDataOf(KEY_SEND to true))
+            .setInitialDelay(wait + 500, TimeUnit.MILLISECONDS).build()
         WorkManager.getInstance(context).enqueueUniqueWork(SEND, ExistingWorkPolicy.REPLACE, request)
     }
 
@@ -75,7 +79,7 @@ internal fun untilNewDay(now: ZonedDateTime, dayStart: String): Duration {
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val repo = Session.get(applicationContext).repository.value ?: return Result.success()
+        val repo = Session.get(applicationContext).repository() ?: return Result.success()
         repo.load()
         if (inputData.getBoolean(BackgroundSync.KEY_NEW_DAY, false)) {
             Surfaces.update(applicationContext)
@@ -83,8 +87,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return Result.success()
         }
         val done = repo.sync()
-        // The periodic run comes back by itself; only unsent changes are worth another attempt before that.
-        return if (!done && repo.state.value.pending > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+        // The periodic run comes back by itself. Unsent changes must not depend on it, it may be switched off: tried
+        // again, less and less often, until they are gone or only the user can help.
+        val state = repo.state.value
+        val again = inputData.getBoolean(BackgroundSync.KEY_SEND, false) && !done && state.pending > 0 &&
+            state.problem != Problem.SIGNED_OUT && !state.data.encrypted
+        return if (again) Result.retry() else Result.success()
     }
 }
 
@@ -92,8 +100,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) return
-        if (Session.get(context).repository.value == null) return
-        BackgroundSync.schedule(context)
-        Surfaces.update(context)
+        val session = Session.get(context)
+        val pending = goAsync()
+        session.scope.launch {
+            try {
+                if (session.repository() == null) return@launch
+                BackgroundSync.schedule(context)
+                Surfaces.update(context)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }

@@ -1,6 +1,10 @@
 package de.mcdax.wristlist
 
 import android.os.Build
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -16,11 +20,20 @@ sealed interface SignInStep {
 }
 
 /** Why signing in failed, for a message the user can act on. */
-enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, OTHER }
+enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, READ_ONLY, STORAGE, OTHER }
+
+/** The access token may not change anything, so ticking off could never work. */
+class ReadOnlyToken : Exception("read-only token")
+
+/** The account could not be written to the watch. */
+class NotStored(cause: Throwable) : Exception(cause)
 
 internal fun signInError(e: Throwable): SignInError = when {
     e is AddressException -> if (e.problem == AddressProblem.INSECURE) SignInError.INSECURE else SignInError.ADDRESS
     e is NotOpenTodo -> SignInError.NOT_OPENTODO
+    e is InsecureConnection -> SignInError.INSECURE
+    e is ReadOnlyToken -> SignInError.READ_ONLY
+    e is NotStored -> SignInError.STORAGE
     e is IOException -> SignInError.OFFLINE
     e is ApiError -> when {
         e.code == "invalid_credentials" -> SignInError.CREDENTIALS
@@ -65,15 +78,33 @@ internal suspend fun signInCode(step: SignInStep.Code, input: String): Account {
 internal suspend fun signInToken(address: String, token: String): Account {
     val server = serverAddress(address).getOrThrow()
     val me = Api(server, token.trim()).me()
-    return Account(server, me.name, token.trim(), tokenId = "")
+    if (!me.canWrite) throw ReadOnlyToken()
+    return Account(server, me.name, token.trim(), tokenId = "", userId = me.id)
 }
 
 private suspend fun newToken(server: HttpUrl, email: String, cookie: String): Account {
-    val auth = "Cookie" to cookie
-    val answer = request(server, "POST", "tokens", buildJsonObject { put("name", "Wristlist (${Build.MODEL ?: "watch"})") }, auth).body as? JsonObject
-    val secret = answer?.text("secret") ?: throw NotOpenTodo()
-    val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
-    // Only tidying up; the token already works.
-    runCatching { request(server, "POST", "auth/logout", auth = auth) }
-    return Account(server, email, secret, id)
+    val caller = currentCoroutineContext()
+    // To the end even if nobody waits any more: otherwise a token that nobody knows of would stay valid.
+    return withContext(NonCancellable) {
+        val auth = "Cookie" to cookie
+        try {
+            val name = buildJsonObject { put("name", "Wristlist (${Build.MODEL ?: "watch"})") }
+            val answer = request(server, "POST", "tokens", name, auth).body as? JsonObject
+            val secret = answer?.text("secret") ?: throw NotOpenTodo()
+            val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
+            val api = Api(server, secret)
+            try {
+                val me = api.me()
+                if (!me.canWrite) throw ReadOnlyToken()
+                caller.ensureActive()
+                Account(server, email, secret, id, me.id)
+            } catch (e: Exception) {
+                if (id.isNotEmpty()) runCatching { api.deleteToken(id) }
+                throw e
+            }
+        } finally {
+            // The password's session; if this fails, it ends by itself.
+            runCatching { request(server, "POST", "auth/logout", auth = auth) }
+        }
+    }
 }

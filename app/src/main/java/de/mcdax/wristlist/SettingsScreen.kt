@@ -69,7 +69,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         Page {
             title(accent)
             names.forEach { (a, name) ->
-                button(name, icon = R.drawable.ic_palette, iconColor = a.color, trailing = if (a == settings.accent) "✓" else null) {
+                button(name, icon = R.drawable.ic_palette, iconColor = a.color, selected = a == settings.accent) {
                     session.settings.update { it.copy(accent = a) }
                     choice = null
                 }

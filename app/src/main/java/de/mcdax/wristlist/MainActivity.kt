@@ -19,8 +19,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val session = Session.get(this)
         // Until the stored lists are read (a few ms), so that the menu does not flash up empty.
-        splash.setKeepOnScreenCondition { session.repository.value?.state?.value?.loaded == false }
-        session.repository.value?.let { repo -> repo.launch { repo.load() } }
+        splash.setKeepOnScreenCondition { !session.ready.value || session.repository.value?.state?.value?.loaded == false }
         if (savedInstanceState == null) read(intent)
         setContent { App(session, open) }
     }
@@ -32,14 +31,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Session.get(this).repository.value?.syncSoon()
+        val session = Session.get(this)
+        session.scope.launch { session.repository()?.syncSoon() }
     }
 
     override fun onStop() {
         super.onStop()
         // Whatever is still waiting (a task ticked off a second ago) is sent even if the app is closed now.
         val session = Session.get(this)
-        if ((session.repository.value?.state?.value?.pending ?: 0) > 0) BackgroundSync.sendLater(this)
+        if ((session.repository.value?.state?.value?.pending ?: 0) > 0) BackgroundSync.sendLater(this, session.undoMs())
     }
 
     /** Tiles and complications name the screen to open. */

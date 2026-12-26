@@ -3,6 +3,7 @@ package de.mcdax.wristlist
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 /*
  * What the watch keeps of an OpenTodo account. Only the fields the app uses; everything else the server sends is
@@ -48,6 +49,10 @@ data class Task(
     @SerialName("completed_by") val completedBy: String? = null,
     @SerialName("deleted_at") val deletedAt: Long? = null,
     val skipped: Boolean = false,
+    // Not shown on the watch, only handed on from the line a task was added with.
+    @SerialName("estimate_minutes") val estimateMinutes: Int? = null,
+    @SerialName("day_part") val dayPart: String? = null,
+    val energy: JsonElement? = null,
 )
 
 @Serializable
@@ -95,9 +100,13 @@ data class AccountPrefs(
     val weekStart: String = "system",
 )
 
-/** A completed task or a completed date of a repeating one. */
+/** A completed task or a completed date of a repeating one; [by]: who did it, null = not known. */
 @Serializable
-data class Done(val id: String, val at: Long)
+data class Done(val id: String, val at: Long, val by: String? = null)
+
+/** A change the server turned down, kept until the user has seen it. */
+@Serializable
+data class Refused(val id: String, val title: String)
 
 /** The last known state of the account. */
 @Serializable
@@ -123,6 +132,9 @@ data class Snapshot(
     /** Position in the server's change log for [prefs]. */
     val cursor: Long = 0,
     val generation: String = "",
+    val refused: List<Refused> = emptyList(),
+    /** Provisional ids of tasks added on the watch and the server's ids for them; screens may still hold the former. */
+    val moved: Map<String, String> = emptyMap(),
 )
 
 /** Something done on the watch that the server does not know yet. */
@@ -135,7 +147,8 @@ sealed interface Op {
 
     /**
      * A new task with known fields. [tempId] stands for it until the server has given it an id; [newLabels] are names
-     * of labels that may not exist yet.
+     * of labels that may not exist yet. Once [tried], the server may have it although no answer came: it must then be
+     * sent again with exactly the same content, and later changes are changes of their own.
      */
     @Serializable
     @SerialName("create")
@@ -144,6 +157,7 @@ sealed interface Op {
         val tempId: String,
         val task: Task,
         val newLabels: List<String> = emptyList(),
+        val tried: Boolean = false,
     ) : Op
 
     /**
@@ -185,4 +199,4 @@ sealed interface Op {
 
 /** Fields the watch can change on an existing task. */
 @Serializable
-enum class Field { DUE, DEADLINE, PRIORITY }
+enum class Field { DUE, RECURRENCE, DEADLINE, PRIORITY }

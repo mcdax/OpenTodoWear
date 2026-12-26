@@ -71,6 +71,8 @@ internal class Texts(private val context: Context) {
             SignInError.CODE -> R.string.error_code
             SignInError.LOCKED -> R.string.error_locked
             SignInError.TOKEN -> R.string.error_token
+            SignInError.READ_ONLY -> R.string.error_read_only
+            SignInError.STORAGE -> R.string.not_saved
             SignInError.OTHER -> R.string.error_other
         }
     )

@@ -49,7 +49,7 @@ concurrency:
   # Every PR comment starts this workflow; only real "/test" runs share a group with the push runs of the same pull
   # request (a newer push or "/test" cancels the older run), so other comments (e.g. "/screens") cannot cancel a test.
   # Comments by people without write access get a group of their own and cannot cancel anything.
-  group: tests-${{ github.event.pull_request.number || github.event.issue.number || inputs.ref }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/test') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) }}
+  group: tests-${{ github.event.pull_request.number || github.event.issue.number || inputs.ref }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/test') && contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)) }}
   cancel-in-progress: true
 
 env:
@@ -62,11 +62,12 @@ jobs:
   # Finds the commit, marks it pending and reacts to "/test". Writes, so it only uses the API: no checkout.
   start:
     # Every push to a pull request (from a fork with a read-only token), or a "/test" comment by someone with write
-    # access (the PR code is built and run), or the Actions tab.
+    # access (the PR code is built and run), or the Actions tab. In a repository of a user, as this one is, every
+    # collaborator has write access. In an organisation that would not follow: ask for the permission itself then.
     if: >-
       github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body, '/test') &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -127,14 +128,19 @@ jobs:
             echo "Pull request from a fork: the tests run, but this run cannot set the commit status \`tests\`." \
               "A maintainer comments \`/test\` on the pull request after reading the changes." >> "$GITHUB_STEP_SUMMARY"
           fi
-      # Pushes that only change docs need no run; they get the required status right away.
+      # Pull requests that only change docs need no run; they get the required status right away. A renamed file counts
+      # with its old name too, and an empty or incomplete list (the API stops at 3000 files) is never "docs only".
       - name: Docs only?
         id: docs
         if: github.event_name == 'pull_request'
         run: |
-          files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')
+          listed=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+            --jq '.[] | [.filename, .previous_filename // empty] | @tsv')
+          count=$(grep -c . <<< "$listed" || true)
+          files=$(tr '\t' '\n' <<< "$listed")
           echo "$files"
-          if ! grep -qvE '(\.md$|^docs/|^LICENSE$)' <<< "$files"; then
+          if [ "$count" -gt 0 ] && [ "$count" = "${{ github.event.pull_request.changed_files }}" ] \
+            && ! grep -qvE '(\.md$|^docs/|^LICENSE$)' <<< "$files"; then
             if [ "${{ steps.commit.outputs.status }}" = true ]; then
               gh api "repos/${{ github.repository }}/statuses/${{ steps.commit.outputs.sha }}" -f state=success \
                 -f context=tests -f description="Docs only, no tests needed" -f target_url="$RUN_URL"

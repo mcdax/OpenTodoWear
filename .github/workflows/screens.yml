@@ -5,7 +5,8 @@ name: Screenshots (before/after)
 # input of the same name) takes every "before" screenshot anew instead of reusing the warm-up's (see below).
 # Builds the base branch and the pull request, takes the screens from ci/screens.json on several watch sizes in the
 # emulator (one runner per group, in parallel) and posts before/after collages as a new PR comment, replacing the previous one; screens
-# not taken in a run keep their previous collage. Not a merge gate. Scripts and tools always come from the default branch.
+# not taken in a run keep their previous collage. Not a merge gate. Scripts and tools come from the default branch;
+# a run started from the Actions tab takes them from the branch chosen there.
 # Besides the round Wear OS watch there are two emulators without a round display (ci/screens_config.py): a
 # square Wear OS watch and an upright Android watch without Wear OS. Each takes all chosen screens on two runners
 # of its own (ci/screens_plan.py), parallel to the groups.
@@ -54,7 +55,7 @@ concurrency:
   # Every PR comment starts this workflow; only real "/screens" runs share a group, so other comments
   # (e.g. "/test") cannot cancel a running screenshot run.
   # Comments by people without write access get a group of their own and cannot cancel anything.
-  group: screens-${{ github.event.issue.number || inputs.pr }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/screens') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) }}
+  group: screens-${{ github.event.issue.number || inputs.pr }}-${{ github.event_name != 'issue_comment' || (startsWith(github.event.comment.body, '/screens') && contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)) }}
   cancel-in-progress: true
 
 env:
@@ -66,7 +67,7 @@ jobs:
   ack:
     if: >-
       github.event.issue.pull_request && startsWith(github.event.comment.body, '/screens') &&
-      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -81,11 +82,11 @@ jobs:
 
   plan:
     # Only for "/screens" comments on pull requests by people with write access (the PR code is built and run),
-    # or from the Actions tab (write access as well).
+    # or from the Actions tab (write access as well). COLLABORATOR: see start in tests.yml.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.issue.pull_request && startsWith(github.event.comment.body, '/screens') &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+       contains(fromJSON('["OWNER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -420,14 +421,22 @@ jobs:
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"
           header="http.https://github.com/.extraheader=AUTHORIZATION: basic $auth"
           url="https://github.com/${{ github.repository }}"
-          git -c "$header" clone --quiet --depth 1 --branch pr-screenshots "$url" store \
-            || { git init --quiet store && git -C store checkout --quiet --orphan pr-screenshots \
-                 && git -C store remote add origin "$url"; }
-          mkdir -p "store/$dir" && cp collages/*.jpg "store/$dir/"
-          git -C store add -A
-          git -C store -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "Screenshots for #$pr at ${head:0:7}"
-          git -C store -c "$header" push --quiet origin HEAD:pr-screenshots
+          # Again from a fresh clone if another pull request's run pushed in between.
+          for attempt in 1 2 3 4 5; do
+            rm -rf store
+            git -c "$header" clone --quiet --depth 1 --branch pr-screenshots "$url" store \
+              || { git init --quiet store && git -C store checkout --quiet --orphan pr-screenshots \
+                   && git -C store remote add origin "$url"; }
+            mkdir -p "store/$dir" && cp collages/*.jpg "store/$dir/"
+            git -C store add -A
+            # Nothing to store when an earlier run for the same commit produced the same collages.
+            git -C store diff --cached --quiet && break
+            git -C store -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Screenshots for #$pr at ${head:0:7}"
+            git -C store -c "$header" push --quiet origin HEAD:pr-screenshots && break
+            [ "$attempt" -lt 5 ] || { echo "::error::The collages could not be stored."; exit 1; }
+            sleep $((attempt * 3))
+          done
           # Only the bot's own comment: anyone can post a comment with the marker.
           existing=$(gh api "repos/${{ github.repository }}/issues/$pr/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- wristlist-screens -->"))) | .id' | tail -1)

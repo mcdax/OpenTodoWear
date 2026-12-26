@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -17,8 +18,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
+import kotlinx.coroutines.launch
 
 private enum class Editor { DATE, DEADLINE, PRIORITY }
 
@@ -36,6 +39,7 @@ internal fun TaskScreen(
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val data = state.data
     val taskId = repo.currentId(id)
     val found = data.tasks.firstOrNull { it.id == taskId }
@@ -63,16 +67,18 @@ internal fun TaskScreen(
     val complete = stringResource(R.string.complete)
     val inbox = stringResource(R.string.inbox)
 
-    Page(list, edge = {
-        EdgeAction(complete, R.drawable.ic_check) {
+    // A repeating task comes back with its next date; this screen is about the one just done.
+    fun finish(change: suspend () -> Unit) {
+        scope.launch {
+            if (!repo.saved(change)) return@launch
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-            repo.launch { repo.complete(taskId) }
-            // A repeating task comes back with its next date; this screen is about the one just done.
             onGone()
         }
-    }) {
+    }
+
+    Page(list) {
         head { modifier ->
-            Column(modifier.padding(start = 14.dp, end = 14.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(modifier.padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(task.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 val place = listOf(project?.name ?: inbox) + labels
                 Text(
@@ -81,14 +87,7 @@ internal fun TaskScreen(
                 )
             }
         }
-        if (task.description.isNotBlank()) {
-            entry("description") { modifier, transformation ->
-                Text(
-                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
             iconColor = moment?.let { if (overdue(it, clock)) LateColor else if (it.date == clock.today) TodayColor else null },
@@ -100,6 +99,15 @@ internal fun TaskScreen(
         ) { editor = Editor.DEADLINE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
+        }
+        // Of any length, so it comes after what is changed most often.
+        if (task.description.isNotBlank()) {
+            entry("description") { modifier, transformation ->
+                Text(
+                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (subtasks.isNotEmpty()) {
             heading(subtasksTitle, "subtasks")
@@ -113,12 +121,10 @@ internal fun TaskScreen(
     }
 
     DateDialog(
-        editor == Editor.DATE, { editor = null }, repo, clock.today, task, deadline = false,
-        onSkip = if (task.recurrence == null || task.due == null) null else {
-            { repo.launch { repo.skip(taskId) }; onGone() }
-        },
-    ) { choice -> repo.launch { repo.edit(taskId, setOf(Field.DUE)) { it.dated(choice) } } }
-    DateDialog(editor == Editor.DEADLINE, { editor = null }, repo, clock.today, task, deadline = true) { choice ->
+        editor == Editor.DATE, { editor = null }, repo, clock, task, deadline = false,
+        onSkip = if (task.canSkip) { { finish { repo.skip(taskId) } } } else null,
+    ) { choice -> repo.launch { repo.edit(taskId, choice.fields) { it.dated(choice) } } }
+    DateDialog(editor == Editor.DEADLINE, { editor = null }, repo, clock, task, deadline = true) { choice ->
         repo.launch { repo.edit(taskId, setOf(Field.DEADLINE)) { it.copy(deadline = choice.due?.date) } }
     }
     PriorityDialog(editor == Editor.PRIORITY, { editor = null }, task.priority) { p ->
