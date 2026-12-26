@@ -13,7 +13,7 @@ import urllib.request
 import uuid
 
 EMAIL = "demo@example.com"
-PASSWORD = "wristlist-demo"
+PASSWORD = "opentodowear-demo"
 
 
 class Api:

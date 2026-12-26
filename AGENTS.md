@@ -2,7 +2,7 @@
 
 Instructions for coding agents. Humans: see [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Wristlist is a standalone Wear OS app for OpenTodo: Kotlin, Compose for Wear OS (Material 3), one Gradle module
+OpenTodoWear is a standalone Wear OS app for OpenTodo: Kotlin, Compose for Wear OS (Material 3), one Gradle module
 (`app`), AGPL. [architecture.md](architecture.md) maps every source file to a layer.
 
 ## Commands

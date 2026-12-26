@@ -6,8 +6,8 @@
 set -euo pipefail
 
 version=1.29.0
-docker rm -fv wristlist-demo > /dev/null 2>&1 || true
-docker run -d --name wristlist-demo -p 8080:8080 -e TZ="$(date +%Z)" \
+docker rm -fv opentodowear-demo > /dev/null 2>&1 || true
+docker run -d --name opentodowear-demo -p 8080:8080 -e TZ="$(date +%Z)" \
   -e OPENTODO_SETUP_CODE=off -e OPENTODO_BASE_URL=http://localhost:8080 \
   "ghcr.io/opentodoapp/opentodo:$version" > /dev/null
 python3 "$(dirname "$0")/seed_server.py" http://localhost:8080

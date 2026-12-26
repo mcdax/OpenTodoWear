@@ -246,7 +246,7 @@ def access_removed():
     """A token removed on the server: the watch says so at the top of the menu, where it is seen without scrolling."""
     screens.sign_in(SERVER)
     for token in api.call("GET", "/tokens")["tokens"]:
-        if token["name"].startswith("Wristlist"):
+        if token["name"].startswith("OpenTodoWear"):
             api.call("DELETE", f"/tokens/{token['id']}", {})  # a write with the session cookie needs a JSON body
     open_app()
     shown("^Sign in again$", 30)

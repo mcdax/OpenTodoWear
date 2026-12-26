@@ -12,7 +12,7 @@ val local = Properties().apply {
 }
 
 android {
-    namespace = "de.mcdax.wristlist"
+    namespace = "de.mcdax.opentodowear"
     // The current AndroidX libraries require at least 37.1.
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
@@ -20,7 +20,7 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "de.mcdax.wristlist"
+        applicationId = "de.mcdax.opentodowear"
         minSdk = 30
         targetSdk = 36
         // Raise versionCode for every release.

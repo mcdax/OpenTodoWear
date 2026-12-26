@@ -54,7 +54,7 @@
     <string name="needs_connection">Verbindung nötig</string>
     <string name="offline">Offline</string>
     <string name="server_problem">Der Server hat ein Problem</string>
-    <string name="encrypted">Dieses Konto ist Ende-zu-Ende-verschlüsselt. Wristlist kann die Aufgaben nicht lesen.</string>
+    <string name="encrypted">Dieses Konto ist Ende-zu-Ende-verschlüsselt. OpenTodoWear kann die Aufgaben nicht lesen.</string>
     <string name="refused">Der Server hat diese Änderung nicht angenommen</string>
     <string name="accent">Akzentfarbe</string>
     <string name="red">Rot</string>
@@ -104,7 +104,7 @@
     <string name="phone_wait">WLAN wird verbunden …</string>
     <string name="phone_no_wifi">Kein WLAN gefunden. Verbinde die Uhr mit dem WLAN deines Handys.</string>
     <string name="try_again">Noch einmal</string>
-    <string name="page_title">Bei Wristlist anmelden</string>
+    <string name="page_title">Bei OpenTodo anmelden</string>
     <string name="page_intro">Deine Eingaben gehen verschlüsselt an deine Uhr, die sich dann beim Server anmeldet.</string>
     <string name="page_done">Fertig. Deine Aufgaben sind jetzt auf der Uhr.</string>
     <string name="page_lost">Die Uhr antwortet nicht. Lass den Code dort geöffnet und scanne ihn erneut.</string>
@@ -127,7 +127,7 @@
     <string name="complication_daily">Tagesziel</string>
     <string name="complication_weekly">Wochenziel</string>
     <string name="complication_next">Nächste Aufgabe</string>
-    <string name="complication_shortcut">Wristlist öffnen</string>
+    <string name="complication_shortcut">OpenTodo öffnen</string>
     <string name="tasks_short">To-dos</string>
     <plurals name="tasks">
         <item quantity="one">%1$d Aufgabe</item>

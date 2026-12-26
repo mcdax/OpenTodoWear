@@ -1,7 +1,7 @@
 # Architecture
 
 One Gradle module (`app`), one activity, Compose for Wear OS (Material 3). The watch talks to the OpenTodo server
-itself; there is no phone app. All Kotlin files are in `app/src/main/java/de/mcdax/wristlist/`. Rules that must hold:
+itself; there is no phone app. All Kotlin files are in `app/src/main/java/de/mcdax/opentodowear/`. Rules that must hold:
 [AGENTS.md](AGENTS.md).
 
 ```

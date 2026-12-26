@@ -1,10 +1,10 @@
 ---
-title: Wristlist – Privacy policy
+title: OpenTodoWear – Privacy policy
 ---
 
 # Privacy policy
 
-Wristlist ("the app") is a Wear OS app for the tasks on your OpenTodo server. This policy describes what happens with
+OpenTodoWear ("the app") is a Wear OS app for the tasks on your OpenTodo server. This policy describes what happens with
 your data. Last updated: 26 December 2026.
 
 ## Summary
@@ -52,7 +52,7 @@ The app is not directed at children.
 ## Changes
 
 Changes to this policy are published on this page. Earlier versions are in the
-[history of this file](https://github.com/mcdax/wristlist/commits/main/docs/privacy.md).
+[history of this file](https://github.com/mcdax/OpenTodoWear/commits/main/docs/privacy.md).
 
 ## Contact
 

@@ -1,0 +1,368 @@
+package de.mcdax.opentodowear
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** The server answered with an error; [code] is OpenTodo's stable error code. */
+class ApiError(val status: Int, val code: String, message: String, val retryAfter: Long? = null) : Exception(message) {
+    /** Worth another try later, unlike a request the server will never accept. */
+    val temporary get() = status >= 500 || status == 429 || status == 408
+    val signedOut get() = status == 401
+}
+
+/** The address answers, but not like an OpenTodo server. */
+class NotOpenTodo : Exception("not an OpenTodo server")
+
+/** What a line typed or spoken by the user means. */
+@Serializable
+data class Parsed(val title: String = "", val fields: ParsedFields = ParsedFields(), val unmatched: List<JsonElement> = emptyList())
+
+@Serializable
+data class ParsedFields(
+    val due: Due? = null,
+    val priority: Int? = null,
+    @SerialName("project_id") val projectId: String? = null,
+    val labels: List<ParsedLabel> = emptyList(),
+    val recurrence: String? = null,
+    val deadline: String? = null,
+    val start: String? = null,
+    val evening: Boolean = false,
+    @SerialName("day_part") val dayPart: String? = null,
+    val energy: JsonElement? = null,
+    @SerialName("estimate_minutes") val estimateMinutes: Int? = null,
+    /** Web addresses the server took out of the title. */
+    val links: List<String> = emptyList(),
+    // The watch cannot set these two; it only needs to know that they were in the line.
+    val reminders: List<JsonElement> = emptyList(),
+    @SerialName("spent_minutes") val spentMinutes: Int? = null,
+)
+
+/** A label in a typed line; without an [id] it does not exist yet. */
+@Serializable
+data class ParsedLabel(val id: String? = null, val name: String = "")
+
+/** One page of the account's change log. */
+data class Changes(val prefs: Map<String, String>, val cursor: Long, val generation: String, val hasMore: Boolean)
+
+/** [canWrite]: false for an access token that may only read. */
+data class Me(val id: String, val name: String, val keepOpenSubtasks: Boolean, val encrypted: Boolean, val canWrite: Boolean = true)
+
+/** The server calls the app needs once it is signed in; an interface so that tests can play the server. */
+interface Backend {
+    suspend fun me(): Me
+    suspend fun openTasks(): List<Task>
+    suspend fun task(id: String): Task
+    suspend fun doneSince(date: String, zone: String): List<Done>
+    suspend fun projects(): List<Project>
+    suspend fun sections(): List<Section>
+    suspend fun labels(): List<Label>
+    suspend fun views(): List<SavedView>
+    suspend fun viewTasks(id: String): List<Task>
+    suspend fun changes(device: String, cursor: Long): Changes
+    suspend fun parse(line: String, today: String, now: String): Parsed
+    /** [key]: the same for every attempt, so that a label is not created twice when an answer gets lost. */
+    suspend fun createLabel(name: String, key: String): String
+    suspend fun create(task: Task, key: String): Task
+    suspend fun patch(id: String, fields: Set<Field>, from: Task)
+    suspend fun complete(id: String, at: Long)
+    suspend fun completeOccurrence(id: String, date: String, at: Long)
+    suspend fun skipOccurrence(id: String, date: String)
+}
+
+private val JSON_TYPE = "application/json".toMediaType()
+
+/** No redirects: a token must never follow one to another address. */
+internal val httpClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        // A proxy for the internet cannot reach the own network, and must not see what is sent there unencrypted.
+        .proxySelector(object : ProxySelector() {
+            override fun select(uri: URI): List<Proxy> =
+                if (uri.scheme == "http") listOf(Proxy.NO_PROXY) else getDefault()?.select(uri) ?: listOf(Proxy.NO_PROXY)
+
+            override fun connectFailed(uri: URI, address: SocketAddress, e: IOException) {
+                getDefault()?.connectFailed(uri, address, e)
+            }
+        })
+        // The name in the address may look like the home network and still lead elsewhere: checked again where the
+        // connection really goes, before anything is sent.
+        .addNetworkInterceptor { chain ->
+            val address = chain.connection()?.route()?.socketAddress?.address
+            if (!chain.request().isHttps && (address == null || !ownNetwork(address))) throw InsecureConnection()
+            chain.proceed(chain.request())
+        }
+        .build()
+}
+
+/** Plain http to a server outside the own network. */
+class InsecureConnection : IOException("http is only used in the own network")
+
+/** Private, link-local and loopback addresses, and those of a VPN such as Tailscale (100.64.0.0/10). */
+internal fun ownNetwork(address: InetAddress): Boolean {
+    if (address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress) return true
+    val b = address.address.map { it.toInt() and 0xff }
+    return if (b.size == 4) b[0] == 100 && b[1] in 64..127 else b[0] and 0xfe == 0xfc
+}
+
+internal class Answer(val body: JsonElement, val cookie: String?)
+
+/** One request to `<server>/api/v1/<path>`. [auth]: name and value of the header that identifies the account. */
+internal suspend fun request(
+    server: HttpUrl,
+    method: String,
+    path: String,
+    body: JsonObject? = null,
+    auth: Pair<String, String>? = null,
+    query: Map<String, String> = emptyMap(),
+    headers: Map<String, String> = emptyMap(),
+): Answer = runInterruptible(Dispatchers.IO) {
+    val url = server.newBuilder().addPathSegments("api/v1/$path").apply {
+        query.forEach { (k, v) -> addQueryParameter(k, v) }
+    }.build()
+    val payload = body?.toString()?.toRequestBody(JSON_TYPE)
+        ?: if (method == "POST" || method == "PATCH") "{}".toRequestBody(JSON_TYPE) else null
+    val request = Request.Builder().url(url).method(method, payload)
+        // The server reads dates in the language of the watch ("morgen", "tomorrow").
+        .header("Accept-Language", Locale.getDefault().toLanguageTag())
+        .header("Accept", "application/json")
+        .apply {
+            auth?.let { header(it.first, it.second) }
+            headers.forEach { (k, v) -> header(k, v) }
+        }
+        .build()
+    httpClient.newCall(request).execute().use { res ->
+        val text = res.body.string()
+        val json = runCatching { AppJson.parseToJsonElement(text) }.getOrNull()
+        if (!res.isSuccessful) {
+            val error = (json as? JsonObject)?.get("error") as? JsonObject
+            // A proxy or another web server: no OpenTodo error in the body.
+            val code = (error?.get("code") as? JsonPrimitive)?.contentOrNull
+            if (code == null && res.code < 500 && res.code != 429) throw NotOpenTodo()
+            throw ApiError(
+                res.code, code ?: "http_${res.code}", (error?.get("message") as? JsonPrimitive)?.contentOrNull ?: "HTTP ${res.code}",
+                res.header("Retry-After")?.toLongOrNull(),
+            )
+        }
+        if (text.isNotEmpty() && json == null) throw NotOpenTodo()
+        val cookie = res.headers("Set-Cookie").firstOrNull { it.startsWith("opentodo_session=") }?.substringBefore(';')
+        Answer(json ?: JsonNull, cookie)
+    }
+}
+
+/** Decodes a list item by item: one record this version cannot read must not hide all the others. */
+internal inline fun <reified T> items(answer: JsonElement, name: String): List<T> {
+    val list = (answer as? JsonObject)?.get(name) as? JsonArray ?: throw NotOpenTodo()
+    return list.mapNotNull { runCatching { AppJson.decodeFromJsonElement<T>(it) }.getOrNull() }
+}
+
+class Api(private val server: HttpUrl, private val token: String) : Backend {
+    private val auth = "Authorization" to "Bearer $token"
+
+    private suspend fun call(
+        method: String,
+        path: String,
+        body: JsonObject? = null,
+        query: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+    ): JsonElement = request(server, method, path, body, auth, query, headers).body
+
+    override suspend fun me(): Me {
+        val me = call("GET", "me") as? JsonObject ?: throw NotOpenTodo()
+        val user = me["user"] as? JsonObject ?: throw NotOpenTodo()
+        val auth = me["auth"] as? JsonObject
+        return Me(
+            // Without it nobody could tell whose tasks are stored on the watch.
+            id = user.text("id")?.takeIf { it.isNotBlank() } ?: throw NotOpenTodo(),
+            name = user.text("name").orEmpty().ifBlank { user.text("email").orEmpty() },
+            keepOpenSubtasks = me.text("keep_open_subtasks") == "true",
+            encrypted = (me["encryption"] as? JsonObject)?.text("enabled") == "true",
+            // Tokens for assistants, workspaces and reading lack parts of the API that the app cannot do without.
+            canWrite = (auth?.text("scope") ?: "full") in setOf("full", "admin", "app") && !token.startsWith("otw_"),
+        )
+    }
+
+    override suspend fun openTasks(): List<Task> =
+        items(call("POST", "tasks/query", buildJsonObject { put("query", "open") }), "tasks")
+
+    override suspend fun task(id: String): Task = AppJson.decodeFromJsonElement(call("GET", "tasks/$id"))
+
+    override suspend fun doneSince(date: String, zone: String): List<Done> =
+        items<Task>(call("GET", "tasks", query = mapOf("completed_after" to date, "timezone" to zone)), "tasks")
+            // A skipped date of a repeating task is closed, but nobody did anything.
+            .filter { !it.skipped && it.deletedAt == null }
+            .mapNotNull { t -> t.completedAt?.let { Done(t.id, it, t.completedBy ?: t.assigneeId) } }
+
+    override suspend fun projects(): List<Project> = items(call("GET", "projects"), "projects")
+    override suspend fun sections(): List<Section> = items(call("GET", "sections"), "sections")
+    override suspend fun labels(): List<Label> = items(call("GET", "labels"), "labels")
+    override suspend fun views(): List<SavedView> = items(call("GET", "views"), "views")
+    override suspend fun viewTasks(id: String): List<Task> = items(call("GET", "views/$id/tasks"), "tasks")
+
+    override suspend fun changes(device: String, cursor: Long): Changes {
+        val body = buildJsonObject {
+            put("device", device)
+            put("cursor", cursor)
+            putJsonArray("ops") {}
+            putJsonArray("features") { add("latest_docs") }
+        }
+        val page = call("POST", "sync", body) as? JsonObject ?: throw NotOpenTodo()
+        return readChanges(page)
+    }
+
+    override suspend fun parse(line: String, today: String, now: String): Parsed =
+        AppJson.decodeFromJsonElement(call("POST", "quick-add/parse", buildJsonObject {
+            put("line", line)
+            put("today", today)
+            put("now", now)
+        }))
+
+    override suspend fun createLabel(name: String, key: String): String {
+        val body = buildJsonObject { put("name", name) }
+        val answer = call("POST", "labels", body, headers = mapOf("Idempotency-Key" to key)) as? JsonObject
+        return answer?.text("id") ?: (answer?.get("label") as? JsonObject)?.text("id") ?: throw NotOpenTodo()
+    }
+
+    override suspend fun create(task: Task, key: String): Task {
+        val answer = call("POST", "tasks", createBody(task), headers = mapOf("Idempotency-Key" to key))
+        return AppJson.decodeFromJsonElement(answer)
+    }
+
+    override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
+        call("PATCH", "tasks/$id", patchBody(fields, from))
+    }
+
+    override suspend fun complete(id: String, at: Long) {
+        call("PATCH", "tasks/$id", buildJsonObject { put("completed_at", at) })
+    }
+
+    override suspend fun completeOccurrence(id: String, date: String, at: Long) {
+        call("POST", "tasks/$id/occurrences/$date/complete", buildJsonObject { put("completed_at", at) })
+    }
+
+    override suspend fun skipOccurrence(id: String, date: String) {
+        call("POST", "tasks/$id/occurrences/$date/skip")
+    }
+
+    /** Ends the access of this watch on the server. */
+    suspend fun deleteToken(id: String) {
+        call("DELETE", "tokens/$id")
+    }
+}
+
+internal fun JsonObject.text(name: String): String? = (get(name) as? JsonPrimitive)?.contentOrNull
+
+private val prefNames = setOf("favourites", "day_start", "week_start")
+
+internal fun readChanges(page: JsonObject): Changes {
+    val prefs = LinkedHashMap<String, String>()
+    for (op in page["ops"] as? JsonArray ?: JsonArray(emptyList())) {
+        val o = op as? JsonObject ?: continue
+        if (o.text("entity") != "user_prefs") continue
+        val field = o.text("field")?.takeIf { it in prefNames } ?: continue
+        prefs[field] = o.text("value").orEmpty()
+    }
+    return Changes(
+        prefs,
+        cursor = (page["cursor"] as? JsonPrimitive)?.longOrNull ?: throw NotOpenTodo(),
+        generation = page.text("generation").orEmpty(),
+        hasMore = page.text("hasMore") == "true",
+    )
+}
+
+private fun dueJson(due: Due?): JsonElement = if (due == null) JsonNull else buildJsonObject {
+    put("date", due.date)
+    due.time?.let { put("time", it) }
+    due.tz?.let { put("tz", it) }
+}
+
+internal fun createBody(t: Task): JsonObject = buildJsonObject {
+    put("title", t.title)
+    if (t.description.isNotEmpty()) put("description", t.description)
+    t.projectId?.let { put("project_id", it) }
+    t.sectionId?.let { put("section_id", it) }
+    t.parentId?.let { put("parent_id", it) }
+    if (t.priority != NO_PRIORITY) put("priority", t.priority)
+    if (t.due != null) put("due", dueJson(t.due))
+    t.deadline?.let { put("deadline", it) }
+    t.recurrence?.let { put("recurrence", it) }
+    t.start?.let { put("start", it) }
+    if (t.evening) put("evening", true)
+    t.dayPart?.let { put("day_part", it) }
+    t.energy?.let { put("energy", it) }
+    t.estimateMinutes?.let { put("estimate_minutes", it) }
+    if (t.labels.isNotEmpty()) put("labels", buildJsonArray { t.labels.forEach { add(it) } })
+}
+
+internal fun patchBody(fields: Set<Field>, from: Task): JsonObject = buildJsonObject {
+    if (Field.DUE in fields) put("due", dueJson(from.due))
+    if (Field.RECURRENCE in fields) put("recurrence", from.recurrence)
+    if (Field.DEADLINE in fields) put("deadline", from.deadline)
+    if (Field.PRIORITY in fields) put("priority", from.priority)
+}
+
+/** Why an address cannot be used. */
+enum class AddressProblem { INVALID, INSECURE }
+
+/**
+ * The server address as typed: without a scheme it is https. Plain http sends the password and the token readable
+ * for everyone on the way, so it is only accepted for a server in the own network.
+ */
+internal fun serverAddress(input: String): Result<HttpUrl> {
+    val text = input.trim().trimEnd('/')
+    val full = if ("://" in text) text else "https://$text"
+    val url = full.toHttpUrlOrNull()?.takeIf { it.host.isNotEmpty() && it.username.isEmpty() && it.query == null }
+        ?: return Result.failure(AddressException(AddressProblem.INVALID))
+    if (!url.isHttps && !localHost(url.host)) return Result.failure(AddressException(AddressProblem.INSECURE))
+    return Result.success(url)
+}
+
+class AddressException(val problem: AddressProblem) : Exception(problem.name)
+
+/** An address that does not leave the own network. */
+internal fun localHost(host: String): Boolean {
+    val parts = host.split('.').map { it.toIntOrNull() }
+    if (parts.size == 4 && parts.all { it != null && it in 0..255 }) {
+        val (a, b) = parts.map { it!! }
+        return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254) || (a == 100 && b in 64..127)
+    }
+    if (':' in host) return host == "::1" || host.startsWith("fd") || host.startsWith("fc") || host.startsWith("fe80")
+    return '.' !in host || host.substringAfterLast('.') in setOf("local", "lan", "home", "internal", "localhost") || host.endsWith(".home.arpa")
+}
+
+internal val Throwable.offline get() = this is IOException

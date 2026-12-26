@@ -1,9 +1,9 @@
-# Wristlist for OpenTodo
+# OpenTodoWear
 
 A standalone Wear OS app for the tasks on your [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server: see
 what is due, tick it off, and add tasks by voice. It needs no phone app; the watch talks to your server itself.
 
-**Try it:** download the APK from the [latest release](https://github.com/mcdax/wristlist/releases/latest) and see
+**Try it:** download the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest) and see
 [Install](#install).
 
 Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
@@ -44,7 +44,7 @@ You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.2
    "ADB debugging" and "Wireless debugging".
 2. Pair a computer with [adb](https://developer.android.com/tools/adb) with it: `adb pair <address>` and
    `adb connect <address>`, both shown under "Wireless debugging".
-3. `adb install wristlist-<version>.apk`
+3. `adb install opentodowear-<version>.apk`
 
 Updates install over it the same way and keep everything.
 

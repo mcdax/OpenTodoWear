@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "wristlist"
+rootProject.name = "OpenTodoWear"
 include(":app")

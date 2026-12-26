@@ -47,8 +47,8 @@ from screens_config import CONFIG, DEVICES, displays, slug  # noqa: E402
 from seed_server import EMAIL, PASSWORD  # noqa: E402
 
 SERIAL = None  # set by main() or by a script that imports this one (ci/round_test.py)
-PKG = "de.mcdax.wristlist"
-LOG = "Wristlist"  # log tag of the app
+PKG = "de.mcdax.opentodowear"
+LOG = "OpenTodoWear"  # log tag of the app
 LISTS = None  # the demo account's lists as the app stored them, set by install()
 # The screen counts as ready once it has not changed for this long (seconds) after the start. A screen still changing
 # after START_MAX seconds fails the attempt.

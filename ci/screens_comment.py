@@ -15,7 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from screens_config import CONFIG, displays, slug  # noqa: E402
 
-MARKER = "<!-- wristlist-screens -->"
+MARKER = "<!-- opentodowear-screens -->"
 EXISTING, COLLAGES, BASE, SHA = sys.argv[1:5]
 SCREENS = CONFIG["screens"]
 GROUPS = sorted({s["group"] for s in SCREENS}, key=[s["group"] for s in SCREENS].index)

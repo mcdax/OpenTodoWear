@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Wristlist</string>
+    <string name="app_name" translatable="false">OpenTodo</string>
     <string name="add_task">Add task</string>
     <string name="add_subtask">Add sub-task</string>
     <string name="save">Save</string>
@@ -55,7 +55,7 @@
     <string name="needs_connection">Needs a connection</string>
     <string name="offline">Offline</string>
     <string name="server_problem">The server has a problem</string>
-    <string name="encrypted">This account is end-to-end encrypted. Wristlist cannot read its tasks.</string>
+    <string name="encrypted">This account is end-to-end encrypted. OpenTodoWear cannot read its tasks.</string>
     <string name="refused">The server did not accept this change</string>
     <string name="accent">Accent colour</string>
     <string name="red">Red</string>
@@ -105,7 +105,7 @@
     <string name="phone_wait">Connecting to Wi-Fi…</string>
     <string name="phone_no_wifi">No Wi-Fi found. Connect the watch to the Wi-Fi your phone uses.</string>
     <string name="try_again">Try again</string>
-    <string name="page_title">Sign in to Wristlist</string>
+    <string name="page_title">Sign in to OpenTodo</string>
     <string name="page_intro">Your entries go encrypted to your watch, which signs in to your server.</string>
     <string name="page_done">Done. Your tasks are now on your watch.</string>
     <string name="page_lost">The watch does not answer. Keep the code open on it and scan again.</string>
@@ -128,7 +128,7 @@
     <string name="complication_daily">Daily goal</string>
     <string name="complication_weekly">Weekly goal</string>
     <string name="complication_next">Next task</string>
-    <string name="complication_shortcut">Open Wristlist</string>
+    <string name="complication_shortcut">Open OpenTodo</string>
     <string name="tasks_short">Tasks</string>
     <plurals name="tasks">
         <item quantity="one">%1$d task</item>

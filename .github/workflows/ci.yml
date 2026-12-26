@@ -41,7 +41,7 @@ jobs:
             app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
       - uses: actions/upload-artifact@v7
         with:
-          name: wristlist-release
+          name: opentodowear-release
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab

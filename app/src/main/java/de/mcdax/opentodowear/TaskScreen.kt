@@ -1,0 +1,133 @@
+package de.mcdax.opentodowear
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
+import kotlinx.coroutines.launch
+
+private enum class Editor { DATE, DEADLINE, PRIORITY }
+
+/** One task: read it, move it, tick it off, split it. */
+@Composable
+internal fun TaskScreen(
+    repo: Repository,
+    state: AppState,
+    id: String,
+    list: TransformingLazyColumnState,
+    onTask: (String) -> Unit,
+    onAddSubtask: (String) -> Unit,
+    onGone: () -> Unit,
+) {
+    val texts = rememberTexts()
+    val clock = rememberClock(repo, state)
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val data = state.data
+    val taskId = repo.currentId(id)
+    val found = data.tasks.firstOrNull { it.id == taskId }
+    // Keeps its content while the screen slides away after the task was done.
+    var last by remember { mutableStateOf(found) }
+    if (found != null) last = found
+    if (state.loaded && found == null) LaunchedEffect(Unit) { onGone() }
+    val task = last ?: return
+    var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
+
+    val moment = task.due?.moment(clock.zone)
+    val dateText = moment?.let { texts.moment(it, clock.today) }
+    val deadline = parseDate(task.deadline)
+    val project = data.projects.firstOrNull { it.id == task.projectId }
+    val labels = task.labels.mapNotNull { l -> data.labels.firstOrNull { it.id == l }?.name }
+    val subtasks = remember(data, taskId) { treeRows(descendants(data.tasks, taskId)) }
+
+    val date = stringResource(R.string.date)
+    val none = stringResource(R.string.none)
+    val deadlineTitle = stringResource(R.string.deadline)
+    val priority = stringResource(R.string.priority)
+    val subtasksTitle = stringResource(R.string.subtasks)
+    val addSubtask = stringResource(R.string.add_subtask)
+    val repeats = stringResource(R.string.repeats)
+    val complete = stringResource(R.string.complete)
+    val inbox = stringResource(R.string.inbox)
+
+    // A repeating task comes back with its next date; this screen is about the one just done.
+    fun finish(change: suspend () -> Unit) {
+        scope.launch {
+            if (!repo.saved(change)) return@launch
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            onGone()
+        }
+    }
+
+    Page(list) {
+        head { modifier ->
+            Column(modifier.padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(task.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                val place = listOf(project?.name ?: inbox) + labels
+                Text(
+                    place.joinToString(" · "), Modifier.padding(top = 2.dp), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
+        button(
+            date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
+            iconColor = moment?.let { if (overdue(it, clock)) LateColor else if (it.date == clock.today) TodayColor else null },
+            value = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · "),
+        ) { editor = Editor.DATE }
+        button(
+            deadlineTitle, icon = R.drawable.ic_deadline, iconColor = LateColor.takeIf { deadline != null && deadline <= clock.today },
+            value = deadline?.let { texts.day(it, clock.today) } ?: none,
+        ) { editor = Editor.DEADLINE }
+        button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
+            editor = Editor.PRIORITY
+        }
+        // Of any length, so it comes after what is changed most often.
+        if (task.description.isNotBlank()) {
+            entry("description") { modifier, transformation ->
+                Text(
+                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (subtasks.isNotEmpty()) {
+            heading(subtasksTitle, "subtasks")
+            subtasks.forEach { row ->
+                entry(row.task.id) { modifier, transformation ->
+                    TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
+                }
+            }
+        }
+        button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
+    }
+
+    DateDialog(
+        editor == Editor.DATE, { editor = null }, repo, clock, task, deadline = false,
+        onSkip = if (task.canSkip) { { finish { repo.skip(taskId) } } } else null,
+    ) { choice -> repo.launch { repo.edit(taskId, choice.fields) { it.dated(choice) } } }
+    DateDialog(editor == Editor.DEADLINE, { editor = null }, repo, clock, task, deadline = true) { choice ->
+        repo.launch { repo.edit(taskId, setOf(Field.DEADLINE)) { it.copy(deadline = choice.due?.date) } }
+    }
+    PriorityDialog(editor == Editor.PRIORITY, { editor = null }, task.priority) { p ->
+        repo.launch { repo.edit(taskId, setOf(Field.PRIORITY)) { it.copy(priority = p) } }
+    }
+}
