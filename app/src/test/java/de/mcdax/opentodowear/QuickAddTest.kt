@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Locale
 
@@ -25,7 +26,7 @@ class QuickAddTest {
             val expect = case.getValue("expect").jsonObject
             val line = case.getValue("line").jsonPrimitive.content
             if (ctx.keys.any { it in otherSettings } || expect["reminders"]?.jsonArray?.isNotEmpty() == true) continue
-            if (expect["spentMinutes"]?.jsonPrimitive?.intOrNull != null || expect.text("startTime") != null || line in leftOut) continue
+            if (expect["spentMinutes"]?.jsonPrimitive?.intOrNull != null || line in leftOut) continue
             read++
             val minutes = ctx["dayStart"]?.jsonPrimitive?.intOrNull ?: 0
             val data = Snapshot(
@@ -45,14 +46,15 @@ class QuickAddTest {
                 "recurrence" to expect.text("recurrence"),
                 "deadline" to expect.text("deadline")?.ifEmpty { null },
                 "start" to expect.text("startDate")?.ifEmpty { null },
+                "startTime" to expect.text("startTime")?.ifEmpty { null },
             )
             val have = mapOf(
                 "title" to got.title, "due" to f.due.toString(), "projectId" to f.projectId, "labels" to f.labels.map { it.name }.toString(),
                 "priority" to f.priority?.toString(), "estimateMinutes" to f.estimateMinutes?.toString(), "recurrence" to f.recurrence,
-                "deadline" to f.deadline, "start" to f.start,
+                "deadline" to f.deadline, "start" to f.start, "startTime" to f.startTime,
             )
             // The server's cases do not always say these.
-            val keys = want.keys.filter { it !in setOf("deadline", "start") || it in expect || it == "start" && "startDate" in expect }
+            val keys = want.keys.filter { it !in setOf("deadline", "start", "startTime") || it in expect || it == "start" && "startDate" in expect }
             val differ = keys.filter { want[it] != have[it] }
             if (differ.isNotEmpty()) wrong += "$line: " + differ.joinToString { "$it ${have[it]} instead of ${want[it]}" }
         }
@@ -87,6 +89,19 @@ class QuickAddTest {
         assertEquals(Due("2026-03-12", "15:00"), read("Zahnarzt morgen um 15 Uhr", Locale.GERMANY).fields.due)
         assertEquals(Due("2026-03-12", "15:00"), read("Dentist tomorrow at 3pm", Locale.GERMANY).fields.due)
         assertEquals("Zahnarzt morgen", read("Zahnarzt morgen").title)
+    }
+
+    @Test
+    fun `what is in quotes means nothing but itself`() {
+        val read = read("Watch \"Someday\"")
+        assertEquals("Watch Someday", read.title)
+        assertNull(read.fields.start)
+    }
+
+    @Test
+    fun `a day start it cannot read counts as midnight`() {
+        val odd = data.copy(prefs = AccountPrefs(dayStart = "late"))
+        assertEquals(Due("2026-03-12", "09:00"), readLine("Call Jo at 9:00", "2026-03-11", "10:00", odd, Locale.US).fields.due)
     }
 
     @Test

@@ -56,7 +56,7 @@ internal class FilterContext(
 private typealias Test = (Task) -> Boolean
 
 /** Reads [query]; null for an empty one, which matches nothing. */
-internal fun filter(query: String, context: FilterContext): ((Task) -> Boolean)? {
+internal fun filter(query: String, context: FilterContext, openOnly: Boolean = false): ((Task) -> Boolean)? {
     if (query.codePointCount(0, query.length) > MAX_QUERY) throw FilterError("too long")
     val tokens = tokens(query)
     if (tokens.isEmpty()) return null
@@ -67,6 +67,7 @@ internal fun filter(query: String, context: FilterContext): ((Task) -> Boolean)?
         throw FilterError("no such date")
     }
     // A filter that does not speak of completed tasks means open ones.
+    if (openOnly && parser.namesCompleted) throw NotOnWatch("completed")
     return { it.deletedAt == null && (if (parser.namesState) !it.skipped else it.completedAt == null) && test(it) }
 }
 
@@ -211,6 +212,8 @@ private class Parser(private val tokens: List<Token>, private val context: Filte
     /** The filter says itself whether it wants completed tasks. */
     var namesState = false
         private set
+    var namesCompleted = false
+        private set
 
     fun all(): Test = or().also { if (next < tokens.size) throw FilterError("& or | expected") }
 
@@ -283,6 +286,7 @@ private class Parser(private val tokens: List<Token>, private val context: Filte
             "created" -> instant { it.createdAt }
             "completed" -> {
                 namesState = true
+                namesCompleted = true
                 if (dated) instant { it.completedAt } else { t -> t.completedAt != null }
             }
             "open" -> { namesState = true; { it.completedAt == null } }
@@ -472,7 +476,7 @@ internal fun viewOrder(view: SavedView, clock: Clock, locale: Locale): Comparato
 
 /** The tasks of [view] in its order, evaluated on the watch; [tasks] are the open ones. */
 internal fun tasksOf(view: SavedView, context: FilterContext, projects: List<Project>, locale: Locale): List<String> {
-    val matches = filter(view.query, context) ?: return emptyList()
+    val matches = filter(view.query, context, openOnly = true) ?: return emptyList()
     val archived = projects.filter { it.archived }.mapTo(HashSet()) { it.id }
     return context.tasks.filter { it.projectId !in archived && matches(it) }.sortedWith(viewOrder(view, context.clock, locale)).map { it.id }
 }

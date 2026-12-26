@@ -12,8 +12,29 @@ class TilesTest {
         val id = Taps.id(TasksTile.doneId(task))
         assertEquals("a|b" to "2026-03-11", TasksTile.done(Taps.what(id)!!))
         assertEquals("x" to null, TasksTile.done(Taps.what(Taps.id(TasksTile.doneId(Task("x"))))!!))
-        assertEquals(TasksTile.UNDO, Taps.what(Taps.id(TasksTile.UNDO)))
-        assertNull(TasksTile.done(TasksTile.UNDO))
+        assertNull(TasksTile.undoOf(TasksTile.doneId(task)))
+    }
+
+    @Test
+    fun `undo on the tile names the change it was offered for`() {
+        val what = Taps.what(Taps.id(TasksTile.undoId("op1")))!!
+        assertEquals("op1", TasksTile.undoOf(what))
+        assertNull(TasksTile.done(what))
+    }
+
+    @Test
+    fun `each tap counts once, also if another one came in between`() {
+        val day = 24 * 60 * 60_000L
+        val now = 10 * day
+        val a = "tap|${now - 1000}|x"
+        val b = "tap|${now - 900}|y"
+        val used = Taps.use(b, Taps.use(a, emptySet(), now)!!, now)!!
+        assertEquals(setOf(a, b), used)
+        assertNull(Taps.use(a, used, now))
+        assertNull(Taps.use("tap|${now - day - 1}|z", used, now))
+        // What cannot come again is not kept for ever.
+        val later = "tap|${now + day}|z"
+        assertEquals(setOf(later), Taps.use(later, used, now + day))
     }
 
     @Test

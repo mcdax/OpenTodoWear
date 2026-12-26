@@ -62,7 +62,14 @@ internal fun rememberFocus(repo: Repository, state: AppState): State<FocusNow> {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = look()
-                val run = value.view?.run?.takeIf { it.running } ?: break
+                val run = value.view?.run ?: break
+                if (!run.running) {
+                    // A phase that is over leaves the start screen after a while.
+                    val left = HOME_MS - (value.now - (run.ended?.at ?: break))
+                    if (run.active || left <= 0) break
+                    delay(left + 1)
+                    continue
+                }
                 // Until the number on the display changes.
                 val left = run.remaining(value.now)
                 delay(if (left != null) left % 1000 + 1 else 1000 - run.elapsed(value.now) % 1000)

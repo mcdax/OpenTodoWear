@@ -40,7 +40,12 @@ class ApiError(val status: Int, val code: String, message: String, val retryAfte
     /** Worth another try later, unlike a request the server will never accept. */
     val temporary get() = status >= 500 || status == 429 || status == 408
     val signedOut get() = status == 401
+    /** Not now, but maybe later. */
+    val held get() = held(code)
 }
+
+/** Refused only for now: a limit of the account, a field an older server does not know yet, or a clock that is wrong. */
+internal fun held(reason: String) = reason.startsWith("limit_") || reason == "unknown_field" || reason == CLOCK_SKEW
 
 /** The address answers, but not like an OpenTodo server. */
 class NotOpenTodo : Exception("not an OpenTodo server")
@@ -58,6 +63,7 @@ data class ParsedFields(
     val recurrence: String? = null,
     val deadline: String? = null,
     val start: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
     val evening: Boolean = false,
     @SerialName("day_part") val dayPart: String? = null,
     val energy: JsonElement? = null,
@@ -95,6 +101,9 @@ data class Me(val id: String, val name: String, val keepOpenSubtasks: Boolean, v
 
 data class RunningEntry(val id: String, val startedAt: Long)
 
+/** A new task. [later]: fields the server does not take at the moment, [lost]: it will never take some of them. */
+class Created(val task: Task, val later: List<SyncOp> = emptyList(), val lost: Boolean = false)
+
 /** The server calls the app needs once it is signed in; an interface so that tests can play the server. */
 interface Backend {
     suspend fun me(): Me
@@ -113,7 +122,7 @@ interface Backend {
     suspend fun parse(line: String, today: String, now: String): Parsed
     /** [key]: the same for every attempt, so that a label is not created twice when an answer gets lost. */
     suspend fun createLabel(name: String, key: String): String
-    suspend fun create(task: Task, key: String): Task
+    suspend fun create(task: Task, key: String): Created
     suspend fun patch(id: String, fields: Set<Field>, from: Task)
     suspend fun complete(id: String, at: Long)
     suspend fun completeOccurrence(id: String, date: String, at: Long)
@@ -286,9 +295,9 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
         return answer?.text("id") ?: (answer?.get("label") as? JsonObject)?.text("id") ?: throw NotOpenTodo()
     }
 
-    override suspend fun create(task: Task, key: String): Task {
+    override suspend fun create(task: Task, key: String): Created {
         val answer = call("POST", "tasks", createBody(task), headers = mapOf("Idempotency-Key" to key))
-        return AppJson.decodeFromJsonElement(answer)
+        return Created(AppJson.decodeFromJsonElement(answer))
     }
 
     override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
@@ -388,6 +397,7 @@ internal fun createBody(t: Task): JsonObject = buildJsonObject {
     t.deadline?.let { put("deadline", it) }
     t.recurrence?.let { put("recurrence", it) }
     t.start?.let { put("start", it) }
+    t.startTime?.let { put("start_time", it) }
     if (t.evening) put("evening", true)
     t.dayPart?.let { put("day_part", it) }
     t.energy?.let { put("energy", it) }

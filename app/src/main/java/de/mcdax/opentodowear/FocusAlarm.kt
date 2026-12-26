@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -69,16 +70,19 @@ internal object FocusAlarm {
 
     private fun alarm(context: Context) = action(context, FocusReceiver.ALARM)
 
-    private fun action(context: Context, name: String): PendingIntent =
-        PendingIntent.getBroadcast(context, 0, Intent(context, FocusReceiver::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    /** [mark]: see [FocusRun.mark]; without it for whatever session there is. */
+    private fun action(context: Context, name: String, mark: String? = null): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, FocusReceiver::class.java).setAction(name).setData(mark?.let { Uri.fromParts("focus", it, null) }),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun screen(context: Context): PendingIntent = PendingIntent.getActivity(
         context, FOCUS_REQUEST, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(MainActivity.EXTRA_FOCUS, ""),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun NotificationCompat.Builder.button(context: Context, @DrawableRes icon: Int, label: String, action: String) =
-        addAction(NotificationCompat.Action.Builder(icon, label, action(context, action)).build())
+    private fun NotificationCompat.Builder.button(context: Context, @DrawableRes icon: Int, label: String, action: String, run: FocusRun) =
+        addAction(NotificationCompat.Action.Builder(icon, label, action(context, action, run.mark)).build())
 
     private fun running(context: Context, repo: Repository, view: FocusView): Notification {
         val run = view.run
@@ -90,8 +94,8 @@ internal object FocusAlarm {
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
-        if (run.running) builder.button(context, R.drawable.ic_pause, context.getString(R.string.focus_hold), FocusReceiver.PAUSE)
-        else builder.button(context, R.drawable.ic_play, context.getString(R.string.focus_resume), FocusReceiver.RESUME)
+        if (run.running) builder.button(context, R.drawable.ic_pause, context.getString(R.string.focus_hold), FocusReceiver.PAUSE, run)
+        else builder.button(context, R.drawable.ic_play, context.getString(R.string.focus_resume), FocusReceiver.RESUME, run)
         // The status counts in the time since the watch was started.
         val now = SystemClock.elapsedRealtime()
         val server = repo.serverNow()
@@ -122,9 +126,9 @@ internal object FocusAlarm {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-        if (!run.running && work) builder.button(context, R.drawable.ic_break, context.getString(R.string.take_break), FocusReceiver.BREAK)
-        if (!run.running && !work && view.task != null) builder.button(context, R.drawable.ic_play, context.getString(R.string.focus_start), FocusReceiver.START)
-        if (run.canExtend(now)) builder.button(context, R.drawable.ic_add, context.getString(R.string.more_minutes, MORE_MINUTES), FocusReceiver.MORE)
+        if (!run.running && work) builder.button(context, R.drawable.ic_break, context.getString(R.string.take_break), FocusReceiver.BREAK, run)
+        if (!run.running && !work && view.task != null) builder.button(context, R.drawable.ic_play, context.getString(R.string.focus_start), FocusReceiver.START, run)
+        if (run.canExtend(now)) builder.button(context, R.drawable.ic_add, context.getString(R.string.more_minutes, MORE_MINUTES), FocusReceiver.MORE, run)
         NotificationManagerCompat.from(context).cancel(OVER_ID)
         show(context, OVER_ID, builder.build())
     }
@@ -162,6 +166,16 @@ internal fun phaseName(run: FocusRun): Int = when {
     else -> R.string.focus
 }
 
+/** What a button outside the app does to the session; null: nothing. */
+internal fun FocusRun.pressed(action: String, now: Long, prefs: FocusPrefs): FocusRun? = when (action) {
+    FocusReceiver.PAUSE -> pause(now)
+    FocusReceiver.RESUME -> resume(now)
+    FocusReceiver.BREAK -> takeBreak(now, prefs)
+    FocusReceiver.MORE -> extend(MORE_MINUTES, now)
+    FocusReceiver.START -> if (active) null else startFocus(this, taskId, mode, null, now, prefs)
+    else -> null
+}
+
 /** Time is up, or a button on one of the notifications. */
 class FocusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -172,17 +186,14 @@ class FocusReceiver : BroadcastReceiver() {
                 val repo = session.repository() ?: return@launch
                 repo.load()
                 repo.saved {
-                    when (intent.action) {
-                        ALARM -> {
-                            repo.focusView()?.let { FocusAlarm.announce(context, it, repo.serverNow()) }
-                            repo.settleFocus()
-                            repo.syncSoon()
-                        }
-                        PAUSE -> repo.focus { run, now, _ -> run?.pause(now) }
-                        RESUME -> repo.focus { run, now, _ -> run?.resume(now) }
-                        BREAK -> repo.focus { run, now, prefs -> run?.takeBreak(now, prefs) }
-                        MORE -> repo.focus { run, now, _ -> run?.extend(MORE_MINUTES, now) }
-                        START -> repo.focusView()?.run?.let { if (!it.active) repo.startFocus(it.taskId, it.mode) }
+                    val action = intent.action.orEmpty()
+                    if (action == ALARM) {
+                        repo.focusView()?.let { FocusAlarm.announce(context, it, repo.serverNow()) }
+                        repo.settleFocus()
+                        repo.syncSoon()
+                    } else {
+                        val mark = intent.data?.schemeSpecificPart
+                        repo.focus { run, now, prefs -> run?.takeIf { it.mark == mark }?.pressed(action, now, prefs) }
                     }
                 }
                 // The next phase may have started by itself, which changes nothing that is stored.

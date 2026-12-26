@@ -148,6 +148,12 @@ data class Snapshot(
     val focusClosed: String = "",
     /** Projects with other members. */
     val shared: Set<String> = emptySet(),
+    /**
+     * Encrypted account: projects with texts that this account's key opened. They are not shared, whatever the server
+     * says later, so the list only grows. [personalKey] tells which key that was.
+     */
+    val personal: Set<String> = emptySet(),
+    val personalKey: String = "",
     /** Position in the server's change log for [prefs], the focus and the timer, and when each of them was set. */
     val cursor: Long = 0,
     val generation: String = "",

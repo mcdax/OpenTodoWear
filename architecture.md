@@ -48,7 +48,8 @@ never reach another one.
 
 1. A screen calls `Repository`, which turns the change into an `Op`, writes the queue and applies it to the state.
 2. The queue is sent in order; what can still be undone is passed over and sent later. No connection: it stays and is sent later, also with the app closed.
-3. The server refuses a change for good: it is dropped and noted in the snapshot, the lists are loaded again and a
+3. A limit of the account, or a field an older server does not know: the change stays, together with what builds on it,
+   and is tried again with the next sync; the others go on. The server refuses a change for good: it is dropped and noted in the snapshot, the lists are loaded again and a
    dialog says so, after a restart if need be.
 4. Whenever the lists are loaded, the changes still queued are applied on top of them.
 
@@ -78,8 +79,8 @@ Without the key the account is locked: the app shows no lists and sends nothing,
 server unsealed. The same happens if the server says that encryption is off for an account the watch knows as
 encrypted, until the user confirms it on the watch.
 
-OpenTodo's format does not tell the age of a field: a server could hand out an earlier version of the same field
-without the watch noticing.
+The format the watch writes (`enc:v1:`) does not tell the age of a field: a server could hand out an earlier version of
+the same field without the watch noticing. The newer `enc:v2:`, which the watch only reads, has a time stamp in it.
 
 ## Focus timer
 

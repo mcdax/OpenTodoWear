@@ -206,6 +206,87 @@ class EncryptedTest {
     }
 
     @Test
+    fun `a line waiting on a locked watch does not go out readable because the server says so`() = runTest {
+        val server = SealedServer().apply { keySet = keySet(accountKey, "grüne Äpfel", 9) }
+        val repo = repository(server, MemoryKeys())
+        repo.sync()
+        repo.addLine("Buy flowers", Task(""))
+        server.encrypted = false
+        repo.sync()
+        assertTrue(repo.state.value.encryptionOff)
+        assertTrue(server.calls.isEmpty() && server.requests.isEmpty())
+        assertEquals(1, repo.state.value.pending)
+    }
+
+    @Test
+    fun `nor does what is added while a sync is under way`() = runTest {
+        val store = MemoryStore()
+        lateinit var repo: Repository
+        val server = object : Server(listOf(Task("a", title = "A"))) {
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
+                super.patch(id, fields, from)
+                encrypted = true
+                keySet = KeySet(createdAt = 5)
+                repo.add(Task("", title = "Secret"))
+            }
+        }
+        repo = repository(server, MemoryKeys(), store)
+        repo.sync()
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.sync()
+        assertEquals(listOf("patch a [PRIORITY]"), server.calls)
+        assertTrue(repo.state.value.locked)
+    }
+
+    @Test
+    fun `a project that was private once stays so, whatever the server says later`() = runTest {
+        val server = SealedServer()
+        val store = MemoryStore()
+        repository(server, store = store).sync()
+        server.projects = listOf(Project("home", "Home"), Project("team", "Team"))
+        server.tasks = emptyList()
+        server.pages.add(Changes(emptyList(), 1, "g", false, shared = setOf("team", "home")))
+        // After a restart as well.
+        val repo = repository(server, store = store)
+        repo.sync()
+        repo.add(Task("", title = "For me", projectId = "home"))
+        repo.add(Task("", title = "For all", projectId = "team"))
+        assertTrue(repo.sync())
+        assertTrue("For all" in server.sent)
+        assertFalse("For me" in server.sent)
+    }
+
+    @Test
+    fun `a field the server does not know yet is sent later, the task is there at once`() = runTest {
+        val server = SealedServer()
+        val repo = repository(server)
+        repo.sync()
+        repo.add(Task("", title = "Milk", deadline = "2026-03-20"))
+        server.answers.add { ops -> Written(ops.filter { it.field == "deadline" }.associate { it.id to "unknown_field" }) }
+        assertTrue(repo.sync())
+        assertEquals(1, repo.titles.count { it == "Milk" })
+        assertNull(repo.state.value.refused)
+        repo.sync()
+        assertEquals("deadline", server.written.last().field)
+        assertEquals(0, repo.state.value.pending)
+    }
+
+    @Test
+    fun `a limit keeps the new task on the watch`() = runTest {
+        val server = SealedServer()
+        val repo = repository(server)
+        repo.sync()
+        repo.add(Task("", title = "Milk"))
+        server.answers.add { ops -> Written(ops.associate { it.id to "limit_tasks" }) }
+        assertTrue(repo.sync())
+        assertEquals(1, repo.state.value.pending)
+        assertEquals(1, repo.titles.count { it == "Milk" })
+        assertTrue(repo.sync())
+        assertEquals(0, repo.state.value.pending)
+        assertEquals(1, repo.titles.count { it == "Milk" })
+    }
+
+    @Test
     fun `an account encrypted anew needs its new passphrase`() = runTest {
         val server = SealedServer()
         val keys = MemoryKeys(AccountKey(accountKey, 5))

@@ -17,6 +17,8 @@ internal class MemoryStore(var base: Snapshot? = null, var ops: List<Op> = empty
 /** Plays the server; [calls] are the changes it received. */
 internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
     val calls = ArrayList<String>()
+    /** How often anything was read. */
+    var asked = 0
     var fail: Exception? = null
     /** Fails calls that change something, by the start of their description. */
     var refuse: Pair<String, Exception>? = null
@@ -40,7 +42,7 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
         block()
         if (loseAnswer) { loseAnswer = false; throw IOException("lost") }
     }
-    private fun <T> read(value: T): T { fail?.let { throw it }; return value }
+    private fun <T> read(value: T): T { asked++; fail?.let { throw it }; return value }
 
     override suspend fun me() = read(Me("me", "Me", keepOpen, encrypted))
     override suspend fun openTasks() = if (encrypted) throw ApiError(409, ENCRYPTED, "") else read(tasks)
@@ -83,14 +85,14 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
         }
         return "label-$name"
     }
-    override suspend fun create(task: Task, key: String): Task {
+    override suspend fun create(task: Task, key: String): Created {
         var made: Task? = null
         change("create ${task.title}") {
             val (sent, kept) = keys.getOrPut(key) { task to task.copy(id = "id-${keys.size + 1}").also { tasks = tasks + it } }
             if (sent.copy(position = 0.0) != task.copy(position = 0.0)) throw ApiError(409, "idempotency_conflict", "")
             made = kept
         }
-        return made!!
+        return Created(made!!)
     }
     override suspend fun patch(id: String, fields: Set<Field>, from: Task) =
         change("patch $id $fields") { tasks = tasks.map { if (it.id == id) it.with(fields, from) else it } }

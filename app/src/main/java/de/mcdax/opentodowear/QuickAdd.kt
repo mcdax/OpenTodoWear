@@ -272,7 +272,8 @@ internal class QuickAdd(
     private val languages: List<Words>,
 ) {
     private val tokens = tokens(line)
-    private val title = ArrayList<String>()
+    private val dayStart = parseTime(data.prefs.dayStart) ?: LocalTime.MIDNIGHT
+    private val title = ArrayList<Piece>()
     private val labels = ArrayList<ParsedLabel>()
     private var project: Project? = null
     private var priority: Int? = null
@@ -283,23 +284,24 @@ internal class QuickAdd(
     private var rule: Rule? = null
     private var deadline: LocalDate? = null
     private var start: LocalDate? = null
+    private var startTime: LocalTime? = null
 
     fun read(): Parsed {
         var i = 0
         while (i < tokens.size) {
             // The watch cannot set reminders. Their times must not be taken for that of the task.
             if (one(i) { it.remind } != null) {
-                while (i < tokens.size) title += tokens[i++].text
+                while (i < tokens.size) title += tokens[i++]
                 break
             }
             val next = if (tokens[i].quoted) null else attribute(i) ?: phrase(i)
-            if (next == null) title += tokens[i].text
+            if (next == null) title += tokens[i]
             i = next ?: (i + 1)
         }
         val someday = someday()
         val due = due()
         return Parsed(
-            title.joinToString(" "),
+            title.joinToString(" ") { it.text },
             ParsedFields(
                 due = due?.let { Due(it.toString(), time?.time?.truncatedTo(ChronoUnit.MINUTES)?.toString()) },
                 priority = priority,
@@ -308,6 +310,7 @@ internal class QuickAdd(
                 recurrence = due?.let { rule?.text(it) },
                 deadline = deadline?.toString(),
                 start = if (someday) SOMEDAY else start?.toString(),
+                startTime = startTime?.truncatedTo(ChronoUnit.MINUTES)?.toString(),
                 evening = evening,
                 estimateMinutes = estimate ?: time?.minutes,
             ),
@@ -317,9 +320,8 @@ internal class QuickAdd(
     /** "someday" means something only on a line without any date. */
     private fun someday(): Boolean {
         if (date != null || time != null || rule != null || deadline != null || start != null) return false
-        val rest = title.map { Piece(it, quoted = false) }
-        for (i in rest.indices) for (language in languages) {
-            val n = phraseLength(rest, i, language.someday)
+        for (i in title.indices) for (language in languages) {
+            val n = phraseLength(title, i, language.someday)
             if (n == 0) continue
             repeat(n) { title.removeAt(i) }
             return true
@@ -338,7 +340,7 @@ internal class QuickAdd(
         val at = time?.time ?: return today
         if (deadline == today) return today
         // Until the account's day starts, it is still "today" on the next day of the calendar.
-        val real = if (now < data.prefs.dayStart.let(LocalTime::parse)) today.plusDays(1) else today
+        val real = if (now < dayStart) today.plusDays(1) else today
         val moment = LocalDateTime.of(real, now)
         return generateSequence(today) { it.plusDays(1) }.first { LocalDateTime.of(it, at) >= moment }
     }
@@ -380,7 +382,7 @@ internal class QuickAdd(
     /** Takes the longest of what can begin at token [i]. */
     private fun phrase(i: Int): Int? {
         if (deadline == null) deadline(i)?.let { deadline = it.value; return it.end }
-        if (start == null) start(i)?.let { start = it.value; return it.end }
+        if (start == null) start(i)?.let { start = it.value.first; startTime = it.value.second; return it.end }
         one(i) { it.evening }?.let { end ->
             if (!evening) {
                 evening = true
@@ -408,8 +410,16 @@ internal class QuickAdd(
 
     private fun byTime(i: Int) = one(i) { it.by }?.let(::time)
 
-    /** The watch does not know at what time a task starts: such a line keeps its words. */
-    private fun start(i: Int): Match<LocalDate>? = one(i) { it.start }?.let { date(it) }?.takeIf { time(it.end) == null }
+    /** "start Monday 9:00"; a time alone means today. */
+    private fun start(i: Int): Match<Pair<LocalDate, LocalTime?>>? {
+        val word = one(i) { it.start } ?: return null
+        val day = date(word) ?: Match(today, word)
+        val at = time(day.end)
+        if (at == null && day.end == word) return null
+        // "9 to 11" or "in two hours" is more than a start: such a line keeps its words.
+        if (at != null && (at.value.date != null || at.value.minutes != null)) return null
+        return Match(day.value to at?.value?.time, at?.end ?: day.end)
+    }
 
     // Dates
 

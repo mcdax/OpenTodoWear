@@ -141,7 +141,7 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
         visible = refused != null,
         onDismissRequest = { repo.launch { repo.seenRefused() } },
         title = { Text(stringResource(R.string.refused), textAlign = TextAlign.Center) },
-        text = { Text((refused ?: shown)?.title.orEmpty(), textAlign = TextAlign.Center) },
+        text = { Text((refused ?: shown)?.title.orEmpty().ifEmpty { stringResource(R.string.focus) }, textAlign = TextAlign.Center) },
         edgeButton = { AlertDialogDefaults.EdgeButton(onClick = { repo.launch { repo.seenRefused() } }) },
     )
     AlertDialog(

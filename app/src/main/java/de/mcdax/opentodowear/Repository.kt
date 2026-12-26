@@ -118,6 +118,8 @@ class Repository(
     private var base = Snapshot()
     private var ops: List<Op> = emptyList()
     @Volatile private var sending: String? = null
+    /** Refused for now by the last sync, and what builds on it: tried again with the next one. */
+    private var heldIds: Set<String> = emptySet()
     /** Just ticked off, but still shown in its list until the tick has been seen. */
     private var lingering: Set<String> = emptySet()
     private var fullLoadAt = 0L
@@ -153,7 +155,7 @@ class Repository(
 
     private fun use(new: AccountKey?) {
         key = new
-        opened = new?.let { SealedBackend(backend, Vault(it.bytes), device, { base }, ::serverNow, locale) }
+        opened = new?.let { SealedBackend(backend, Vault(it.bytes), it.mark, device, { base }, ::serverNow, locale) }
         mutable.update { it.copy(hasKey = new != null) }
     }
 
@@ -260,33 +262,33 @@ class Repository(
      * finishes its current date; its sub-tasks stay for the next one. It is saved at once but stays in its list for
      * [linger] ms, so that the tick can be seen.
      */
-    suspend fun complete(taskId: String, linger: Long = 0) {
+    suspend fun complete(taskId: String, linger: Long = 0) = tick(taskId, linger) { true }
+
+    /** [complete] from outside the app, where the list may be old: only if the task still has the [date] it showed. */
+    suspend fun completeOn(taskId: String, date: String?) = tick(taskId, 0) { it.due?.date == date }
+
+    private suspend fun tick(taskId: String, linger: Long, only: (Task) -> Boolean) {
         val now = clock()
-        remove(taskId, linger, deleted = false, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until ->
+        remove(taskId, linger, deleted = false, only, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until ->
             Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, until)
         }
     }
 
-    /** [complete] from outside the app, where the list may be old: only if the task still has the [date] it showed. */
-    suspend fun completeOn(taskId: String, date: String?) {
-        load()
-        val task = state.value.data.tasks.firstOrNull { it.id == currentId(taskId) } ?: return
-        if (task.due?.date == date) complete(task.id)
-    }
-
     /** Moves a task and its open sub-tasks to the trash, unless it is taken back in time. */
     suspend fun delete(taskId: String) =
-        remove(taskId, 0, deleted = true, below = { true }) { t, until -> Op.Delete(UUID.randomUUID().toString(), t.id, until) }
+        remove(taskId, 0, deleted = true, only = { true }, below = { true }) { t, until -> Op.Delete(UUID.randomUUID().toString(), t.id, until) }
 
-    /** Takes a task out of all lists, with everything below it if [below] says so, and offers "Undo". */
-    private suspend fun remove(taskId: String, linger: Long, deleted: Boolean, below: (Task) -> Boolean, op: (Task, Long) -> Op) {
+    /** Takes a task out of all lists, if [only] agrees, with everything below it if [below] says so, and offers "Undo". */
+    private suspend fun remove(
+        taskId: String, linger: Long, deleted: Boolean, only: (Task) -> Boolean, below: (Task) -> Boolean, op: (Task, Long) -> Op,
+    ) {
         load()
         val wait = undoMs()
         val until = clock() + wait
         var undo: Undo? = null
         change {
             val tasks = overlay(base, ops).tasks
-            val task = tasks.firstOrNull { it.id == currentId(taskId) } ?: return@change
+            val task = tasks.firstOrNull { it.id == currentId(taskId) }?.takeIf(only) ?: return@change
             // Sub-tasks first: if something fails in between, the parent is still there and shows what is left.
             val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until) }
             ops = ops + new
@@ -371,6 +373,10 @@ class Repository(
             val open = stored?.entryId?.takeIf { it != base.focusClosed }
             if (open != null && current?.entryId != open) endEntry(open, stored.plannedEnd ?: now)
             else if (open != null && next.entryId != open) endEntry(open, now)
+            // Worked on since it started by itself, and no sync has written that down yet.
+            if (current != null && startedAlone(current) && now > current.startedAt && data.focusView(now, device)?.own == true) {
+                entry(current, data.userId, current.startedAt, now)
+            }
             saveFocus(next, data.userId, now)
         }
     }
@@ -378,21 +384,25 @@ class Repository(
     /** Writes the session down, with a new time entry if it is at work and has none. */
     private fun Stamper.saveFocus(run: FocusRun, userId: String, startedAt: Long) {
         val tracked = run.phase == FocusPhase.WORK && run.running
-        val entry = if (tracked && run.entryId == null && userId.isNotEmpty()) UUID.randomUUID().toString() else run.entryId
-        if (entry != null && entry != run.entryId) {
-            set(TIME_ENTRY, entry, "task_id", run.taskId)
-            set(TIME_ENTRY, entry, "user_id", userId)
-            set(TIME_ENTRY, entry, "started_at", JsonPrimitive(startedAt))
-            set(TIME_ENTRY, entry, "ended_at", JsonNull)
-            set(TIME_ENTRY, entry, "device_id", device)
-            set(TIME_ENTRY, entry, "note", "")
-            set(TIME_ENTRY, entry, "created_at", JsonPrimitive(startedAt))
-            set(TIME_ENTRY, entry, "deleted_at", JsonNull)
-            set(TIME_ENTRY, entry, "focus_mode", run.mode.name.lowercase())
-            set(TIME_ENTRY, entry, "focus_session", JsonPrimitive(if (run.mode == FocusMode.POMODORO) run.cycle else 0))
-            set(TIME_ENTRY, entry, "planned_end_at", JsonPrimitive(run.plannedEnd?.let { maxOf(it, startedAt) }))
-        }
+        val entry = if (tracked && run.entryId == null && userId.isNotEmpty()) entry(run, userId, startedAt) else run.entryId
         set(PREFS, ME, FOCUS_RUN, run.copy(rev = UUID.randomUUID().toString(), entryId = entry).write())
+    }
+
+    /** A new time entry for [run]; without [to] it is still running. Returns its id. */
+    private fun Stamper.entry(run: FocusRun, userId: String, from: Long, to: Long? = null): String {
+        val id = UUID.randomUUID().toString()
+        set(TIME_ENTRY, id, "task_id", run.taskId)
+        set(TIME_ENTRY, id, "user_id", userId)
+        set(TIME_ENTRY, id, "started_at", JsonPrimitive(from))
+        set(TIME_ENTRY, id, "ended_at", to?.let { JsonPrimitive(it) } ?: JsonNull)
+        set(TIME_ENTRY, id, "device_id", device)
+        set(TIME_ENTRY, id, "note", "")
+        set(TIME_ENTRY, id, "created_at", JsonPrimitive(from))
+        set(TIME_ENTRY, id, "deleted_at", JsonNull)
+        set(TIME_ENTRY, id, "focus_mode", run.mode.name.lowercase())
+        set(TIME_ENTRY, id, "focus_session", JsonPrimitive(if (run.mode == FocusMode.POMODORO) run.cycle else 0))
+        set(TIME_ENTRY, id, "planned_end_at", JsonPrimitive(run.plannedEnd?.let { maxOf(it, from) }))
+        return id
     }
 
     private fun Stamper.endEntry(id: String, at: Long) = set(TIME_ENTRY, id, "ended_at", JsonPrimitive(at))
@@ -410,7 +420,8 @@ class Repository(
             return open != null && open != base.focusClosed && view.run.entryId != open || synced && startedAlone(view.run)
         }
         if (!due()) return
-        change(saveBase = true) {
+        var closed: String? = null
+        change {
             val view = focusView()?.takeIf { it.own } ?: return@change
             val stored = FocusRun.read(mutable.value.data.focusRun) ?: return@change
             val open = stored.entryId?.takeIf { it != base.focusClosed && it != view.run.entryId }
@@ -420,8 +431,10 @@ class Repository(
                 if (open != null) endEntry(open, stored.plannedEnd ?: stored.startedAt)
                 if (alone) saveFocus(view.run, mutable.value.data.userId, view.run.startedAt)
             }
-            if (open != null) base = base.copy(focusClosed = open)
+            closed = open
         }
+        // Only once its end is in the queue: the other way round a crash in between would leave it running for ever.
+        closed?.let { id -> change(saveBase = true) { base = base.copy(focusClosed = id) } }
     }
 
     /** A running work phase without a time entry: nobody pressed a button for it. */
@@ -435,9 +448,12 @@ class Repository(
         ops = ops + Op.Write(UUID.randomUUID().toString(), stamper.ops)
     }
 
-    /** Takes back what [AppState.undo] offers, unless it is already on its way. */
-    suspend fun undo() {
-        val undo = mutable.value.undo ?: return
+    /**
+     * Takes back what [AppState.undo] offers, unless it is already on its way. [expected]: one of its changes, if the
+     * button may be older than what is offered now.
+     */
+    suspend fun undo(expected: String? = null) {
+        val undo = mutable.value.undo?.takeIf { expected == null || expected in it.opIds } ?: return
         var restored: String? = null
         change {
             if (sending !in undo.opIds && ops.any { it.opId in undo.opIds }) {
@@ -493,8 +509,10 @@ class Repository(
         return syncLock.withLock {
             mutable.update { it.copy(syncing = true) }
             var problem: Problem? = null
+            var complete = false
+            val before = base.cursor
             try {
-                try {
+                complete = try {
                     exchange(full)
                 } catch (e: ApiError) {
                     if (e.code != ENCRYPTED) throw e
@@ -510,34 +528,34 @@ class Repository(
                 mutable.update { it.copy(syncing = false, problem = problem) }
             }
             if (mutable.value.halted) return@withLock problem == null
-            if (problem == null) saved { settleFocus(synced = true) }
+            // A phase that began by itself may long be over elsewhere: that is only known once everything is read.
+            if (problem == null) saved { settleFocus(synced = complete) }
             // Ticked off a moment ago and not sent yet so that "Undo" still works, or added while the lists were loading.
-            val next = ops.minOfOrNull { it.notBefore }
-            if (problem == null && next != null) syncSoon(maxOf(0, next - clock()) + 200)
+            val next = ops.filterNot { it.opId in heldIds }.minOfOrNull { it.notBefore }
+            if (problem == null && !complete && base.cursor != before) syncSoon()
+            else if (problem == null && next != null) syncSoon(maxOf(0, next - clock()) + 200)
             problem == null
         }
     }
 
-    private suspend fun exchange(full: Boolean) {
+    /** True once the watch has read everything the server has. */
+    private suspend fun exchange(full: Boolean): Boolean {
         val all = full || base.syncedAt == 0L || clock() - fullLoadAt >= FULL_LOAD_MS
         // A new task must not go out readable only because the watch has missed that the account is encrypted now.
-        val me = if (all || base.encrypted || ops.any { it is Op.Create || it is Op.AddLine }) backend.me() else null
-        if (me != null && !mayGoOn(me)) return
-        push()
-        pull(me.takeIf { all })
+        val me = if (all || base.encrypted || key != null || ops.any { it is Op.Create || it is Op.AddLine }) backend.me() else null
+        if (me != null && !mayGoOn(me)) return false
+        if (!push(checked = me != null)) return false
+        return pull(me.takeIf { all })
     }
 
     /** False while the watch lacks the key of an encrypted account, or if the account should no longer be one. */
     private suspend fun mayGoOn(me: Me): Boolean {
         val key = key
         val keySet = if (key != null && me.encrypted) backend.keySet() else null
-        val off = key != null && keySet == null
+        val off = if (me.encrypted) key != null && keySet == null else key != null || base.encrypted
         if (off != mutable.value.encryptionOff) mutable.update { it.copy(encryptionOff = off) }
         if (off) return false
-        if (!me.encrypted) {
-            if (base.encrypted) change(saveBase = true) { base = base.copy(encrypted = false) }
-            return true
-        }
+        if (!me.encrypted) return true
         if (key != null && keySet?.createdAt == key.since) {
             // New tasks carry the user's id.
             if (!base.encrypted || base.userId != me.id) change(saveBase = true) { base = base.copy(encrypted = true, userId = me.id) }
@@ -580,35 +598,60 @@ class Repository(
     /** The user knows that the account is no longer encrypted. */
     suspend fun goOnUnencrypted() {
         syncLock.withLock {
-            change(saveBase = true) { base = base.copy(encrypted = false, syncedAt = 0) }
+            change(saveBase = true) { base = base.copy(encrypted = false, syncedAt = 0, personal = emptySet(), personalKey = "") }
             replaceKey(null)
             mutable.update { it.copy(encryptionOff = false) }
         }
         syncSoon()
     }
 
-    private suspend fun push() {
+    /** Sends what is waiting. [checked]: [mayGoOn] has just been asked. False if it said no. */
+    private suspend fun push(checked: Boolean): Boolean {
         val tried = HashSet<String>()
+        val held = ArrayList<Op>()
+        var safe = checked
         while (true) {
             var op: Op? = null
             stateLock.withLock {
-                op = ops.firstOrNull { it.notBefore <= clock() && it.opId !in tried }
+                heldIds = waitingFor(held)
+                op = ops.firstOrNull { it.notBefore <= clock() && it.opId !in tried && it.opId !in heldIds }
                 sending = op?.opId
             }
-            val next = op ?: return
+            val next = op ?: return true
             try {
-                send(next)
-            } catch (e: ApiError) {
-                // Encrypted is not the fault of this change either: it stays.
-                if (e.signedOut || e.temporary || e.code == ENCRYPTED) throw e
-                log("Refused: ${next::class.simpleName} ${e.code}", e)
-                refuse(next)
+                // Added while the others were on their way.
+                if (!safe && (next is Op.Create || next is Op.AddLine)) safe = mayGoOn(backend.me()) || return false
+                try {
+                    send(next)
+                } catch (e: ApiError) {
+                    // Encrypted is not the fault of this change either: it stays.
+                    if (e.signedOut || e.temporary || e.code == ENCRYPTED) throw e
+                    log("Refused: ${next::class.simpleName} ${e.code}", e)
+                    if (e.held) held += next else refuse(next)
+                }
             } finally {
                 sending = null
             }
             tried += next.opId
         }
     }
+
+    /** The ids of [held] and of everything that must not overtake them. */
+    private fun waitingFor(held: List<Op>): Set<String> {
+        if (held.isEmpty()) return emptySet()
+        val tasks = held.mapNotNullTo(HashSet()) { it.onTask }
+        return held.flatMap { split(ops, it).first }.plus(ops.filter { it.onTask in tasks }).mapTo(HashSet()) { it.opId }
+    }
+
+    /** The task on the server that this changes. */
+    private val Op.onTask: String?
+        get() = when (this) {
+            is Op.Patch -> taskId
+            is Op.Complete -> taskId
+            is Op.Skip -> taskId
+            is Op.Delete -> taskId
+            is Op.Create, is Op.AddLine, is Op.Write -> null
+        }
 
     private suspend fun send(op: Op) {
         when (op) {
@@ -654,36 +697,55 @@ class Repository(
     }
 
     private suspend fun sendWrite(op: Op.Write, again: Boolean = true) {
-        val answer = content.write(device, base.cursor, endOther(op.changes) + op.changes)
-        if (again && CLOCK_SKEW in answer.rejected.values) {
-            // The clock of the watch was wrong when this was done. It counts from now on.
+        val end = endOther(op.changes)
+        val answer = content.write(device, base.cursor, (listOfNotNull(end) + op.changes).sortedBy { it.ts })
+        if (again && CLOCK_SKEW in answer.rejected.values && answer.serverTime > 0) {
             var new = op
             change(saveBase = true) {
+                val before = base.serverOffset
                 base = base.seen(answer.serverTime, 0)
-                val ts = maxOf(answer.serverTime, base.lastStamp + 1)
-                new = op.copy(changes = op.changes.map { if (answer.rejected[it.id] == CLOCK_SKEW) it.copy(ts = ts) else it })
-                ops = ops.map { if (it.opId == op.opId) new else it }
+                val latest = answer.serverTime + MAX_AHEAD_MS
+                val newest = op.changes.maxOf { it.ts }
+                // As much as the clock was wrong; "now" if that does not explain it.
+                val delta = (base.serverOffset - before).takeIf { newest + it <= latest } ?: (answer.serverTime - newest)
+                new = op.moved(delta)
+                // Others that are waiting were stamped by the same clock.
+                ops = ops.map {
+                    if (it.opId == op.opId) new else if (it is Op.Write && it.changes.any { c -> c.ts > latest }) it.moved(delta) else it
+                }
             }
             return sendWrite(new, again = false)
         }
-        if (answer.rejected.isNotEmpty()) log("Not taken: " + op.changes.filter { it.id in answer.rejected }.map { "${it.entity}.${it.field} ${answer.rejected[it.id]}" })
+        val (refused, taken) = op.changes.partition { it.id in answer.rejected }
+        if (refused.isNotEmpty()) log("Not taken: " + refused.map { "${it.entity}.${it.field} ${answer.rejected[it.id]}" })
+        val (later, lost) = refused.partition { held(answer.rejected.getValue(it.id)) }
         // The server does not send back what came from here, so what it took is kept.
         change(saveBase = true) {
-            val taken = op.changes.filter { it.id !in answer.rejected }
-            base = overlay(base, listOf(op.copy(changes = taken))).copy(lastStamp = maxOf(base.lastStamp, taken.maxOfOrNull { it.ts } ?: 0))
-            ops = ops.filterNot { it.opId == op.opId }
+            base = overlay(base, listOf(op.copy(changes = taken))).copy(
+                lastStamp = maxOf(base.lastStamp, (taken + listOfNotNull(end)).maxOfOrNull { it.ts } ?: 0),
+                refused = if (lost.isEmpty() || base.refused.any { it.title.isEmpty() }) base.refused else base.refused + Refused(op.opId, ""),
+                // Ended here already: stopping the session must not make it longer again.
+                focusClosed = end?.entityId?.takeIf { id -> op.changes.any { it.entityId == id } } ?: base.focusClosed,
+            )
+            ops = if (later.isEmpty()) ops.filterNot { it.opId == op.opId } else ops.map { if (it.opId == op.opId) op.copy(changes = later) else it }
         }
+        if (later.isNotEmpty()) throw ApiError(400, answer.rejected.getValue(later.first().id), "")
     }
 
-    /** An account has one running time entry at most: whatever else runs ends where a new one of [changes] starts. */
-    private suspend fun endOther(changes: List<SyncOp>): List<SyncOp> {
-        val new = changes.lastOrNull { it.entity == TIME_ENTRY && it.field == "started_at" } ?: return emptyList()
-        val start = (new.value as? JsonPrimitive)?.longOrNull ?: return emptyList()
-        val other = content.runningEntry() ?: return emptyList()
-        // Started later: then it is this one that has to end, and the device with the other one takes care of that.
-        if (other.id == new.entityId || other.startedAt > start) return emptyList()
-        if (changes.any { it.entityId == other.id && it.field == "ended_at" }) return emptyList()
-        return listOf(SyncOp(UUID.randomUUID().toString(), TIME_ENTRY, other.id, "ended_at", JsonPrimitive(start), new.ts, device))
+    /**
+     * An account has one running time entry at most, the one that started last: ends the other one where that starts,
+     * whether it is the new one in [changes] or the one the server has.
+     */
+    private suspend fun endOther(changes: List<SyncOp>): SyncOp? {
+        val new = changes.lastOrNull { it.entity == TIME_ENTRY && it.field == "started_at" } ?: return null
+        val started = RunningEntry(new.entityId, (new.value as? JsonPrimitive)?.longOrNull ?: return null)
+        val other = content.runningEntry()?.takeIf { it.id != started.id } ?: return null
+        val last = maxOf(started, other, compareBy({ it.startedAt }, { it.id }))
+        val first = if (last === started) other else started
+        val waiting = changes + ops.flatMap { (it as? Op.Write)?.changes.orEmpty() }
+        if (waiting.any { it.entityId == first.id && it.field == "ended_at" && it.value != JsonNull }) return null
+        val ts = if (first === started) new.ts + 1 else new.ts
+        return SyncOp(UUID.randomUUID().toString(), TIME_ENTRY, first.id, "ended_at", JsonPrimitive(last.startedAt), ts, device)
     }
 
     /** Follows the clock of the server and the latest stamp in its answer. */
@@ -717,13 +779,16 @@ class Repository(
             }
         }
         val task = (ops.firstOrNull { it.opId == op.opId } as? Op.Create ?: return).task
-        val created = content.create(task, op.opId)
+        val answer = content.create(task, op.opId)
+        val created = answer.task
         change(saveBase = true) {
             val moved = (base.moved + (op.tempId to created.id)).entries.toList().takeLast(MAX_MOVED).associate { it.key to it.value }
             base = base.copy(tasks = base.tasks.filterNot { it.id == created.id } + created, moved = moved)
             // What was sent counts: after a lost answer the server's task may have moved on already.
             val made = created.copy(due = task.due ?: created.due, recurrence = task.recurrence ?: created.recurrence)
             ops = withDates(replaceId(ops.filterNot { it.opId == op.opId }, op.tempId, created.id), made)
+            if (answer.later.isNotEmpty()) ops = ops + Op.Write(UUID.randomUUID().toString(), answer.later)
+            if (answer.lost) base = base.copy(refused = base.refused + Refused(op.opId, task.title))
         }
         moved[op.tempId] = created.id
     }
@@ -735,7 +800,7 @@ class Repository(
         val id = try {
             content.createLabel(name, key)
         } catch (e: ApiError) {
-            if (e.signedOut || e.temporary) throw e
+            if (e.signedOut || e.temporary || e.held) throw e
             // Created elsewhere in the meantime?
             content.labels().named() ?: throw e
         }
@@ -771,8 +836,8 @@ class Repository(
 
     private fun titleOf(taskId: String) = base.tasks.firstOrNull { it.id == taskId }?.title.orEmpty()
 
-    /** [me]: loads what rarely changes too. */
-    private suspend fun pull(me: Me?) {
+    /** [me]: loads what rarely changes too. True if nothing is left to read. */
+    private suspend fun pull(me: Me?): Boolean {
         val at = clock()
         val c = now()
         // Enough for this week whatever day it starts on, plus a day for the account's day start.
@@ -790,11 +855,17 @@ class Repository(
                 // In shared projects others tick off tasks too; that is not this user's progress.
                 done = done.filter { it.by == null || it.by == new.userId },
                 syncedAt = at,
-            )
+            ).withOwn()
         }
         if (me != null) fullLoadAt = at
-        pullChanges()
-        refreshViews()
+        return pullChanges().also { refreshViews() }
+    }
+
+    /** Remembers which projects are certainly not shared, see [Snapshot.personal]. */
+    private fun Snapshot.withOwn(): Snapshot {
+        val mark = key?.mark ?: return this
+        val found = opened?.own?.toSet().orEmpty()
+        return copy(personalKey = mark, personal = if (personalKey == mark) personal + found else found)
     }
 
     /** What rarely changes, as a change to the snapshot. */
@@ -818,8 +889,11 @@ class Repository(
         }
     }
 
-    /** Preferences, today's focus and the timer exist only in the account's change log; read on from where we were. */
-    private suspend fun pullChanges() {
+    /**
+     * Preferences, today's focus and the timer exist only in the account's change log; read on from where we were.
+     * False if there is more.
+     */
+    private suspend fun pullChanges(): Boolean {
         repeat(MAX_CHANGE_PAGES) {
             val page = backend.changes(device, base.cursor)
             if (base.generation.isNotEmpty() && page.generation != base.generation && base.cursor != 0L) {
@@ -831,8 +905,9 @@ class Repository(
                 base = page.ops.fold(base, Snapshot::with).seen(page.serverTime, page.newest)
                     .copy(cursor = page.cursor, generation = page.generation, shared = page.shared ?: base.shared)
             }
-            if (!page.hasMore) return
+            if (!page.hasMore) return true
         }
+        return false
     }
 
     private suspend fun refreshViews() {
@@ -924,6 +999,7 @@ internal fun draft(line: String, parsed: Parsed, defaults: Task): Draft {
         due = f.due ?: defaults.due.takeIf { f.start == null },
         deadline = f.deadline ?: defaults.deadline,
         start = f.start ?: defaults.start,
+        startTime = if (f.start != null) f.startTime else defaults.startTime,
         evening = f.evening || defaults.evening,
         dayPart = f.dayPart,
         energy = f.energy,

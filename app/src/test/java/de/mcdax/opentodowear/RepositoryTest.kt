@@ -394,6 +394,11 @@ class RepositoryTest {
         assertTrue(repo.state.value.locked)
         server.encrypted = false
         server.refuse = null
+        // Only the user may say that texts go out readable from now on.
+        repo.sync()
+        assertTrue(repo.state.value.encryptionOff)
+        assertEquals(1, repo.state.value.pending)
+        repo.goOnUnencrypted()
         assertTrue(repo.sync())
         assertFalse(repo.state.value.data.encrypted)
         assertEquals(1, server.tasks.single().priority)
@@ -543,6 +548,63 @@ class RepositoryTest {
         assertTrue(repo.sync())
         assertEquals(emptyList<String>(), repo.focus())
         assertEquals(0, repo.state.value.pending)
+        assertNotNull("the user hears of it", repo.state.value.refused)
+    }
+
+    @Test
+    fun `what a limit holds back stays and does not hold up the rest`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"), Task("b", title = "b")))
+        val repo = repository(server)
+        repo.sync()
+        server.refuse = "patch a" to ApiError(400, "limit_storage", "")
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.edit("b", setOf(Field.PRIORITY)) { it.copy(priority = 2) }
+        repo.delete("a")
+        testScheduler.advanceTimeBy(UNDO_MS)
+        assertTrue(repo.sync())
+        assertEquals("deleting it must not come first", listOf("patch b [PRIORITY]"), server.calls)
+        assertEquals(2, repo.state.value.pending)
+        assertNull(repo.state.value.refused)
+        // Not again and again: only with the next sync there is a reason for.
+        testScheduler.advanceTimeBy(60_000)
+        val before = server.asked
+        testScheduler.advanceTimeBy(600_000)
+        assertEquals(before, server.asked)
+        server.refuse = null
+        assertTrue(repo.sync())
+        assertEquals(listOf("patch b [PRIORITY]", "patch a [PRIORITY]", "delete a"), server.calls)
+        assertEquals(0, repo.state.value.pending)
+    }
+
+    @Test
+    fun `fields a limit holds back are sent later, the others are kept`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.setFocus("a", true)
+        server.answers += { ops -> Written(mapOf(ops.last().id to "limit_storage")) }
+        assertTrue(repo.sync())
+        assertEquals(1, server.written.size)
+        assertEquals(1, repo.state.value.pending)
+        assertEquals(listOf("a"), repo.focus())
+        assertTrue(repo.sync())
+        assertEquals(2, server.written.map { it.id }.toSet().size)
+        assertEquals(0, repo.state.value.pending)
+        assertNull(repo.state.value.refused)
+    }
+
+    @Test
+    fun `undo from outside only takes back what it was offered for`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"), Task("b", title = "b")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.complete("a")
+        val first = repo.state.value.undo!!.opIds.last()
+        repo.complete("b")
+        repo.undo(first)
+        assertTrue(repo.titles.isEmpty())
+        repo.undo(repo.state.value.undo!!.opIds.last())
+        assertEquals(listOf("b"), repo.titles)
     }
 
     /** The time entries as the server has them after everything it was sent: id to field to value. */
@@ -648,6 +710,90 @@ class RepositoryTest {
         assertEquals(listOf(FocusPhase.DONE, EndKind.COMPLETE, 120_000L, "b"), listOf(run.phase, run.ended?.kind, run.ended?.workedMs, run.ended?.taskId))
         repo.sync()
         assertTrue(server.entries().values.none { it["ended_at"] == "null" })
+    }
+
+    @Test
+    fun `of two running entries the one that started last goes on`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.FLOWTIME)
+        // Started elsewhere while this watch was offline.
+        server.running = RunningEntry("other", start + 5_000)
+        testScheduler.advanceTimeBy(60_000)
+        repo.sync()
+        val mine = server.entries().entries.single { it.key != "other" }
+        assertEquals("${start + 5_000}", mine.value["ended_at"])
+        assertNull(server.entries()["other"])
+        // Ending the session here does not make it longer again.
+        repo.focus { run, now, _ -> run?.stop(now) }
+        repo.sync()
+        assertEquals("${start + 5_000}", server.entries().getValue(mine.key)["ended_at"])
+    }
+
+    @Test
+    fun `a wrong clock is put right in the times of the timer too`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.COUNTDOWN, 10)
+        val real = start - 3_600_000
+        server.answers += { ops -> Written(ops.associate { it.id to CLOCK_SKEW }, serverTime = real) }
+        assertTrue(repo.sync())
+        val entry = server.entries().values.single()
+        assertEquals(listOf("$real", "${real + 600_000}"), listOf(entry["started_at"], entry["planned_end_at"]))
+        assertEquals(listOf(real, real), server.runs().single().let { listOf(it.startedAt, it.resumedAt) })
+        assertEquals(600_000L, repo.focusView()!!.run.remaining(repo.serverNow()))
+    }
+
+    @Test
+    fun `work that started by itself counts even if it is paused before any sync`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.POMODORO)
+        repo.sync()
+        testScheduler.advanceTimeBy(35 * 60_000)
+        repo.focus { run, now, _ -> run?.pause(now) }
+        repo.sync()
+        val times = server.entries().values.map { it["started_at"] to it["ended_at"] }
+        val m = 60_000
+        assertEquals(listOf("$start" to "${start + 25 * m}", "${start + 30 * m}" to "${start + 35 * m}"), times)
+    }
+
+    @Test
+    fun `work does not start by itself before everything is read`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.POMODORO)
+        repo.sync()
+        testScheduler.advanceTimeBy(31 * 60_000)
+        // Somewhere behind these may be the end of the session.
+        repeat(100) { server.pages += Changes(emptyList(), 2L + it, "g", true) }
+        repo.sync()
+        assertEquals(1, server.entries().size)
+        server.pages.clear()
+        repo.sync()
+        repo.sync()
+        assertEquals(2, server.entries().size)
+    }
+
+    @Test
+    fun `the end of a phase is not lost if the storage is full at that moment`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val store = MemoryStore()
+        val repo = repository(server, store, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.COUNTDOWN, 10)
+        repo.sync()
+        testScheduler.advanceTimeBy(3_600_000)
+        store.full = true
+        runCatching { repo.settleFocus() }
+        store.full = false
+        repo.settleFocus()
+        repo.sync()
+        assertEquals("${start + 600_000}", server.entries().values.single()["ended_at"])
     }
 
     @Test

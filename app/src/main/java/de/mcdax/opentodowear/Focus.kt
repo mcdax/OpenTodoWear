@@ -94,6 +94,12 @@ data class FocusRun(
     /** When this phase is over if nobody touches it. */
     val plannedEnd: Long? get() = if (!active || resumedAt == null || plannedMs == null) null else resumedAt + plannedMs - accumulatedMs
 
+    /**
+     * What a button outside the app was made for. It is there longer than the phase it belongs to, and must not touch
+     * the next one. [rev] alone is not enough: a phase that starts by itself writes nothing down.
+     */
+    val mark: String get() = "$rev/$phase/$startedAt/$resumedAt"
+
     /** The time to show: what is left, what has passed if there is no end, what was worked once it is over. */
     fun shown(now: Long): Long = when {
         phase == FocusPhase.DONE -> ended?.workedMs ?: 0

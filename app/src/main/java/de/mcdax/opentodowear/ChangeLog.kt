@@ -2,10 +2,14 @@ package de.mcdax.opentodowear
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.math.abs
 
 /*
  * The server's change log ("sync"): every field of every entry with the time it was set, the latest one counts. Tasks
@@ -91,6 +95,27 @@ internal class Stamper(val ts: Long, val device: String) {
 
     fun set(entity: String, id: String, field: String, value: String) = set(entity, id, field, JsonPrimitive(value))
 }
+
+/**
+ * The same change [delta] milliseconds later, after the clock of the watch turned out to be wrong: its stamps, and the
+ * times inside that this clock gave. A time read from the server is right already.
+ */
+internal fun Op.Write.moved(delta: Long): Op.Write = copy(changes = changes.map { c ->
+    fun fix(at: Long) = if (abs(at - c.ts) < abs(at - (c.ts + delta))) at + delta else at
+    fun fix(value: JsonElement?) = (value as? JsonPrimitive)?.longOrNull?.let { JsonPrimitive(fix(it)) }
+    fun JsonObject.fixed(vararg names: String) = JsonObject(this + names.mapNotNull { n -> fix(get(n))?.let { n to it } })
+    val value = when {
+        c.entity == TIME_ENTRY && c.field in ENTRY_TIMES -> fix(c.value) ?: c.value
+        c.field == "focus_run" -> runCatching { AppJson.parseToJsonElement((c.value as JsonPrimitive).content).jsonObject }.getOrNull()?.let { run ->
+            val ended = (run["ended"] as? JsonObject)?.let { mapOf("ended" to it.fixed("at", "runStartedAt")) }.orEmpty()
+            JsonPrimitive(JsonObject(run.fixed("startedAt", "resumedAt") + ended).toString())
+        } ?: c.value
+        else -> c.value
+    }
+    c.copy(ts = c.ts + delta, value = value)
+})
+
+private val ENTRY_TIMES = setOf("started_at", "created_at", "ended_at", "planned_end_at")
 
 /** The clock of the server as far as it matters: small differences are the time the answer took. */
 internal fun serverOffset(serverTime: Long, now: Long): Long = (serverTime - now).takeIf { it > 2_000 || it < -2_000 } ?: 0

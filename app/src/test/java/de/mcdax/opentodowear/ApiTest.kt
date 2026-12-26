@@ -259,7 +259,7 @@ class ApiTest {
         val draft = draft("", parsed, Task(""))
         assertEquals(listOf("brandnew"), draft.newLabels)
 
-        val made = real.create(draft.task, "key-$day-${System.nanoTime()}")
+        val made = real.create(draft.task, "key-$day-${System.nanoTime()}").task
         assertEquals(1, made.priority)
         real.patch(made.id, setOf(Field.DUE, Field.DEADLINE), made.copy(due = null, deadline = day.toString()))
         assertEquals(listOf(null, day.toString()), real.task(made.id).let { listOf(it.due, it.deadline) })
@@ -267,7 +267,7 @@ class ApiTest {
         assertTrue(real.openTasks().none { it.id == made.id })
         assertTrue(real.doneSince(day.toString(), "UTC").any { it.id == made.id })
 
-        val series = real.create(Task("", title = "Daily", due = Due(day.toString()), recurrence = "every day"), "key-${System.nanoTime()}")
+        val series = real.create(Task("", title = "Daily", due = Due(day.toString()), recurrence = "every day"), "key-${System.nanoTime()}").task
         real.completeOccurrence(series.id, day.toString(), System.currentTimeMillis())
         assertEquals(day.plusDays(1).toString(), real.task(series.id).due?.date)
         val again = assertThrows(ApiError::class.java) { runBlocking { real.completeOccurrence(series.id, day.toString(), System.currentTimeMillis()) } }

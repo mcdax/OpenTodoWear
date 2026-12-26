@@ -94,6 +94,12 @@ class FilterTest {
     }
 
     @Test
+    fun `a list of completed tasks is not shown as an empty one`() {
+        for (query in listOf("completed", "!completed & today", "#Home | completed"))
+            assertThrows(query, NotOnWatch::class.java) { tasksOf(SavedView("v", query = query), context, emptyList(), Locale.ENGLISH) }
+    }
+
+    @Test
     fun `a filter shows its tasks in its own order`() {
         val some = listOf(
             Task("a", title = "Zebra", due = Due("2026-11-05"), priority = 2, position = 3.0, createdAt = 1),

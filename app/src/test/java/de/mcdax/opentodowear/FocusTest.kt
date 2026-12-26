@@ -83,6 +83,19 @@ class FocusTest {
     }
 
     @Test
+    fun `a button outside the app belongs to the phase it was shown for`() {
+        val both = prefs("focus_auto_start" to "both")
+        val run = pomodoro(both).copy(rev = "r")
+        val rest = run.at(26 * m, both)
+        val work = run.at(31 * m, both)
+        // Neither writes anything down, so they have the same rev.
+        assertEquals(4, setOf(run.mark, rest.mark, work.mark, run.pause(m).mark).size)
+        assertEquals("the clock alone changes nothing", rest.mark, run.at(27 * m, both).mark)
+        assertEquals(FocusPhase.WORK, run.at(26 * m, standard).pressed(FocusReceiver.START, 27 * m, standard)?.phase)
+        assertEquals("already under way", null, run.pressed(FocusReceiver.START, m, standard))
+    }
+
+    @Test
     fun `an open-ended session earns a break by its length and can move to another task`() {
         val run = startFocus(null, "t", FocusMode.FLOWTIME, null, 0, standard)
         assertEquals(FocusPhase.WORK, run.at(500 * m, standard).phase)

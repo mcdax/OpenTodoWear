@@ -116,7 +116,7 @@ abstract class WristTile : TileService() {
                 mainSlot = { main(progress) },
                 bottomSlot = {
                     if (undo != null) iconEdgeButton(
-                        onClick = tap(TasksTile.UNDO),
+                        onClick = tap(TasksTile.undoId(undo.opIds.last())),
                         modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
                         iconContent = { icon(UNDO_ICON) },
                     ) else iconEdgeButton(
@@ -218,7 +218,7 @@ abstract class WristTile : TileService() {
  * so every layout has ids of its own and each of them counts once: a repeating task must not be ticked off twice.
  */
 internal object Taps {
-    private const val LAST = "last"
+    private const val USED = "used"
 
     fun id(what: String) = "$PREFIX${System.currentTimeMillis()}|$what"
 
@@ -227,11 +227,19 @@ internal object Taps {
 
     @Synchronized
     fun isNew(context: Context, id: String): Boolean {
-        val at = id.removePrefix(PREFIX).substringBefore('|').toLongOrNull()?.takeIf { id.startsWith(PREFIX) } ?: return false
+        if (madeAt(id) == null) return false
         val prefs = context.getSharedPreferences("taps", Context.MODE_PRIVATE)
-        if (id == prefs.getString(LAST, null) || System.currentTimeMillis() - at > MAX_AGE_MS) return false
-        return prefs.edit().putString(LAST, id).commit()
+        val used = use(id, prefs.getStringSet(USED, null).orEmpty(), System.currentTimeMillis()) ?: return false
+        return prefs.edit().putStringSet(USED, used).commit()
     }
+
+    /** [used] with [id] in it and without what is too old to come again; null if the tap does not count. */
+    fun use(id: String, used: Set<String>, now: Long): Set<String>? {
+        fun current(id: String) = madeAt(id)?.let { now - it <= MAX_AGE_MS } == true
+        return if (id in used || !current(id)) null else used.filterTo(HashSet(), ::current).apply { add(id) }
+    }
+
+    private fun madeAt(id: String): Long? = id.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.substringBefore('|')?.toLongOrNull()
 
     private const val PREFIX = "tap|"
 
@@ -245,7 +253,10 @@ class TasksTile : WristTile() {
 
     override suspend fun tapped(repo: Repository, id: String) {
         val what = Taps.what(id) ?: return
-        repo.saved { if (what == UNDO) repo.undo() else done(what)?.let { (task, date) -> repo.completeOn(task, date) } }
+        repo.saved { 
+            val undo = undoOf(what)
+            if (undo != null) repo.undo(undo) else done(what)?.let { (task, date) -> repo.completeOn(task, date) }
+        }
     }
 
     override fun MaterialScope.main(progress: Progress): LayoutElement {
@@ -278,8 +289,13 @@ class TasksTile : WristTile() {
     }
 
     companion object {
-        internal const val UNDO = "undo"
+        private const val UNDO = "undo:"
         private const val CIRCLE_DP = 42f
+
+        /** Names the change: the button may still be there when "Undo" already means the next one. */
+        internal fun undoId(opId: String) = UNDO + opId
+
+        internal fun undoOf(id: String): String? = id.takeIf { it.startsWith(UNDO) }?.removePrefix(UNDO)
 
         /** Names the date as well: the tile may be older than a change made elsewhere. */
         internal fun doneId(task: Task) = "${task.due?.date.orEmpty()}|${task.id}"
