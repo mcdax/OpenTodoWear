@@ -37,7 +37,8 @@ or in a VPN.
 The code on the watch opens a page that comes directly from the watch, over your Wi-Fi. No other server is involved.
 The page encrypts what you type with a key that is only in the code. This protects against someone listening in on the
 Wi-Fi. It does not protect against someone who can change the traffic in it: use this only in a Wi-Fi you trust, or
-sign in on the watch. The watch serves the page only while the code is on screen.
+sign in on the watch. The watch serves the page only while the code is on screen,
+for five minutes at most.
 
 ## Voice input
 

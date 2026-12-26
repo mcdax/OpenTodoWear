@@ -5,13 +5,16 @@ itself; there is no phone app. All Kotlin files are in `app/src/main/java/de/mcd
 [AGENTS.md](AGENTS.md).
 
 ```
-screens, tiles, complications  ──read──▶  Repository.state  ◀──load──  files/snapshot.json
+screens, tiles, complications  ──read──▶  Repository.state  ◀──load──  snapshot.json
           │                                     ▲
           └──────── change ──▶ Repository ──────┘ applied at once
                                    │
                                    ▼
-                            files/queue.json  ──in order──▶  Api  ──▶  OpenTodo server
+                            queue.json  ──in order──▶  Api  ──▶  OpenTodo server
 ```
+
+Both files are in `files/accounts/<key>/`, one folder per account (server and user). Changes of one account can therefore
+never reach another one.
 
 ## Layers
 
@@ -37,17 +40,21 @@ screens, tiles, complications  ──read──▶  Repository.state  ◀──l
 ## How a change travels
 
 1. A screen calls `Repository`, which turns the change into an `Op`, writes the queue and applies it to the state.
-2. The queue is sent in order. No connection: it stays and is sent later, also with the app closed.
+2. The queue is sent in order; what can still be undone is passed over and sent later. No connection: it stays and is sent later, also with the app closed.
 3. The server refuses a change for good: it is dropped and noted in the snapshot, the lists are loaded again and a
    dialog says so, after a restart if need be.
 4. Whenever the lists are loaded, the changes still queued are applied on top of them.
 
-Nothing is shown as done before it is written to the queue; if that fails, a dialog says so. A new task keeps the same
+Nothing is shown as done before it is written to the queue, not even the tick in the circle; if writing fails, a
+dialog says so. A queue that cannot be read is set aside as `queue.unreadable.json`, a dialog says so, and it is taken
+up again at a later start if it can be read then. A new task keeps the same
 `Idempotency-Key` and content however often it is sent, so a lost answer never creates it twice.
 
-Signing in as somebody else while changes are waiting asks first, since they belong to the other account.
+Signing in as somebody else while changes are waiting asks first: the other account's folder is deleted once the new
+account is stored.
 
-Ticking off waits seven seconds before it is sent, so "Undo" needs no request.
+Ticking off waits before it is sent, so "Undo" needs no request: seven seconds, or longer if the accessibility
+settings of the watch ask for more time.
 
 "Add task" sends the text to the server's own parser, so that dates, `#project`, `@label` and `p1` mean the same as
 in the web app. Without a connection the text is kept and read by the server later.

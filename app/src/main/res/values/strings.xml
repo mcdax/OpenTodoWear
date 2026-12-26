@@ -81,7 +81,7 @@
     <string name="sign_in_phone">Sign in on phone</string>
     <string name="sign_in_watch">Sign in on watch</string>
     <string name="server">Server</string>
-    <string name="server_example">example.com</string>
+    <string name="server_example">example.net</string>
     <string name="email">E-mail</string>
     <string name="password">Password</string>
     <string name="api_token">API token</string>

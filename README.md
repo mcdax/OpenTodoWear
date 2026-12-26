@@ -18,7 +18,7 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
   so it understands the same as in the web app, in the same languages. Check and change the result before saving.
 - **Change tasks:** date and time, deadline, priority; add sub-tasks. "Tomorrow", "Next week" and "Postpone" are one tap
-  away. Name, description, project and labels can be set while adding a task.
+  away. Name, description and project can be set while adding a task, labels by saying or typing `@label`.
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
 - **Two tiles:** progress of the day, and daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
@@ -52,12 +52,13 @@ Updates install over it the same way and keep everything.
 ```
 
 Release builds are signed with the key named in `local.properties` (`signing.storeFile`, `signing.storePassword`,
-`signing.keyAlias`, `signing.keyPassword`), otherwise with the debug key.
+`signing.keyAlias`, `signing.keyPassword`) or in the environment (`SIGNING_STORE_FILE`, `SIGNING_STORE_PASSWORD`,
+`SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`), otherwise with the debug key.
 
 ## Tests
 
 - **Unit tests:** `./gradlew testDebugUnitTest`. They run with lint and the build on every push to a pull
-  request ([Tests](.github/workflows/tests.yml)).
+  request ([Tests](.github/workflows/tests.yml)). Pull requests that only change documentation need no tests.
 - **Emulator tests:** a maintainer comments `/test` on a pull request. The app then runs on Wear OS 7, 5, 4 and 3, on
   Android 11 without Wear OS and on a round display, against a throwaway OpenTodo server: signing in from the phone,
   ticking off, undo, repeating tasks, adding, changing, filters, offline use, signing out. The full run is required
