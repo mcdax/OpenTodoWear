@@ -248,14 +248,22 @@ def stored_lists():
         return None
 
 
+def online():
+    """Whether Android has a network. "ip route" does not tell: Wear OS 3 keeps a route of its mobile data when offline."""
+    return "none" not in sh("dumpsys connectivity | grep -m 1 'Active default network'")
+
+
 def connect():
-    """Emulators do not always join their virtual Wi-Fi by themselves (Wear OS 5 and later): asks until they have."""
+    """Emulators do not always join their virtual Wi-Fi by themselves (Wear OS 5 and later): asks until they have. Wear OS
+    5 lets only root ask. Mobile data stays off, so that there is only this one network."""
+    join = "cmd wifi connect-network AndroidWifi open"
+    sh("svc data disable")
     for attempt in range(6):
         if attempt and attempt % 2 == 0:  # asking alone did not help
             sh("svc wifi disable; sleep 3")
-        sh("svc wifi enable; cmd wifi connect-network AndroidWifi open >/dev/null 2>&1; true")
+        sh(f"svc wifi enable; ({join} || su 0 {join}) >/dev/null 2>&1; true")
         for _ in range(8):
-            if sh("ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && echo up; true").strip():
+            if online() and sh("ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && echo up; true").strip():
                 return
             time.sleep(1)
     print("the emulator has no network", flush=True)

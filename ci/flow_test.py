@@ -79,7 +79,7 @@ def network(on):
     sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
     if on:
         screens.connect()
-    wait_for("the network to come back" if on else "the network to go", lambda: bool(sh("ip route").strip()) == on, 30)
+    wait_for("the network to come back" if on else "the network to go", lambda: screens.online() == on, 30)
 
 
 def today(days=0):
