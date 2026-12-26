@@ -1,0 +1,99 @@
+package de.mcdax.wristlist
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import java.time.Duration
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.concurrent.TimeUnit
+
+/**
+ * Syncing while the app is closed: about every half hour with a connection, once more for changes left over when the
+ * app is closed, and a redraw of tiles and complications when the day changes.
+ */
+object BackgroundSync {
+    private const val PERIODIC = "sync"
+    private const val SEND = "send"
+    private const val NEW_DAY = "day"
+    internal const val KEY_NEW_DAY = "newDay"
+
+    private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    fun schedule(context: Context) {
+        val work = WorkManager.getInstance(context)
+        if (SettingsStore.get(context).flow.value.backgroundSync) {
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(online).build()
+            work.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+        } else {
+            work.cancelUniqueWork(PERIODIC)
+        }
+        scheduleNewDay(context)
+    }
+
+    /** One run shortly after the account's day starts: "Today" shows other tasks then, connection or not. */
+    fun scheduleNewDay(context: Context) {
+        val repo = Session.get(context).repository.value ?: return
+        val wait = untilNewDay(ZonedDateTime.now(ZoneId.systemDefault()), repo.state.value.data.prefs.dayStart)
+        val request = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setInitialDelay(wait.toMillis(), TimeUnit.MILLISECONDS)
+            .setInputData(androidx.work.workDataOf(KEY_NEW_DAY to true))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(NEW_DAY, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    /** Sends what is still waiting as soon as there is a connection. */
+    fun sendLater(context: Context) {
+        val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online)
+            .setInitialDelay(UNDO_MS + 500, TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(context).enqueueUniqueWork(SEND, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    fun cancel(context: Context) {
+        val work = WorkManager.getInstance(context)
+        listOf(PERIODIC, SEND, NEW_DAY).forEach(work::cancelUniqueWork)
+    }
+}
+
+/** Time until one minute after the next day start. */
+internal fun untilNewDay(now: ZonedDateTime, dayStart: String): Duration {
+    val start = parseTime(dayStart) ?: LocalTime.MIDNIGHT
+    val today = now.toLocalDate().atTime(start).atZone(now.zone)
+    val next = if (today > now) today else now.toLocalDate().plusDays(1).atTime(start).atZone(now.zone)
+    return Duration.between(now, next).plusMinutes(1)
+}
+
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val repo = Session.get(applicationContext).repository.value ?: return Result.success()
+        repo.load()
+        if (inputData.getBoolean(BackgroundSync.KEY_NEW_DAY, false)) {
+            Surfaces.update(applicationContext)
+            BackgroundSync.scheduleNewDay(applicationContext)
+            return Result.success()
+        }
+        val done = repo.sync()
+        // The periodic run comes back by itself; only unsent changes are worth another attempt before that.
+        return if (!done && repo.state.value.pending > 0 && runAttemptCount < 5) Result.retry() else Result.success()
+    }
+}
+
+/** An update of the app or a changed clock moves the start of the next day. */
+class ScheduleReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action !in setOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) return
+        if (Session.get(context).repository.value == null) return
+        BackgroundSync.schedule(context)
+        Surfaces.update(context)
+    }
+}

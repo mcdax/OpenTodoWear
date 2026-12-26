@@ -1,0 +1,122 @@
+package de.mcdax.wristlist
+
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.net.InetSocketAddress
+import java.time.LocalDate
+
+class ApiTest {
+    private var status = 200
+    private var body = "{}"
+    private val requests = ArrayList<String>()
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/") { x ->
+            requests += "${x.requestMethod} ${x.requestURI} ${x.requestHeaders.getFirst("Authorization")} ${x.requestBody.readBytes().decodeToString()}"
+            if (status == 302) x.responseHeaders.add("Location", "http://127.0.0.1:${address.port}/elsewhere")
+            x.sendResponseHeaders(status, 0)
+            x.responseBody.use { it.write(body.toByteArray()) }
+        }
+        start()
+    }
+    private val api = Api("http://127.0.0.1:${server.address.port}/todo/".toHttpUrl(), "secret")
+
+    @After fun stop() = server.stop(0)
+
+    @Test
+    fun `calls go below the server's own path and carry the token`() = runBlocking {
+        body = """{"projects":[{"id":"p","name":"Home","unknown":1}]}"""
+        assertEquals(listOf(Project("p", "Home")), api.projects())
+        assertEquals(listOf("GET /todo/api/v1/projects Bearer secret "), requests)
+    }
+
+    @Test
+    fun `only changed fields are sent, and an empty date is sent as null`() = runBlocking {
+        api.patch("a b", setOf(Field.DUE), Task("a b", title = "x", priority = 1))
+        assertEquals("""PATCH /todo/api/v1/tasks/a%20b Bearer secret {"due":null,"recurrence":null}""", requests.single())
+        assertEquals("""{"deadline":"2026-01-02","priority":2}""", patchBody(setOf(Field.DEADLINE, Field.PRIORITY), Task("", priority = 2, deadline = "2026-01-02")).toString())
+        assertEquals(
+            """{"title":"T","project_id":"p","due":{"date":"2026-01-02","time":"09:00"},"labels":["l"]}""",
+            createBody(Task("new-1", title = "T", projectId = "p", due = Due("2026-01-02", "09:00"), labels = listOf("l"))).toString().replace(""","priority":4""", ""),
+        )
+    }
+
+    @Test
+    fun `errors keep the server's code, a foreign page is recognised`() {
+        status = 400
+        body = """{"error":{"code":"not_an_occurrence","message":"no"}}"""
+        val e = assertThrows(ApiError::class.java) { runBlocking { api.projects() } }
+        assertEquals("not_an_occurrence", e.code)
+        assertTrue(!e.temporary && !e.signedOut)
+        body = "<html>Sign in to the hotel Wi-Fi</html>"
+        assertThrows(NotOpenTodo::class.java) { runBlocking { api.projects() } }
+        status = 502
+        assertTrue(assertThrows(ApiError::class.java) { runBlocking { api.projects() } }.temporary)
+    }
+
+    @Test
+    fun `the token does not follow a redirect`() {
+        status = 302
+        assertThrows(Exception::class.java) { runBlocking { api.projects() } }
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `addresses`() {
+        fun url(s: String) = serverAddress(s).getOrNull()?.toString()
+        fun problem(s: String) = (serverAddress(s).exceptionOrNull() as? AddressException)?.problem
+        assertEquals("https://todo.example.com/", url(" todo.example.com/ "))
+        assertEquals("https://example.com/todo", url("https://example.com/todo"))
+        assertEquals("http://192.168.1.5:8080/", url("http://192.168.1.5:8080"))
+        assertEquals("http://nas:8080/", url("http://nas:8080"))
+        assertEquals(AddressProblem.INSECURE, problem("http://todo.example.com"))
+        assertEquals(AddressProblem.INSECURE, problem("http://172.32.0.1"))
+        assertEquals(AddressProblem.INVALID, problem("https://user:pw@example.com"))
+        assertEquals(AddressProblem.INVALID, problem("not an address"))
+        assertEquals(AddressProblem.INVALID, problem(""))
+    }
+
+    /**
+     * Against a real server: OPENTODO_URL=http://localhost:8080 with the account of ci/seed_server.py. Shows that
+     * the server still behaves the way the app relies on.
+     */
+    @Test
+    fun `real server`() = runBlocking {
+        val url = System.getenv("OPENTODO_URL").orEmpty()
+        assumeTrue(url.isNotEmpty())
+        val account = (signIn(url, "demo@example.com", "wristlist-demo") as SignInStep.Done).account
+        val real = Api(account.server, account.token)
+        assertEquals("Demo", real.me().name)
+        val day = LocalDate.now()
+
+        val parsed = real.parse("Dentist tomorrow 3pm p1 @brandnew", day.toString(), "10:00")
+        assertEquals("Dentist", parsed.title)
+        assertEquals(Due(day.plusDays(1).toString(), "15:00"), parsed.fields.due?.copy(tz = null))
+        val draft = draft("", parsed, Task(""))
+        assertEquals(listOf("brandnew"), draft.newLabels)
+
+        val made = real.create(draft.task, "key-$day-${System.nanoTime()}")
+        assertEquals(1, made.priority)
+        real.patch(made.id, setOf(Field.DUE, Field.DEADLINE), made.copy(due = null, deadline = day.toString()))
+        assertEquals(listOf(null, day.toString()), real.task(made.id).let { listOf(it.due, it.deadline) })
+        real.complete(made.id, System.currentTimeMillis())
+        assertTrue(real.openTasks().none { it.id == made.id })
+        assertTrue(real.doneSince(day.toString(), "UTC").any { it.id == made.id })
+
+        val series = real.create(Task("", title = "Daily", due = Due(day.toString()), recurrence = "every day"), "key-${System.nanoTime()}")
+        real.completeOccurrence(series.id, day.toString(), System.currentTimeMillis())
+        assertEquals(day.plusDays(1).toString(), real.task(series.id).due?.date)
+        val again = assertThrows(ApiError::class.java) { runBlocking { real.completeOccurrence(series.id, day.toString(), System.currentTimeMillis()) } }
+        assertEquals("not_an_occurrence", again.code)
+        real.skipOccurrence(series.id, day.plusDays(1).toString())
+        assertEquals(day.plusDays(2).toString(), real.task(series.id).due?.date)
+        real.complete(series.id, System.currentTimeMillis())
+        Unit
+    }
+}

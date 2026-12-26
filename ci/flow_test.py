@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""End-to-end test: drives the debug build on an emulator from outside and checks the result on the server.
+
+Usage: flow_test.py <adb serial> <apk> <server> [step names, comma-separated]
+<server> is the freshly seeded OpenTodo server (ci/demo_server.sh) as this machine sees it, e.g.
+http://localhost:8080. Needs Node for the sign-in from the phone (ci/phone.mjs). Every step prints ok or FAIL; a
+failed step leaves flow-fail-<step>.png and does not stop the others. With step names only those run, signed in
+through the debug build's extras.
+Checks use the UI tree (uiautomator dump) and the server's API, never screenshots.
+"""
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import screens  # noqa: E402
+from screens import PKG, sh, start_app, tap_text, wait_for  # noqa: E402
+from seed_server import EMAIL, PASSWORD, Api  # noqa: E402
+
+SERIAL, APK, SERVER = sys.argv[1:4]
+ONLY = set(filter(None, sys.argv[4].split(","))) if len(sys.argv) > 4 else set()
+STEPS = []
+UNDO_SECONDS = 7  # UNDO_MS in Repository.kt: a task ticked off is sent only after this
+
+api = Api(SERVER)
+
+
+def step(f):
+    STEPS.append(f)
+    return f
+
+
+def shown(pattern, timeout=15):
+    """Waits until a text or content description on screen matches."""
+    try:
+        return wait_for(f"{pattern!r} on screen", lambda: screens.node_bounds(pattern), timeout)
+    except RuntimeError as e:
+        raise RuntimeError(f"{e}; on screen: {screens.visible_texts(screens.ui_dump())}") from e
+
+
+def gone(pattern, timeout=10):
+    wait_for(f"{pattern!r} still on screen", lambda: screens.node_bounds(pattern) is None, timeout)
+
+
+def size():
+    return tuple(map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]))
+
+
+def tap(pattern):
+    tap_text(pattern, size())
+
+
+def tasks():
+    """All tasks of the demo account on the server by title, completed ones included. A completed date of a repeating
+    task is a task of its own with the same title: the open one counts."""
+    return {t["title"]: t for t in sorted(api.call("GET", "/tasks")["tasks"], key=lambda t: not t.get("completed_at"))}
+
+
+def on_server(title, check, timeout=30):
+    """Waits until the server's copy of a task passes check()."""
+    try:
+        return wait_for(title, lambda: (t := tasks().get(title)) and check(t) and t, timeout)
+    except RuntimeError as e:
+        raise RuntimeError(f"{e}; on the server: {tasks().get(title)}") from e
+
+
+def open_app(extras=""):
+    """A fresh start; extras of the debug build open a page (MainActivity.kt)."""
+    sh(f"am force-stop {PKG}")
+    start_app(extras)
+
+
+def network(on):
+    """Airplane mode: Wear OS turns Wi-Fi that was only switched off back on after a few seconds."""
+    sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
+    if on:
+        screens.connect()
+    wait_for("the network to come back" if on else "the network to go", lambda: bool(sh("ip route").strip()) == on, 30)
+
+
+def today(days=0):
+    """The emulator's date: that is the one the app counts from."""
+    return (dt.date.fromisoformat(sh("date +%F").strip()) + dt.timedelta(days=days)).isoformat()
+
+
+# --- Steps, in this order. Each starts the app itself. ---
+
+@step
+def phone_sign_in():
+    """The code's address serves the page; a wrong password is reported, the right one signs the watch in."""
+    def address():
+        found = re.findall(r"sign-in page: (\S+)", sh(f"logcat -d -s {screens.LOG}"))
+        return found[-1] if found else None
+
+    def send(password):
+        values = {"server": screens.device_url(SERVER), "email": EMAIL, "password": password}
+        node = subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone.mjs"), SERIAL, url,
+                               json.dumps(values)], capture_output=True, text=True, timeout=120)
+        if node.returncode:
+            raise RuntimeError(node.stderr.strip()[-600:])
+        return json.loads(node.stdout)
+
+    screens.connect()
+    sh("logcat -c")
+    open_app()
+    tap("^Sign in on phone$")
+    url = wait_for("address of the page", address, 60)
+    shown("^Scan with phone$")
+    answer = send("wrong")
+    if answer["state"] != "error" or "wrong" not in answer.get("message", ""):
+        raise RuntimeError(f"answer to a wrong password: {answer}")
+    answer = send(PASSWORD)
+    if answer["state"] != "done":
+        raise RuntimeError(f"answer to the right password: {answer}")
+    shown("^Inbox$", 30)
+
+
+@step
+def tick_off_and_undo():
+    """A task ticked off leaves the list; "Undo" brings it back and the server never hears of it."""
+    open_app()
+    tap("^Today$")
+    shown("^Overdue$")
+    tap("^Complete “Send invoice to Alex”$")
+    # At once and without scrolling: the button is only there for a few seconds.
+    x1, y1, x2, y2 = shown("^Undo$")
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    gone("^Undo$")
+    shown("^Send invoice to Alex$")
+    time.sleep(UNDO_SECONDS + 3)
+    if tasks()["Send invoice to Alex"].get("completed_at"):
+        raise RuntimeError("completed on the server in spite of the undo")
+
+
+@step
+def tick_off():
+    open_app("--es list TODAY")
+    tap("^Complete “Send invoice to Alex”$")
+    gone("^Send invoice to Alex$")
+    on_server("Send invoice to Alex", lambda t: t.get("completed_at"))
+
+
+@step
+def tick_off_repeating():
+    """A repeating task moves on to its next date instead of being completed."""
+    open_app("--es list TODAY")
+    before = tasks()["Water the plants"]["due"]["date"]
+    tap("^Complete “Water the plants”$")
+    gone("^Water the plants$")
+    on_server("Water the plants", lambda t: not t.get("completed_at") and t["due"]["date"] > before)
+
+
+@step
+def add_task():
+    """The text is read by the server: date, time and priority are shown before and stored after saving."""
+    open_app("--es add 1 --es line 'Buy milk tomorrow 6pm p1'")
+    shown("^Buy milk$", 30)
+    tap("^Save$")
+    task = on_server("Buy milk", lambda t: True)
+    due = task["due"]
+    if (task["priority"], due["date"], due.get("time")) != (1, today(1), "18:00"):
+        raise RuntimeError(f"stored as {task}")
+
+
+@step
+def change_task():
+    """Date and priority of a task, from the list and back with a swipe."""
+    open_app("--es list INBOX")
+    tap("^Compare phone plans$")
+    tap("^Priority$")
+    tap("^Priority 2$")
+    tap("^Date$")
+    tap("^Tomorrow$")
+    on_server("Compare phone plans", lambda t: t["priority"] == 2 and (t.get("due") or {}).get("date") == today(1))
+    shown("^Priority 2$")  # the open page follows the change
+    time.sleep(1)
+    if has_swipe():
+        # Slow: the library decides by how far the page has moved, and a debug build on an emulator drops frames.
+        screens.run_step(["swipe", 0.15, 0.5, 0.93, 0.5, 1000], size())
+    else:
+        sh("input keyevent BACK")
+    shown("^Inbox$")
+
+
+def has_swipe():
+    """Swiping back is the app's own gesture on Wear OS; plain Android has the back key instead."""
+    return "android.hardware.type.watch" in sh("pm list features")
+
+
+@step
+def filter_opens():
+    """A filter that is not a favourite is evaluated by the server when it is opened."""
+    open_app("--es route browse/FILTERS")
+    tap("^Errands$")
+    shown("^Pick up the parcel$", 30)
+
+
+@step
+def offline():
+    """Without a connection the lists stay, a change waits, survives the end of the app and is sent later."""
+    open_app("--es list INBOX")
+    shown("^Inbox$")
+    network(False)
+    try:
+        tap("^Complete “Gift idea for Kim”$")
+        gone("^Gift idea for Kim$")
+        time.sleep(UNDO_SECONDS + 2)
+        open_app()
+        tap("^Offline, 1 change waiting$")
+        if tasks()["Gift idea for Kim"].get("completed_at"):
+            raise RuntimeError("the emulator still has a connection")
+        open_app("--es list INBOX")
+        shown("^Inbox$")
+        if screens.node_bounds("^Gift idea for Kim$"):
+            raise RuntimeError("the task is back after a restart")
+    finally:
+        network(True)
+    time.sleep(8)
+    open_app()
+    on_server("Gift idea for Kim", lambda t: t.get("completed_at"), 60)
+
+
+@step
+def sign_out():
+    """Signing out removes the watch's token from the server and its lists from the watch."""
+    tokens = len(api.call("GET", "/tokens")["tokens"])
+    open_app("--es route settings")
+    tap("^Sign out$")
+    shown(r"^Sign out\?$")
+    # The confirming button of the dialog has only an icon: the right one of the two.
+    buttons = clickable_right()
+    sh(f"input tap {buttons[0]} {buttons[1]}")
+    shown("^Sign in on phone$")
+    wait_for("token still on the server", lambda: len(api.call("GET", "/tokens")["tokens"]) == tokens - 1, 20)
+    if screens.stored_lists():
+        raise RuntimeError("the lists are still stored on the watch")
+
+
+def clickable_right():
+    """Centre of the rightmost button on screen."""
+    nodes = re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screens.ui_dump())
+    x1, y1, x2, y2 = max((tuple(map(int, n)) for n in nodes), key=lambda b: b[0])
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def crashed():
+    log = sh("logcat -d -b crash")
+    return PKG in log and log[-1500:]
+
+
+def main():
+    screens.SERIAL = SERIAL
+    api.call("POST", "/auth/login", {"email": EMAIL, "password": PASSWORD})
+    chosen = [s for s in STEPS if not ONLY or s.__name__ in ONLY]
+    if ONLY - {s.__name__ for s in STEPS}:
+        sys.exit(f"unknown steps; known: {', '.join(s.__name__ for s in STEPS)}")
+    screens.prepare(APK)
+    sh("logcat -b crash -c")
+    if ONLY and "phone_sign_in" not in ONLY:
+        screens.sign_in(SERVER)
+    failed = 0
+    for f in chosen:
+        start = time.monotonic()
+        try:
+            f()
+            if trace := crashed():
+                sh("logcat -b crash -c")
+                raise RuntimeError(f"the app crashed:\n{trace}")
+            print(f"ok   {f.__name__} ({time.monotonic() - start:.0f} s)", flush=True)
+        except Exception as e:  # noqa: BLE001 - reported, the next step starts afresh
+            failed += 1
+            print(f"FAIL {f.__name__} ({time.monotonic() - start:.0f} s): {e}", flush=True)
+            with open(f"flow-fail-{f.__name__}.png", "wb") as image:
+                image.write(screens.screencap())
+            if f is phone_sign_in:  # the others need an account
+                screens.sign_in(SERVER)
+    print(f"\n{len(chosen) - failed} passed, {failed} failed")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

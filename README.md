@@ -1,0 +1,75 @@
+# Wristlist for OpenTodo
+
+A standalone Wear OS app for the tasks on your [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server: see
+what is due, tick it off, and add tasks by voice. It needs no phone app; the watch talks to your server itself.
+
+**Try it:** download the APK from the [latest release](https://github.com/mcdax/wristlist/releases/latest) and see
+[Install](#install).
+
+Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
+
+<!-- screenshots -->
+
+## Features
+
+- **Lists:** Inbox, Today with what is overdue, Upcoming, your favourites, and all projects, labels and filters.
+- **Tick off** with the circle in front of a task. "Undo" stays for a few seconds. Repeating tasks move on to their
+  next date.
+- **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
+  so it understands the same as in the web app, in the same languages. Check and change the result before saving.
+- **Change tasks:** name, date and time, deadline, priority, project, description, sub-tasks. "Tomorrow", "Next week"
+  and "Postpone" are one tap away.
+- **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
+- **Two tiles:** progress of the day, and daily and weekly goal.
+- **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
+- **Sign in on the phone:** scan the code on the watch and type the password on the phone. The page comes from the
+  watch itself, no other server is involved. Two-factor codes and API tokens work too.
+- English and German; five accent colours; no analytics, no tracking.
+
+Not possible on the watch: comments, reminders, assigning tasks, and creating projects, labels or filters. If your
+account uses end-to-end encryption, the app says so: it cannot read encrypted texts.
+
+## Install
+
+You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.29) that the watch can reach.
+
+1. On the watch, turn on the developer options (in the settings under "About", tap the build or software
+   version seven times), then
+   "ADB debugging" and "Wireless debugging".
+2. Pair a computer with [adb](https://developer.android.com/tools/adb) with it: `adb pair <address>` and
+   `adb connect <address>`, both shown under "Wireless debugging".
+3. `adb install wristlist-<version>.apk`
+
+Updates install over it the same way and keep everything.
+
+`https://` is required, except for servers in the home network.
+
+## Build
+
+```sh
+./gradlew assembleDebug    # JDK 21 and the Android SDK
+```
+
+Release builds are signed with the key named in `local.properties` (`signing.storeFile`, `signing.storePassword`,
+`signing.keyAlias`, `signing.keyPassword`), otherwise with the debug key.
+
+## Tests
+
+- **Unit tests:** `./gradlew testDebugUnitTest`. They run with lint and the build on every push to a pull
+  request ([Tests](.github/workflows/tests.yml)).
+- **Emulator tests:** a maintainer comments `/test` on a pull request. The app then runs on Wear OS 7, 5, 4 and 3, on
+  Android 11 without Wear OS and on a round display, against a throwaway OpenTodo server: signing in from the phone,
+  ticking off, undo, repeating tasks, adding, changing, filters, offline use, signing out. The full run is required
+  before merging; `/test wear-os-7` runs one job as a quick check.
+- **Screenshots:** `/screens` posts before/after collages of every screen in [`ci/screens.json`](ci/screens.json) on
+  several watch sizes; `/screens lists` takes one group. Adding a screen is one entry in that file.
+- **Warm-up caches:** the [warm-up workflow](.github/workflows/warm-up.yml) stores booted emulators and the "before"
+  screenshots of `main`, so that `/test` and `/screens` start faster.
+- **Pull requests from forks** get the same checks. Jobs that run their code have read-only access and no secrets.
+
+Which test a change needs: [CONTRIBUTING.md](CONTRIBUTING.md). How it is built: [architecture.md](architecture.md).
+What happens with your data: [privacy policy](docs/privacy.md).
+
+## License
+
+AGPL-3.0-or-later, see [LICENSE](LICENSE).

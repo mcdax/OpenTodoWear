@@ -1,0 +1,116 @@
+package de.mcdax.wristlist
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.MaterialTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** Choice between the phone, where typing is easy, and the watch. */
+@Composable
+internal fun WelcomeScreen(onPhone: () -> Unit, onWatch: () -> Unit) {
+    val name = stringResource(R.string.app_name)
+    val what = stringResource(R.string.welcome)
+    val phone = stringResource(R.string.sign_in_phone)
+    val watch = stringResource(R.string.sign_in_watch)
+    Page {
+        title(name)
+        note(what)
+        button(phone, icon = R.drawable.ic_phone, colors = { ButtonDefaults.buttonColors() }, onClick = onPhone)
+        button(watch, icon = R.drawable.ic_keyboard, onClick = onWatch)
+    }
+}
+
+/** Server, e-mail and password (or an API token) typed on the watch. */
+@Composable
+internal fun SignInScreen(session: Session, onDone: (Account) -> Unit) {
+    var server by rememberSaveable { mutableStateOf(session.accounts.lastServer.removePrefix("https://").removeSuffix("/")) }
+    var email by rememberSaveable { mutableStateOf(session.accounts.lastEmail.takeIf { '@' in it }.orEmpty()) }
+    // Not saved: a password does not belong in the system's saved state.
+    var password by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var withToken by rememberSaveable { mutableStateOf(false) }
+    var code by remember { mutableStateOf<SignInStep.Code?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<SignInError?>(null) }
+    val scope = rememberCoroutineScope()
+    val texts = rememberTexts()
+
+    fun run(block: suspend () -> Unit) {
+        error = null
+        busy = true
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Sign-in failed", e)
+                error = signInError(e)
+                // An expired challenge cannot be answered any more: back to the password.
+                if (e is ApiError && e.status == 401 && e.code != "mfa_code_invalid") code = null
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val serverInput = rememberTextInput { server = it.filterNot(Char::isWhitespace); error = null }
+    val emailInput = rememberTextInput { email = it.filterNot(Char::isWhitespace); error = null }
+    val passwordInput = rememberTextInput { password = it; error = null }
+    val tokenInput = rememberTextInput { token = it.filterNot(Char::isWhitespace); error = null }
+    val codeInput = rememberTextInput { typed -> code?.let { step -> run { onDone(signInCode(step, typed)) } } }
+
+    val title = stringResource(R.string.sign_in)
+    val serverTitle = stringResource(R.string.server)
+    val serverExample = stringResource(R.string.server_example)
+    val emailTitle = stringResource(R.string.email)
+    val passwordTitle = stringResource(R.string.password)
+    val tokenTitle = stringResource(R.string.api_token)
+    val none = stringResource(R.string.not_set)
+    val switch = stringResource(if (withToken) R.string.use_password else R.string.use_token)
+    val signingIn = stringResource(R.string.signing_in)
+    val codeTitle = stringResource(R.string.code)
+    val codeWhy = stringResource(R.string.code_why)
+    val problem = error?.let(texts::error)
+    val red = MaterialTheme.colorScheme.error
+
+    if (code != null) {
+        Page {
+            title(codeTitle)
+            note(if (busy) signingIn else problem ?: codeWhy, "state", red.takeIf { problem != null && !busy })
+            button(codeTitle, key = "code", icon = R.drawable.ic_keyboard, enabled = !busy, colors = { ButtonDefaults.buttonColors() }) { codeInput.type(codeTitle) }
+        }
+        return
+    }
+    val ready = server.isNotEmpty() && if (withToken) token.isNotEmpty() else email.isNotEmpty() && password.isNotEmpty()
+    Page(edge = {
+        EdgeAction(title, enabled = ready && !busy) {
+            run {
+                if (withToken) onDone(signInToken(server, token))
+                else when (val step = signIn(server, email, password)) {
+                    is SignInStep.Done -> onDone(step.account)
+                    is SignInStep.Code -> code = step
+                }
+            }
+        }
+    }) {
+        title(title)
+        if (busy) note(signingIn, "state") else if (problem != null) note(problem, "state", red)
+        button(serverTitle, icon = R.drawable.ic_server, value = server.ifEmpty { serverExample }, enabled = !busy) { serverInput.type(serverTitle) }
+        if (withToken) {
+            button(tokenTitle, icon = R.drawable.ic_key, value = if (token.isEmpty()) none else "••••••••", enabled = !busy) { tokenInput.type(tokenTitle) }
+        } else {
+            button(emailTitle, icon = R.drawable.ic_mail, value = email.ifEmpty { none }, enabled = !busy) { emailInput.type(emailTitle) }
+            button(passwordTitle, icon = R.drawable.ic_key, value = if (password.isEmpty()) none else "••••••••", enabled = !busy) { passwordInput.type(passwordTitle) }
+        }
+        button(switch, key = "switch", colors = { ButtonDefaults.childButtonColors() }, enabled = !busy) { withToken = !withToken; error = null }
+    }
+}

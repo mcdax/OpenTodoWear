@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="{{lang}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{page_title}}</title>
+<style>
+  :root { --bg: #f6f6f7; --card: #fff; --text: #1b1c1f; --soft: #62656c; --line: #c9ccd2; --accent: #c8354a; --bad: #b3261e }
+  @media (prefers-color-scheme: dark) { :root { --bg: #101113; --card: #1d1f22; --text: #f1f2f4; --soft: #b0b4bc; --line: #43464d; --accent: #ff8a7b; --bad: #ff9a92 } }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 system-ui, sans-serif }
+  main { max-width: 26rem; margin: 0 auto; padding: 2rem 1.25rem }
+  h1 { font-size: 1.45rem; margin: 0 0 .4rem }
+  p { margin: 0 0 1.25rem; color: var(--soft) }
+  form { background: var(--card); border-radius: 1rem; padding: 1.25rem }
+  label { display: block; margin-bottom: 1rem; font-size: .9rem; color: var(--soft) }
+  input { display: block; width: 100%; margin-top: .3rem; padding: .75rem; font: inherit; font-size: 1.05rem; color: var(--text); background: transparent; border: 1px solid var(--line); border-radius: .6rem }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px }
+  button { width: 100%; padding: .85rem; font: inherit; font-weight: 600; border: 0; border-radius: .6rem; background: var(--accent); color: var(--card); cursor: pointer }
+  button:disabled { opacity: .55 }
+  button.link { background: none; color: var(--accent); font-weight: 500; margin-top: .35rem }
+  #message { color: var(--bad); margin: 0 0 1rem }
+  [hidden] { display: none !important }
+</style>
+<main>
+  <h1>{{page_title}}</h1>
+  <p id="intro">{{page_intro}}</p>
+  <form id="form">
+    <p id="message" role="alert" hidden></p>
+    <div id="account">
+      <label>{{server}}<input id="server" value="{{last_server}}" placeholder="{{server_example}}" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label class="user">{{email}}<input id="email" type="email" value="{{last_email}}" autocomplete="username" autocapitalize="none" required></label>
+      <label class="user">{{password}}<input id="password" type="password" autocomplete="current-password" required></label>
+      <label class="token" hidden>{{api_token}}<input id="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <div id="mfa" hidden>
+      <label>{{code_why}}<input id="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"></label>
+    </div>
+    <button id="go">{{sign_in}}</button>
+    <button id="switch" class="link" type="button">{{use_token}}</button>
+  </form>
+</main>
+<script id="texts" type="application/json">{{texts}}</script>
+<script>
+/* AES-128-GCM in plain JavaScript: browsers offer crypto.subtle only on https pages, and this one comes from the watch. */
+const Gcm = (() => {
+  const sbox = new Uint8Array(256)
+  for (let p = 1, q = 1, first = true; first || p !== 1; first = false) {
+    p = (p ^ (p << 1) ^ (p & 128 ? 0x11b : 0)) & 255
+    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 128) q ^= 9
+    const r = n => ((q << n) | (q >> (8 - n))) & 255
+    sbox[p] = q ^ r(1) ^ r(2) ^ r(3) ^ r(4) ^ 99
+  }
+  sbox[0] = 99
+  const twice = b => ((b << 1) ^ (b & 128 ? 0x1b : 0)) & 255
+  function expand(key) {
+    const w = new Uint8Array(176)
+    w.set(key)
+    for (let i = 16, rcon = 1; i < 176; i += 4) {
+      let t = w.slice(i - 4, i)
+      if (i % 16 === 0) { t = Uint8Array.of(sbox[t[1]] ^ rcon, sbox[t[2]], sbox[t[3]], sbox[t[0]]); rcon = twice(rcon) }
+      for (let j = 0; j < 4; j++) w[i + j] = w[i - 16 + j] ^ t[j]
+    }
+    return w
+  }
+  function block(w, input) {
+    let s = input.map((b, i) => b ^ w[i])
+    for (let round = 1; round <= 10; round++) {
+      const t = s.map((_, i) => sbox[s[(i + 4 * (i % 4)) % 16]])
+      if (round < 10) for (let c = 0; c < 16; c += 4) {
+        const [a, b, d, e] = t.slice(c, c + 4), x = a ^ b ^ d ^ e
+        t[c] = a ^ x ^ twice(a ^ b); t[c + 1] = b ^ x ^ twice(b ^ d); t[c + 2] = d ^ x ^ twice(d ^ e); t[c + 3] = e ^ x ^ twice(e ^ a)
+      }
+      s = t.map((b, i) => b ^ w[round * 16 + i])
+    }
+    return s
+  }
+  const toBig = bytes => bytes.reduce((n, b) => (n << 8n) | BigInt(b), 0n)
+  function toBytes(n) { const out = new Uint8Array(16); for (let i = 15; i >= 0; i--, n >>= 8n) out[i] = Number(n & 255n); return out }
+  function times(x, y) {
+    let z = 0n
+    for (let i = 127n; i >= 0n; i--) { if ((x >> i) & 1n) z ^= y; y = y & 1n ? (y >> 1n) ^ (0xe1n << 120n) : y >> 1n }
+    return z
+  }
+  function run(key, nonce, data, seal) {
+    const w = expand(key), h = toBig(block(w, new Uint8Array(16)))
+    const counter = n => { const c = new Uint8Array(16); c.set(nonce); new DataView(c.buffer).setUint32(12, n); return block(w, c) }
+    const out = new Uint8Array(data.length)
+    for (let i = 0; i < data.length; i += 16) { const k = counter(2 + i / 16); for (let j = i; j < Math.min(i + 16, data.length); j++) out[j] = data[j] ^ k[j - i] }
+    const cipher = seal ? out : data
+    let y = 0n
+    for (let i = 0; i < cipher.length; i += 16) { const b = new Uint8Array(16); b.set(cipher.slice(i, i + 16)); y = times(y ^ toBig(b), h) }
+    y = times(y ^ BigInt(cipher.length * 8), h) ^ toBig(counter(1))
+    return { out, tag: toBytes(y) }
+  }
+  return {
+    /** nonce | cipher text | tag */
+    seal(key, nonce, plain) {
+      const { out, tag } = run(key, nonce, plain, true)
+      return Uint8Array.of(...nonce, ...out, ...tag)
+    },
+    open(key, sealed) {
+      const { out, tag } = run(key, sealed.slice(0, 12), sealed.slice(12, -16), false)
+      if (tag.some((b, i) => b !== sealed[sealed.length - 16 + i])) throw new Error('not from the watch')
+      return out
+    },
+  }
+})()
+</script>
+<script>
+const texts = JSON.parse(document.getElementById('texts').textContent)
+const $ = id => document.getElementById(id)
+const base64 = {
+  to: bytes => btoa(String.fromCharCode(...bytes)),
+  from: text => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)),
+}
+let key = null, step = 'account', withToken = false
+try { key = base64.from(location.hash.slice(1)) } catch (e) { /* handled below */ }
+
+function message(text) { $('message').textContent = text || ''; $('message').hidden = !text }
+
+function show() {
+  document.querySelectorAll('.user').forEach(e => { e.hidden = withToken; e.querySelector('input').required = !withToken && step === 'account' })
+  document.querySelectorAll('.token').forEach(e => { e.hidden = !withToken; e.querySelector('input').required = withToken && step === 'account' })
+  $('account').hidden = step !== 'account'
+  $('server').required = step === 'account'
+  $('mfa').hidden = step !== 'code'
+  $('code').required = step === 'code'
+  $('switch').hidden = step !== 'account'
+  $('switch').textContent = withToken ? texts.use_password : texts.use_token
+}
+
+async function ask(values) {
+  const body = Gcm.seal(key, crypto.getRandomValues(new Uint8Array(12)), new TextEncoder().encode(JSON.stringify(values)))
+  const answer = await fetch('/signin', { method: 'POST', body: base64.to(body) })
+  if (!answer.ok) throw new Error(answer.status)
+  return JSON.parse(new TextDecoder().decode(Gcm.open(key, base64.from(await answer.text()))))
+}
+
+$('switch').onclick = () => { withToken = !withToken; message(); show() }
+$('form').onsubmit = async event => {
+  event.preventDefault()
+  message()
+  $('go').disabled = true
+  $('go').textContent = texts.signing_in
+  try {
+    const answer = await ask(
+      step === 'code' ? { code: $('code').value }
+        : withToken ? { server: $('server').value, token: $('token').value }
+          : { server: $('server').value, email: $('email').value, password: $('password').value })
+    if (answer.state === 'done') {
+      $('form').hidden = true
+      $('intro').textContent = texts.page_done
+      return
+    }
+    step = answer.state === 'code' ? 'code' : 'account'
+    message(answer.message)
+    show()
+    if (step === 'code') { $('code').value = ''; $('code').focus() }
+  } catch (e) {
+    message(texts.page_lost)
+  } finally {
+    $('go').disabled = false
+    $('go').textContent = texts.sign_in
+  }
+}
+if (!key || key.length !== 16) { $('form').hidden = true; $('intro').textContent = texts.page_key } else show()
+</script>
+</html>

@@ -1,0 +1,79 @@
+package de.mcdax.wristlist
+
+import android.os.Build
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import java.io.IOException
+
+/** What the server wants next after e-mail and password. */
+sealed interface SignInStep {
+    data class Done(val account: Account) : SignInStep
+
+    /** The account has a second factor: a code from the authenticator app, or a recovery code. */
+    data class Code(val server: HttpUrl, val email: String, val challenge: String) : SignInStep
+}
+
+/** Why signing in failed, for a message the user can act on. */
+enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, OTHER }
+
+internal fun signInError(e: Throwable): SignInError = when {
+    e is AddressException -> if (e.problem == AddressProblem.INSECURE) SignInError.INSECURE else SignInError.ADDRESS
+    e is NotOpenTodo -> SignInError.NOT_OPENTODO
+    e is IOException -> SignInError.OFFLINE
+    e is ApiError -> when {
+        e.code == "invalid_credentials" -> SignInError.CREDENTIALS
+        e.code == "mfa_code_invalid" -> SignInError.CODE
+        e.status == 429 -> SignInError.LOCKED
+        e.status == 401 -> SignInError.TOKEN
+        // Rejected before the password was even looked at, e.g. an e-mail address that is none.
+        e.status == 400 -> SignInError.CREDENTIALS
+        else -> SignInError.OTHER
+    }
+    else -> SignInError.OTHER
+}
+
+/**
+ * Signs in with e-mail and password. Those only open a short session in which the watch creates an API token for
+ * itself; the session is closed right after, the password is not kept.
+ */
+internal suspend fun signIn(address: String, email: String, password: String): SignInStep {
+    val server = serverAddress(address).getOrThrow()
+    val answer = request(server, "POST", "auth/login", buildJsonObject {
+        put("email", email.trim())
+        put("password", password)
+    })
+    val body = answer.body as? JsonObject ?: throw NotOpenTodo()
+    if (body.text("mfaRequired") == "true") {
+        return SignInStep.Code(server, email.trim(), body.text("challenge") ?: throw NotOpenTodo())
+    }
+    return SignInStep.Done(newToken(server, email.trim(), answer.cookie ?: throw NotOpenTodo()))
+}
+
+/** Second step of [signIn]. Six digits are a code from the app, anything else is a recovery code. */
+internal suspend fun signInCode(step: SignInStep.Code, input: String): Account {
+    val code = input.filterNot { it.isWhitespace() }
+    val answer = request(step.server, "POST", "auth/mfa", buildJsonObject {
+        put("challenge", step.challenge)
+        put(if (code.length == 6 && code.all { it.isDigit() }) "code" else "recoveryCode", code)
+    })
+    return newToken(step.server, step.email, answer.cookie ?: throw NotOpenTodo())
+}
+
+/** Signs in with an API token created in the web app; that one stays valid after signing out. */
+internal suspend fun signInToken(address: String, token: String): Account {
+    val server = serverAddress(address).getOrThrow()
+    val me = Api(server, token.trim()).me()
+    return Account(server, me.name, token.trim(), tokenId = "")
+}
+
+private suspend fun newToken(server: HttpUrl, email: String, cookie: String): Account {
+    val auth = "Cookie" to cookie
+    val answer = request(server, "POST", "tokens", buildJsonObject { put("name", "Wristlist (${Build.MODEL ?: "watch"})") }, auth).body as? JsonObject
+    val secret = answer?.text("secret") ?: throw NotOpenTodo()
+    val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
+    // Only tidying up; the token already works.
+    runCatching { request(server, "POST", "auth/logout", auth = auth) }
+    return Account(server, email, secret, id)
+}

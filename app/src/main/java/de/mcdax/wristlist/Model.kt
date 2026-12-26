@@ -1,0 +1,188 @@
+package de.mcdax.wristlist
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/*
+ * What the watch keeps of an OpenTodo account. Only the fields the app uses; everything else the server sends is
+ * ignored, so a newer server does not break the app. Dates stay strings (YYYY-MM-DD) as the server sends them:
+ * they sort correctly and an unexpected value does not make a whole list unreadable.
+ */
+
+/** For server answers and the files on the watch: unknown fields are ignored, null falls back to the default. */
+internal val AppJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    explicitNulls = false
+    encodeDefaults = false
+}
+
+@Serializable
+data class Due(val date: String, val time: String? = null, val tz: String? = null)
+
+@Serializable
+data class Task(
+    val id: String,
+    val title: String = "",
+    val description: String = "",
+    @SerialName("project_id") val projectId: String? = null,
+    @SerialName("section_id") val sectionId: String? = null,
+    @SerialName("parent_id") val parentId: String? = null,
+    /** 1 (highest) to 4 (none). */
+    val priority: Int = 4,
+    val due: Due? = null,
+    val deadline: String? = null,
+    /** "someday", a date before which the task is deferred, or null. */
+    val start: String? = null,
+    @SerialName("start_time") val startTime: String? = null,
+    val evening: Boolean = false,
+    val labels: List<String> = emptyList(),
+    val recurrence: String? = null,
+    val sector: String? = null,
+    @SerialName("assignee_id") val assigneeId: String? = null,
+    @SerialName("blocked_by") val blockedBy: List<String> = emptyList(),
+    val position: Double = 0.0,
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("completed_at") val completedAt: Long? = null,
+    @SerialName("completed_by") val completedBy: String? = null,
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+    val skipped: Boolean = false,
+)
+
+@Serializable
+data class Project(
+    val id: String,
+    val name: String = "",
+    val color: String = "",
+    val position: Double = 0.0,
+    @SerialName("parent_id") val parentId: String? = null,
+    val archived: Boolean = false,
+)
+
+@Serializable
+data class Section(
+    val id: String,
+    val name: String = "",
+    @SerialName("project_id") val projectId: String? = null,
+    val position: Double = 0.0,
+    @SerialName("archived_at") val archivedAt: Long? = null,
+)
+
+@Serializable
+data class Label(val id: String, val name: String = "", val color: String = "", val position: Double = 0.0)
+
+/** A saved filter. [kind] "dashboard" has no task list. */
+@Serializable
+data class SavedView(
+    val id: String,
+    val name: String = "",
+    val query: String = "",
+    val kind: String = "",
+    val color: String = "",
+    val pinned: Boolean = false,
+    val position: Double = 0.0,
+)
+
+/** Preferences of the account that the watch follows; they only exist in the server's change log (see [Api.changes]). */
+@Serializable
+data class AccountPrefs(
+    /** "project:<id>,label:<id>,view:<id>", in the user's order. */
+    val favourites: String = "",
+    /** "HH:MM": until then the previous day is still "today". */
+    val dayStart: String = "00:00",
+    /** system, mon, sun or sat. */
+    val weekStart: String = "system",
+)
+
+/** A completed task or a completed date of a repeating one. */
+@Serializable
+data class Done(val id: String, val at: Long)
+
+/** The last known state of the account. */
+@Serializable
+data class Snapshot(
+    val tasks: List<Task> = emptyList(),
+    val projects: List<Project> = emptyList(),
+    val sections: List<Section> = emptyList(),
+    val labels: List<Label> = emptyList(),
+    val views: List<SavedView> = emptyList(),
+    /** Completed since the start of last week. */
+    val done: List<Done> = emptyList(),
+    /** Last result of the saved filters that were opened or are favourites: task ids in the server's order. */
+    val viewTasks: Map<String, List<String>> = emptyMap(),
+    val prefs: AccountPrefs = AccountPrefs(),
+    val userId: String = "",
+    val userName: String = "",
+    /** The account leaves open sub-tasks open when their parent is completed. */
+    val keepOpenSubtasks: Boolean = false,
+    /** End-to-end encrypted account: titles arrive as cipher text, the watch cannot show them. */
+    val encrypted: Boolean = false,
+    /** Last complete load, epoch ms; 0 = never. */
+    val syncedAt: Long = 0,
+    /** Position in the server's change log for [prefs]. */
+    val cursor: Long = 0,
+    val generation: String = "",
+)
+
+/** Something done on the watch that the server does not know yet. */
+@Serializable
+sealed interface Op {
+    val opId: String
+
+    /** Not sent before this time (epoch ms), so that "Undo" can still drop it. */
+    val notBefore: Long get() = 0
+
+    /**
+     * A new task with known fields. [tempId] stands for it until the server has given it an id; [newLabels] are names
+     * of labels that may not exist yet.
+     */
+    @Serializable
+    @SerialName("create")
+    data class Create(
+        override val opId: String,
+        val tempId: String,
+        val task: Task,
+        val newLabels: List<String> = emptyList(),
+    ) : Op
+
+    /**
+     * A new task as one line the server still has to read ("Dentist tomorrow 3pm"), written while offline. The day and
+     * time it was written count, not those of sending. [task] holds the fields the list it was added to asks for.
+     */
+    @Serializable
+    @SerialName("line")
+    data class AddLine(
+        override val opId: String,
+        val tempId: String,
+        val line: String,
+        val today: String,
+        val now: String,
+        val task: Task,
+    ) : Op
+
+    /** Changed fields; those named in [fields] are taken from [task]. */
+    @Serializable
+    @SerialName("patch")
+    data class Patch(override val opId: String, val taskId: String, val fields: Set<Field>, val task: Task) : Op
+
+    /** Completes a task; [date]: the date of a repeating task this was, [at]: when it was ticked off. */
+    @Serializable
+    @SerialName("complete")
+    data class Complete(
+        override val opId: String,
+        val taskId: String,
+        val date: String? = null,
+        val at: Long,
+        override val notBefore: Long = 0,
+    ) : Op
+
+    /** Moves a repeating task on to its next date without doing it on [date]. */
+    @Serializable
+    @SerialName("skip")
+    data class Skip(override val opId: String, val taskId: String, val date: String) : Op
+}
+
+/** Fields the watch can change on an existing task. */
+@Serializable
+enum class Field { DUE, DEADLINE, PRIORITY }

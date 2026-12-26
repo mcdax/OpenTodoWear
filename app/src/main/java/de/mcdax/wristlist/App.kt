@@ -1,0 +1,177 @@
+package de.mcdax.wristlist
+
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.TimeSource
+import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.LocalTime
+
+/** Addresses of the screens; ids come from the server and are escaped. */
+internal object Routes {
+    const val HOME = "home"
+    const val SETTINGS = "settings"
+    fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
+    fun browse(what: Browse) = "browse/$what"
+    fun task(id: String) = "task/${Uri.encode(id)}"
+    fun add(ref: ListRef, parent: String? = null, line: String? = null) =
+        "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}"
+}
+
+/** [open]: a screen a tile or complication asked for; reset once it is shown. */
+@Composable
+internal fun App(session: Session, open: MutableStateFlow<String?>) {
+    val settings by session.settings.flow.collectAsState()
+    val repo by session.repository.collectAsState()
+    WristTheme(settings.accent) {
+        AppScaffold(timeText = { FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
+            val current = repo
+            if (current == null) SignInNav(session) else SignedIn(session, current, open)
+        }
+    }
+}
+
+/** The clock of a screenshot, see [FixedTime]. */
+@Composable
+private fun FixedTimeText(time: LocalTime) = TimeText(timeSource = object : TimeSource {
+    @Composable override fun currentTime() = time.toString()
+})
+
+@Composable
+private fun SignInNav(session: Session) {
+    val nav = rememberSwipeDismissableNavController()
+    SwipeDismissableNavHost(nav, startDestination = "welcome") {
+        composable("welcome") { WelcomeScreen(onPhone = { nav.navigate("phone") }, onWatch = { nav.navigate("watch") }) }
+        composable("watch") { SignInScreen(session, onDone = session::start) }
+        composable("phone") { PhoneScreen(session, onWatch = { nav.navigate("watch") }) }
+    }
+}
+
+@Composable
+private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<String?>) {
+    val nav = rememberSwipeDismissableNavController()
+    val current = repo.state.collectAsState()
+    val state by current
+    val wanted by open.collectAsState()
+    LaunchedEffect(wanted) {
+        val route = wanted ?: return@LaunchedEffect
+        nav.popBackStack(Routes.HOME, inclusive = false)
+        if (route != Routes.HOME) nav.navigate(route)
+        open.value = null
+    }
+    Box(Modifier.fillMaxSize()) {
+        AppNav(nav, session, repo, current)
+        UndoBar(state.undo, Modifier.align(Alignment.BottomCenter)) { repo.launch { repo.undo() } }
+    }
+    val refused = state.refused
+    val shown = remember(refused != null) { refused }
+    AlertDialog(
+        visible = refused != null,
+        onDismissRequest = repo::seenRefused,
+        title = { Text(stringResource(R.string.refused), textAlign = TextAlign.Center) },
+        text = { Text((refused ?: shown)?.title.orEmpty(), textAlign = TextAlign.Center) },
+        edgeButton = { AlertDialogDefaults.EdgeButton(onClick = repo::seenRefused) },
+    )
+}
+
+/**
+ * [current] and not its value: an open page keeps the content it was opened with and only follows what it reads
+ * itself.
+ */
+@Composable
+private fun AppNav(nav: NavHostController, session: Session, repo: Repository, current: State<AppState>) {
+    fun open(ref: ListRef) = nav.navigate(Routes.list(ref))
+    fun openTask(id: String) = nav.navigate(Routes.task(id))
+    SwipeDismissableNavHost(nav, startDestination = Routes.HOME) {
+        composable(Routes.HOME) {
+            HomeScreen(
+                repo, current.value, rememberTransformingLazyColumnState(),
+                onAdd = { nav.navigate(Routes.add(ListRef(ListKind.INBOX))) },
+                onList = ::open,
+                onBrowse = { nav.navigate(Routes.browse(it)) },
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+                onSignIn = { nav.navigate("signin") },
+            )
+        }
+        composable("browse/{what}") { entry ->
+            BrowseScreen(repo, current.value, Browse.valueOf(entry.arguments?.getString("what") ?: Browse.PROJECTS.name), ::open)
+        }
+        composable("list/{kind}?id={id}") { entry ->
+            val ref = entry.ref()
+            ListScreen(repo, current.value, ref, rememberTransformingLazyColumnState(), ::openTask, onAdd = { nav.navigate(Routes.add(ref)) })
+        }
+        composable("task/{id}") { entry ->
+            TaskScreen(
+                repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState(),
+                onTask = ::openTask,
+                onAddSubtask = { nav.navigate(Routes.add(ListRef(ListKind.INBOX), parent = it)) },
+                onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
+            )
+        }
+        composable("add/{kind}?id={id}&parent={parent}&line={line}") { entry ->
+            val parent = entry.arguments?.getString("parent")?.takeIf { it.isNotEmpty() }
+            val line = entry.arguments?.getString("line")?.takeIf { it.isNotEmpty() }
+            AddScreen(repo, current.value, entry.ref(), parent, line, onDone = { nav.popBackStack() })
+        }
+        composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState()) }
+        // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.
+        composable("signin") { SignInScreen(session, onDone = session::start) }
+    }
+}
+
+private fun androidx.navigation.NavBackStackEntry.ref() = ListRef(
+    ListKind.entries.firstOrNull { it.name == arguments?.getString("kind") } ?: ListKind.TODAY,
+    arguments?.getString("id").orEmpty(),
+)
+
+/** "Undo" for a few seconds after ticking off, above whatever screen is shown. */
+@Composable
+private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: () -> Unit) {
+    AnimatedVisibility(undo != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+        Box(
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black, Color.Black))).padding(top = 18.dp, bottom = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompactButton(
+                onClick = onUndo,
+                icon = { Icon(painterResource(R.drawable.ic_undo), contentDescription = null, Modifier.size(16.dp)) },
+            ) { Text(stringResource(R.string.undo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}

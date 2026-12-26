@@ -1,0 +1,4 @@
+# These see passwords: the maintainer reviews every change.
+/app/src/main/assets/signin.html @mcdax
+/app/src/main/java/de/mcdax/wristlist/PhoneSignIn.kt @mcdax
+/app/src/main/java/de/mcdax/wristlist/SignIn.kt @mcdax
