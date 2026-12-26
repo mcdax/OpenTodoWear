@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -105,6 +106,7 @@ sealed interface Row {
 
 /** Headings; the UI turns them into words. */
 sealed interface Title {
+    data object Focus : Title
     data object Overdue : Title
     data object Today : Title
     data object Evening : Title
@@ -154,10 +156,11 @@ private fun MutableList<Row>.group(title: Title, items: List<Row.Item>) {
 }
 
 /**
- * Today: overdue tasks first, then today's by time, then This Evening, then those that wait for another task.
- * [me]: tasks assigned to somebody else are left out.
+ * Today: today's [focus] first, whatever its dates, then overdue tasks, then today's by time, then This Evening, then
+ * those that wait for another task. [me]: tasks assigned to somebody else are left out.
  */
-internal fun todayRows(tasks: List<Task>, clock: Clock, me: String): List<Row> {
+internal fun todayRows(tasks: List<Task>, clock: Clock, me: String, focus: List<Task> = emptyList()): List<Row> {
+    val chosen = focus.mapTo(HashSet()) { it.id }
     val open = tasks.mapTo(HashSet()) { it.id }
     val names = tasks.associate { it.id to it.title }
     val today = clock.today
@@ -168,7 +171,7 @@ internal fun todayRows(tasks: List<Task>, clock: Clock, me: String): List<Row> {
     val evening = ArrayList<Task>()
     val waiting = ArrayList<Task>()
     for (t in tasks) {
-        if (t.assigneeId != null && me.isNotEmpty() && t.assigneeId != me) continue
+        if (t.id in chosen || t.assigneeId != null && me.isNotEmpty() && t.assigneeId != me) continue
         val planned = t.planned(clock)?.date
         val deadline = parseDate(t.deadline)
         val started = parseDate(t.start)?.let { it <= today && !t.deferred(clock) } == true
@@ -184,10 +187,11 @@ internal fun todayRows(tasks: List<Task>, clock: Clock, me: String): List<Row> {
         }
     }
     return buildList {
+        group(Title.Focus, flatRows(focus, names))
         group(Title.Overdue, flatRows(early.sortedWith(order), names))
         val current = flatRows(now.sortedWith(order), names)
         // A heading only where there is something to tell apart.
-        if (early.isEmpty()) addAll(current) else group(Title.Today, current)
+        if (isEmpty()) addAll(current) else group(Title.Today, current)
         group(Title.Evening, flatRows(evening.sortedWith(order), names))
         group(Title.Waiting, flatRows(waiting.sortedWith(order), names))
     }
@@ -240,6 +244,13 @@ internal fun labelRows(tasks: List<Task>, labelId: String): List<Row> {
     return flatRows(tasks.filter { labelId in it.labels }.sortedWith(listOrder), names)
 }
 
+/** Priority 1 and 2, sooner ones first. */
+internal fun importantRows(tasks: List<Task>, clock: Clock, me: String): List<Row> {
+    val names = tasks.associate { it.id to it.title }
+    val order = compareBy<Task> { it.priority }.thenBy(nullsLast()) { it.planned(clock) }.then(listOrder)
+    return flatRows(tasks.filter { it.priority <= 2 && (it.assigneeId == null || me.isEmpty() || it.assigneeId == me) }.sortedWith(order), names)
+}
+
 /** The tasks of a saved filter in the server's order, as far as they are still open on the watch. */
 internal fun viewRows(tasks: List<Task>, ids: List<String>): List<Row> {
     val byId = tasks.associateBy { it.id }
@@ -275,7 +286,7 @@ internal fun projectTree(projects: List<Project>): List<Pair<Project, Int>> {
 data class ListRef(val kind: ListKind, val id: String = "")
 
 @kotlinx.serialization.Serializable
-enum class ListKind { TODAY, INBOX, UPCOMING, PROJECT, LABEL, VIEW }
+enum class ListKind { TODAY, INBOX, UPCOMING, PROJECT, LABEL, VIEW, IMPORTANT }
 
 /** The favourites in the user's order, then filters pinned in the sidebar; entries that no longer exist are dropped. */
 internal fun favourites(s: Snapshot): List<ListRef> {
@@ -306,10 +317,9 @@ data class Progress(
 }
 
 internal fun progress(s: Snapshot, clock: Clock, locale: Locale): Progress {
-    val rows = todayRows(s.tasks, clock, s.userId)
+    val rows = todayRows(s.tasks, clock, s.userId, s.focusOf(clock.today))
     val left = rows.tasks
-    val early = rows.takeWhile { it !is Row.Header || it.title == Title.Overdue }
-        .takeIf { (rows.firstOrNull() as? Row.Header)?.title == Title.Overdue }?.tasks?.size ?: 0
+    val early = rows.dropWhile { it != Row.Header(Title.Overdue) }.drop(1).takeWhile { it is Row.Item }.size
     val day = startOfDay(clock.today, s.prefs.dayStart, clock.zone)
     val week = startOfDay(startOfWeek(clock.today, s.prefs.weekStart, locale), s.prefs.dayStart, clock.zone)
     return Progress(
@@ -324,6 +334,7 @@ internal fun progress(s: Snapshot, clock: Clock, locale: Locale): Progress {
 /** Lays what was done on the watch over the server's last answer, so a load does not bring back a ticked-off task. */
 internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
     if (ops.isEmpty()) return base
+    var log = base
     var tasks = base.tasks
     val done = base.done.toMutableList()
     for (op in ops) when (op) {
@@ -339,8 +350,10 @@ internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
         }
         // Its next date is only known once the server has answered.
         is Op.Skip -> tasks = tasks.filterNot { it.id == op.taskId && it.due?.date == op.date }
+        is Op.Delete -> tasks = tasks.filterNot { it.id == op.taskId }
+        is Op.Write -> log = op.changes.fold(log, Snapshot::with)
     }
-    return base.copy(tasks = tasks, done = done)
+    return log.copy(tasks = tasks, done = done)
 }
 
 internal fun Task.with(fields: Set<Field>, from: Task): Task {
@@ -361,8 +374,14 @@ internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = op
         is Op.Patch -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Complete -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Skip -> if (op.taskId == temp) op.copy(taskId = real) else op
+        is Op.Delete -> if (op.taskId == temp) op.copy(taskId = real) else op
+        // Inside a text as well, such as the list of today's focus; a provisional id is like no other text.
+        is Op.Write -> op.copy(changes = op.changes.map { c -> if (c.names(temp)) c.copy(value = JsonPrimitive(c.text.replace(temp, real))) else c })
     }
 }
+
+private val SyncOp.text get() = (value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+private fun SyncOp.names(id: String) = id in text
 
 /**
  * Splits the queue at [refused]: what goes with it because it builds on it (changes to a task it would have created,
@@ -378,6 +397,8 @@ internal fun split(ops: List<Op>, refused: Op): Pair<List<Op>, List<Op>> {
             is Op.Patch -> op.taskId in gone
             is Op.Complete -> op.taskId in gone
             is Op.Skip -> op.taskId in gone
+            is Op.Delete -> op.taskId in gone
+            is Op.Write -> gone.any { id -> op.changes.any { it.names(id) } }
         }
         if (drop && op is Op.Create) gone += op.tempId
         if (drop && op is Op.AddLine) gone += op.tempId

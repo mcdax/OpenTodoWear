@@ -2,6 +2,8 @@ package de.mcdax.opentodowear
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,6 +48,34 @@ class ApiTest {
             """{"title":"T","project_id":"p","due":{"date":"2026-01-02","time":"09:00"},"labels":["l"]}""",
             createBody(Task("new-1", title = "T", projectId = "p", due = Due("2026-01-02", "09:00"), labels = listOf("l"))).toString().replace(""","priority":4""", ""),
         )
+    }
+
+    @Test
+    fun `the change log is read as far as the watch follows it`() {
+        val page = AppJson.parseToJsonElement(
+            """{"ops":[{"id":"1","entity":"review","entityId":"me","field":"focus","value":"a,b","ts":5,"device":"web"},
+            {"id":"2","entity":"task","entityId":"t","field":"title","value":"x","ts":9,"device":"web"},
+            {"id":"3","entity":"user_prefs","entityId":"me","field":"theme","value":"dark","ts":6,"device":"web"},
+            {"id":"4","entity":"user_prefs","entityId":"me","field":"day_start","value":null,"ts":7,"device":"server"}],
+            "cursor":12,"hasMore":true,"serverTime":100,"generation":"g","memberships":[{"projectId":"p","role":"owner"}]}"""
+        ).jsonObject
+        val read = readChanges(page)
+        assertEquals(listOf("focus", "day_start"), read.ops.map { it.field })
+        assertEquals(listOf(12L, 100L, 9L), listOf(read.cursor, read.serverTime, read.newest))
+        assertEquals(setOf("p"), read.shared)
+        assertTrue(read.hasMore)
+        val state = read.ops.fold(Snapshot(prefs = AccountPrefs(dayStart = "04:00")), Snapshot::with)
+        assertEquals("a,b" to "", state.focus to state.prefs.dayStart)
+    }
+
+    @Test
+    fun `an empty value is sent and stored as null`() = runBlocking {
+        body = """{"applied":0,"duplicates":0,"rejected":[{"id":"1","reason":"forbidden"}],"serverTime":7}"""
+        val op = SyncOp("1", "time_entry", "e", "ended_at", JsonNull, 3, "d")
+        assertEquals(Written(mapOf("1" to "forbidden"), 7), api.write("d", 4, listOf(op)))
+        assertTrue(requests.single(), """"field":"ended_at","value":null,"ts":3,"device":"d"}""" in requests.single())
+        val stored = AppJson.encodeToString<Op>(Op.Write("w", listOf(op)))
+        assertEquals(Op.Write("w", listOf(op)), AppJson.decodeFromString<Op>(stored))
     }
 
     @Test
@@ -183,6 +213,23 @@ class ApiTest {
         real.skipOccurrence(series.id, day.plusDays(1).toString())
         assertEquals(day.plusDays(2).toString(), real.task(series.id).due?.date)
         real.complete(series.id, System.currentTimeMillis())
-        Unit
+
+        real.delete(series.id)
+        assertEquals(404, assertThrows(ApiError::class.java) { runBlocking { real.delete(series.id) } }.status)
+
+        // What this watch writes to the change log arrives on another one, once.
+        val stamper = Stamper(System.currentTimeMillis(), "test-${System.nanoTime()}")
+        stamper.set(REVIEW, ME, "focus_date", day.toString())
+        stamper.set(REVIEW, ME, "focus", made.id)
+        assertEquals(emptyMap<String, String>(), real.write(stamper.device, 0, stamper.ops).rejected)
+        assertEquals(emptyMap<String, String>(), real.write(stamper.device, 0, stamper.ops).rejected)
+        val ahead = Stamper(System.currentTimeMillis() + 3_600_000, stamper.device).apply { set(REVIEW, ME, "focus", "") }
+        assertEquals(listOf("clock_skew"), real.write(stamper.device, 0, ahead.ops).rejected.values.toList())
+        var other = Snapshot()
+        do {
+            val page = real.changes("another", other.cursor)
+            other = page.ops.fold(other, Snapshot::with).copy(cursor = page.cursor)
+        } while (page.hasMore)
+        assertEquals(day.toString() to made.id, other.focusDate to other.focus)
     }
 }

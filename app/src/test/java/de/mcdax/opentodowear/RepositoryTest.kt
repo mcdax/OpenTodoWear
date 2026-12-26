@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -70,7 +71,20 @@ class RepositoryTest {
         override suspend fun labels() = read(labels)
         override suspend fun views() = read(emptyList<SavedView>())
         override suspend fun viewTasks(id: String) = read(emptyList<Task>())
-        override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyMap(), cursor, "g", false))
+        override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false))
+        val written = ArrayList<SyncOp>()
+        /** Answers to the next writes; the others are taken. */
+        var answers = ArrayDeque<(List<SyncOp>) -> Written>()
+        override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written {
+            fail?.let { throw it }
+            val answer = answers.removeFirstOrNull()?.invoke(ops) ?: Written()
+            written += ops.filter { it.id !in answer.rejected }
+            return answer
+        }
+        override suspend fun delete(id: String) = change("delete $id") {
+            if (tasks.none { it.id == id }) throw ApiError(404, "not_found", "")
+            tasks = tasks.filterNot { it.id == id }
+        }
         override suspend fun parse(line: String, today: String, now: String): Parsed {
             fail?.let { throw it }
             calls += "parse $line $today $now"
@@ -116,6 +130,9 @@ class RepositoryTest {
 
     private val Repository.titles get() = state.value.data.tasks.map { it.title }
     private val refused = ApiError(400, "invalid", "no")
+    private fun pref(name: String, value: String, ts: Long = 1) = SyncOp("op-$name-$ts", PREFS, ME, name, JsonPrimitive(value), ts, "web")
+    private fun review(name: String, value: String, ts: Long) = SyncOp("op-$name-$ts", REVIEW, ME, name, JsonPrimitive(value), ts, "web")
+    private fun Repository.focus() = state.value.data.focusOf(now().today).map { it.id }
 
     @Test
     fun `an added task is there at once and gets the server's id`() = runTest {
@@ -285,16 +302,16 @@ class RepositoryTest {
     @Test
     fun `preferences come from the change log, page by page`() = runTest {
         val server = Server()
-        server.pages += Changes(mapOf("favourites" to "label:x"), 5, "g", true)
-        server.pages += Changes(mapOf("day_start" to "04:00"), 9, "g", false)
+        server.pages += Changes(listOf(pref("favourites", "label:x")), 5, "g", true)
+        server.pages += Changes(listOf(pref("day_start", "04:00"), pref("focus_mode", "flowtime")), 9, "g", false)
         val store = MemoryStore()
         val repo = repository(server, store)
         repo.sync()
-        assertEquals(AccountPrefs("label:x", "04:00", "system"), repo.state.value.data.prefs)
+        assertEquals(AccountPrefs("label:x", "04:00", "system", mapOf("focus_mode" to "flowtime")), repo.state.value.data.prefs)
         assertEquals(9L, store.base?.cursor)
         // Restored from a backup: the server counts anew, so read everything again.
-        server.pages += Changes(emptyMap(), 2, "h", false)
-        server.pages += Changes(mapOf("week_start" to "mon"), 2, "h", false)
+        server.pages += Changes(emptyList(), 2, "h", false)
+        server.pages += Changes(listOf(pref("week_start", "mon")), 2, "h", false)
         repo.sync(full = true)
         assertEquals(AccountPrefs(weekStart = "mon"), repo.state.value.data.prefs)
         assertEquals("h", store.base?.generation)
@@ -496,4 +513,115 @@ class RepositoryTest {
         repo.undo()
         assertEquals(listOf("A"), repo.titles)
     }
+
+    @Test
+    fun `a deleted task goes to the trash with its sub-tasks unless it is taken back`() = runTest {
+        val server = Server(listOf(Task("a", title = "A"), Task("b", title = "B", parentId = "a"), Task("r", title = "R", due = Due(today), recurrence = "every day")))
+        val repo = repository(server)
+        repo.sync()
+        repo.delete("a")
+        assertEquals(listOf("R"), repo.titles)
+        assertTrue(repo.state.value.undo!!.deleted)
+        assertTrue("nothing is counted as done", repo.state.value.data.done.isEmpty())
+        repo.undo()
+        assertEquals(3, repo.titles.size)
+        repo.delete("a")
+        repo.delete("r")
+        testScheduler.advanceTimeBy(UNDO_MS)
+        server.loseAnswer = true
+        assertFalse(repo.sync())
+        assertTrue(repo.sync())
+        assertNull(repo.state.value.refused)
+        assertEquals(listOf("delete b", "delete a", "delete r"), server.calls.distinct())
+        assertTrue(server.tasks.isEmpty())
+    }
+
+    @Test
+    fun `today's focus holds three open tasks`() = runTest {
+        val server = Server("abcde".map { Task("$it", title = "$it") })
+        val store = MemoryStore()
+        val repo = repository(server, store, nothingInBackground)
+        // From another day: does not count any more.
+        server.pages += Changes(listOf(review("focus_date", "2026-03-10", 1), review("focus", "e", 1)), 1, "g", false)
+        repo.sync()
+        assertEquals(emptyList<String>(), repo.focus())
+        for (id in listOf("a", "b", "c")) assertTrue(repo.setFocus(id, true))
+        assertFalse(repo.setFocus("d", true))
+        assertEquals(listOf("a", "b", "c"), repo.focus())
+        // A finished task makes room.
+        repo.complete("b")
+        assertTrue(repo.setFocus("d", true))
+        assertTrue(repo.setFocus("a", false))
+        assertEquals(listOf("c", "d"), repo.focus())
+        assertTrue(repo.sync())
+        assertEquals(listOf("c", "d"), repo.focus())
+        assertEquals(today to "c,d", server.written.takeLast(2).let { it[0].value.content to it[1].value.content })
+        val stamps = server.written.map { it.ts }
+        assertEquals("later changes have later stamps", stamps.sorted(), stamps)
+        assertEquals(5, stamps.distinct().size)
+        assertEquals(0, store.ops.count { it is Op.Write })
+    }
+
+    @Test
+    fun `the later of two changes counts, wherever it was made`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"), Task("b", title = "b")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.setFocus("a", true)
+        server.pages += Changes(listOf(review("focus_date", today, start - 1), review("focus", "b", start - 1)), 1, "g", false)
+        repo.sync()
+        assertEquals(listOf("a"), repo.focus())
+        server.pages += Changes(listOf(review("focus_date", today, start + 60_000), review("focus", "b", start + 60_000)), 2, "g", false, newest = start + 60_000)
+        repo.sync()
+        assertEquals(listOf("b"), repo.focus())
+        // What is done after seeing that must win although the watch's clock is behind.
+        repo.setFocus("b", false)
+        repo.sync()
+        assertEquals(emptyList<String>(), repo.focus())
+        assertTrue(server.written.last().ts > start + 60_000)
+    }
+
+    @Test
+    fun `a new task in today's focus is named by the server's id`() = runTest {
+        val server = Server().apply { fail = IOException() }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.add(Task("", title = "Milk"))
+        val temp = repo.state.value.data.tasks.single().id
+        repo.setFocus(temp, true)
+        assertEquals(listOf(temp), repo.focus())
+        server.fail = null
+        assertTrue(repo.sync())
+        assertEquals("id-1", server.written.last().value.content)
+        assertEquals(listOf("id-1"), repo.focus())
+    }
+
+    @Test
+    fun `a watch with a wrong clock gets its changes through`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.setFocus("a", true)
+        val real = start - 3_600_000
+        server.answers += { ops -> Written(ops.associate { it.id to "clock_skew" }, serverTime = real) }
+        assertTrue(repo.sync())
+        assertEquals(listOf(real, real), server.written.map { it.ts })
+        assertEquals(listOf("a"), repo.focus())
+        repo.setFocus("a", false)
+        assertTrue(repo.sync())
+        assertTrue(server.written.last().ts in real + 1..real + 1_000)
+    }
+
+    @Test
+    fun `fields the server does not take are given up`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.setFocus("a", true)
+        server.answers += { ops -> Written(ops.associate { it.id to "forbidden" }) }
+        assertTrue(repo.sync())
+        assertEquals(emptyList<String>(), repo.focus())
+        assertEquals(0, repo.state.value.pending)
+    }
 }
+
+private val kotlinx.serialization.json.JsonElement.content get() = (this as JsonPrimitive).content

@@ -161,4 +161,11 @@
     <string name="not_saved_why">Die Änderung wurde nicht übernommen. Vielleicht ist der Speicher voll.</string>
     <string name="unreadable">Änderungen nicht lesbar</string>
     <string name="unreadable_why">Einige Änderungen von der Uhr wurden nicht gesendet und lassen sich nicht mehr lesen. Sieh deine Aufgaben durch.</string>
+    <string name="important">Wichtig</string>
+    <string name="focus_today">Fokus für heute</string>
+    <string name="focus_add">In den Fokus für heute</string>
+    <string name="focus_remove">Aus dem Fokus nehmen</string>
+    <string name="focus_full">Der Fokus für heute fasst %1$d Aufgaben. Nimm zuerst eine heraus.</string>
+    <string name="delete">Löschen</string>
+    <string name="undo_delete">„%1$s“ zurückholen</string>
 </resources>

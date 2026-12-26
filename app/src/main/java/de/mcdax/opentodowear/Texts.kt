@@ -42,12 +42,14 @@ internal class Texts(private val context: Context) {
         ListKind.TODAY -> context.getString(R.string.today)
         ListKind.INBOX -> context.getString(R.string.inbox)
         ListKind.UPCOMING -> context.getString(R.string.upcoming)
+        ListKind.IMPORTANT -> context.getString(R.string.important)
         ListKind.PROJECT -> data.projects.firstOrNull { it.id == ref.id }?.name.orEmpty()
         ListKind.LABEL -> data.labels.firstOrNull { it.id == ref.id }?.name.orEmpty()
         ListKind.VIEW -> data.views.firstOrNull { it.id == ref.id }?.name.orEmpty()
     }
 
     fun title(title: Title, today: LocalDate): String = when (title) {
+        Title.Focus -> context.getString(R.string.focus_today)
         Title.Overdue -> context.getString(R.string.overdue)
         Title.Today -> context.getString(R.string.today)
         Title.Evening -> context.getString(R.string.evening)
@@ -80,9 +82,10 @@ internal class Texts(private val context: Context) {
 
 /** Rows of any list. */
 internal fun rows(ref: ListRef, data: Snapshot, clock: Clock): List<Row> = when (ref.kind) {
-    ListKind.TODAY -> todayRows(data.tasks, clock, data.userId)
+    ListKind.TODAY -> todayRows(data.tasks, clock, data.userId, data.focusOf(clock.today))
     ListKind.INBOX -> inboxRows(data.tasks)
     ListKind.UPCOMING -> upcomingRows(data.tasks, clock, data.userId)
+    ListKind.IMPORTANT -> importantRows(data.tasks, clock, data.userId)
     ListKind.PROJECT -> projectRows(data.tasks, data.sections, ref.id)
     ListKind.LABEL -> labelRows(data.tasks, ref.id)
     ListKind.VIEW -> viewRows(data.tasks, data.viewTasks[ref.id].orEmpty())

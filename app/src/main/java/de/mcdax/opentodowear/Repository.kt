@@ -26,8 +26,8 @@ import java.util.concurrent.ConcurrentHashMap
 /** Why the last sync did not get through. */
 enum class Problem { OFFLINE, SERVER, SIGNED_OUT }
 
-/** A task just ticked off, while it can still be taken back. */
-data class Undo(val opIds: List<String>, val title: String, val taskId: String)
+/** A task just ticked off or [deleted], while it can still be taken back. */
+data class Undo(val opIds: List<String>, val title: String, val taskId: String, val deleted: Boolean = false)
 
 data class AppState(
     /** What the user sees: the server's last answer with the watch's own changes on top. */
@@ -228,20 +228,29 @@ class Repository(
      * [linger] ms, so that the tick can be seen.
      */
     suspend fun complete(taskId: String, linger: Long = 0) {
-        load()
         val now = clock()
+        remove(taskId, linger, deleted = false, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until ->
+            Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, until)
+        }
+    }
+
+    /** Moves a task and its open sub-tasks to the trash, unless it is taken back in time. */
+    suspend fun delete(taskId: String) =
+        remove(taskId, 0, deleted = true, below = { true }) { t, until -> Op.Delete(UUID.randomUUID().toString(), t.id, until) }
+
+    /** Takes a task out of all lists, with everything below it if [below] says so, and offers "Undo". */
+    private suspend fun remove(taskId: String, linger: Long, deleted: Boolean, below: (Task) -> Boolean, op: (Task, Long) -> Op) {
+        load()
         val wait = undoMs()
+        val until = clock() + wait
         var undo: Undo? = null
         change {
             val tasks = overlay(base, ops).tasks
             val task = tasks.firstOrNull { it.id == currentId(taskId) } ?: return@change
-            val below = if (task.recurrence != null || base.keepOpenSubtasks) emptyList() else descendants(tasks, task.id)
             // Sub-tasks first: if something fails in between, the parent is still there and shows what is left.
-            val new = (below.reversed() + task).map { t ->
-                Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, now + wait)
-            }
+            val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until) }
             ops = ops + new
-            undo = Undo(new.map { it.opId }, task.title, task.id)
+            undo = Undo(new.map { it.opId }, task.title, task.id, deleted)
             if (linger > 0) lingering = lingering + new.map { it.opId }
         }
         val offered = undo ?: return
@@ -259,6 +268,36 @@ class Repository(
                 publish()
             }
         }
+    }
+
+    /** Puts a task into today's focus or takes it out; false if the focus is full. */
+    suspend fun setFocus(taskId: String, on: Boolean): Boolean {
+        load()
+        var fits = true
+        change {
+            val id = currentId(taskId)
+            val today = now().today
+            val chosen = overlay(base, ops).focusOf(today).map { it.id }
+            if ((id in chosen) == on) return@change
+            if (on && chosen.size >= FOCUS_MAX) {
+                fits = false
+                return@change
+            }
+            write {
+                set(REVIEW, ME, "focus_date", today.toString())
+                set(REVIEW, ME, "focus", (if (on) chosen + id else chosen - id).joinToString(","))
+            }
+        }
+        syncSoon()
+        return fits
+    }
+
+    /** Queues fields for the change log; only within [change]. */
+    private fun write(block: Stamper.() -> Unit) {
+        val last = maxOf(base.lastStamp, ops.maxOfOrNull { op -> (op as? Op.Write)?.changes?.maxOfOrNull { it.ts } ?: 0 } ?: 0)
+        val stamper = Stamper(maxOf(clock() + base.serverOffset, last + 1), device)
+        stamper.block()
+        ops = ops + Op.Write(UUID.randomUUID().toString(), stamper.ops)
     }
 
     /** Takes back what [AppState.undo] offers, unless it is already on its way. */
@@ -394,7 +433,46 @@ class Repository(
                 if (op.date == null) backend.complete(op.taskId, op.at) else completeDate(op, op.date)
                 sent(op)
             }
+            is Op.Delete -> {
+                try {
+                    backend.delete(op.taskId)
+                } catch (e: ApiError) {
+                    // Already in the trash, by an answer that got lost or from elsewhere.
+                    if (e.status != 404) throw e
+                }
+                sent(op)
+            }
+            is Op.Write -> sendWrite(op)
         }
+    }
+
+    private suspend fun sendWrite(op: Op.Write, again: Boolean = true) {
+        val answer = backend.write(device, base.cursor, op.changes)
+        if (again && CLOCK_SKEW in answer.rejected.values) {
+            // The clock of the watch was wrong when this was done. It counts from now on.
+            var new = op
+            change(saveBase = true) {
+                base = base.seen(answer.serverTime, 0)
+                val ts = maxOf(answer.serverTime, base.lastStamp + 1)
+                new = op.copy(changes = op.changes.map { if (answer.rejected[it.id] == CLOCK_SKEW) it.copy(ts = ts) else it })
+                ops = ops.map { if (it.opId == op.opId) new else it }
+            }
+            return sendWrite(new, again = false)
+        }
+        if (answer.rejected.isNotEmpty()) log("Not taken: " + op.changes.filter { it.id in answer.rejected }.map { "${it.entity}.${it.field} ${answer.rejected[it.id]}" })
+        // The server does not send back what came from here, so what it took is kept.
+        change(saveBase = true) {
+            val taken = op.changes.filter { it.id !in answer.rejected }
+            base = overlay(base, listOf(op.copy(changes = taken))).copy(lastStamp = maxOf(base.lastStamp, taken.maxOfOrNull { it.ts } ?: 0))
+            ops = ops.filterNot { it.opId == op.opId }
+        }
+    }
+
+    /** Follows the clock of the server and the latest stamp in its answer. */
+    private fun Snapshot.seen(serverTime: Long, newest: Long): Snapshot {
+        if (serverTime == 0L) return copy(lastStamp = maxOf(lastStamp, newest))
+        val last = maxOf(lastStamp, newest).let { if (it > serverTime + MAX_AHEAD_MS) serverTime else it }
+        return copy(serverOffset = serverOffset(serverTime, clock()), lastStamp = last)
     }
 
     private suspend fun completeDate(op: Op.Complete, date: String) {
@@ -469,6 +547,8 @@ class Repository(
         is Op.Patch -> op.task.title
         is Op.Complete -> titleOf(op.taskId)
         is Op.Skip -> titleOf(op.taskId)
+        is Op.Delete -> titleOf(op.taskId)
+        is Op.Write -> ""
     }
 
     private fun titleOf(taskId: String) = base.tasks.firstOrNull { it.id == taskId }?.title.orEmpty()
@@ -504,10 +584,8 @@ class Repository(
                 syncedAt = at,
             )
         }
-        if (full) {
-            pullPrefs()
-            fullLoadAt = at
-        }
+        if (full) fullLoadAt = at
+        pullChanges()
         refreshViews()
     }
 
@@ -532,25 +610,18 @@ class Repository(
         }
     }
 
-    /** Favourites, day start and week start exist only in the account's change log; read on from where we were. */
-    private suspend fun pullPrefs() {
+    /** Preferences, today's focus and the timer exist only in the account's change log; read on from where we were. */
+    private suspend fun pullChanges() {
         repeat(MAX_CHANGE_PAGES) {
             val page = backend.changes(device, base.cursor)
             if (base.generation.isNotEmpty() && page.generation != base.generation && base.cursor != 0L) {
                 // The server was restored from a backup and counts from the start again.
-                change(saveBase = true) { base = base.copy(cursor = 0, generation = page.generation, prefs = AccountPrefs()) }
+                change(saveBase = true) { base = base.withoutChangeLog(page.generation) }
                 return@repeat
             }
             change(saveBase = true) {
-                base = base.copy(
-                    cursor = page.cursor,
-                    generation = page.generation,
-                    prefs = base.prefs.copy(
-                        favourites = page.prefs["favourites"] ?: base.prefs.favourites,
-                        dayStart = page.prefs["day_start"] ?: base.prefs.dayStart,
-                        weekStart = page.prefs["week_start"] ?: base.prefs.weekStart,
-                    ),
-                )
+                base = page.ops.fold(base, Snapshot::with).seen(page.serverTime, page.newest)
+                    .copy(cursor = page.cursor, generation = page.generation, shared = page.shared ?: base.shared)
             }
             if (!page.hasMore) return
         }
@@ -579,6 +650,8 @@ class Repository(
 
     fun progress(): Progress = progress(mutable.value.data, now(), locale())
 }
+
+private const val CLOCK_SKEW = "clock_skew"
 
 internal fun problemOf(e: Throwable): Problem = when {
     e is ApiError && e.signedOut -> Problem.SIGNED_OUT

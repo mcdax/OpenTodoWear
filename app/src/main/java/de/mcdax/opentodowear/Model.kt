@@ -89,7 +89,7 @@ data class SavedView(
     val position: Double = 0.0,
 )
 
-/** Preferences of the account that the watch follows; they only exist in the server's change log (see [Api.changes]). */
+/** Preferences of the account that the watch follows; they only exist in the server's change log (see [with]). */
 @Serializable
 data class AccountPrefs(
     /** "project:<id>,label:<id>,view:<id>", in the user's order. */
@@ -98,6 +98,8 @@ data class AccountPrefs(
     val dayStart: String = "00:00",
     /** system, mon, sun or sat. */
     val weekStart: String = "system",
+    /** The settings of the focus timer by their names in OpenTodo, see [FocusPrefs]. */
+    val focus: Map<String, String> = emptyMap(),
 )
 
 /** A completed task or a completed date of a repeating one; [by]: who did it, null = not known. */
@@ -129,9 +131,21 @@ data class Snapshot(
     val encrypted: Boolean = false,
     /** Last complete load, epoch ms; 0 = never. */
     val syncedAt: Long = 0,
-    /** Position in the server's change log for [prefs]. */
+    /** The day today's focus was chosen for, and the ids of its tasks, separated by commas. */
+    val focusDate: String = "",
+    val focus: String = "",
+    /** The focus timer as every device of the account sees it, see [FocusRun]. */
+    val focusRun: String = "",
+    /** Projects with other members. */
+    val shared: Set<String> = emptySet(),
+    /** Position in the server's change log for [prefs], the focus and the timer, and when each of them was set. */
     val cursor: Long = 0,
     val generation: String = "",
+    val stamps: Map<String, Stamp> = emptyMap(),
+    /** Server time minus the time of this watch. */
+    val serverOffset: Long = 0,
+    /** The latest time stamp seen or used; the next one is greater. */
+    val lastStamp: Long = 0,
     val refused: List<Refused> = emptyList(),
     /** Provisional ids of tasks added on the watch and the server's ids for them; screens may still hold the former. */
     val moved: Map<String, String> = emptyMap(),
@@ -195,6 +209,16 @@ sealed interface Op {
     @Serializable
     @SerialName("skip")
     data class Skip(override val opId: String, val taskId: String, val date: String) : Op
+
+    /** Moves a task to the trash. */
+    @Serializable
+    @SerialName("delete")
+    data class Delete(override val opId: String, val taskId: String, override val notBefore: Long = 0) : Op
+
+    /** Fields set through the change log; sent twice, it changes nothing. */
+    @Serializable
+    @SerialName("write")
+    data class Write(override val opId: String, val changes: List<SyncOp>) : Op
 }
 
 /** Fields the watch can change on an existing task. */

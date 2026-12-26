@@ -3,6 +3,7 @@ package de.mcdax.opentodowear
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -73,7 +74,21 @@ data class ParsedFields(
 data class ParsedLabel(val id: String? = null, val name: String = "")
 
 /** One page of the account's change log. */
-data class Changes(val prefs: Map<String, String>, val cursor: Long, val generation: String, val hasMore: Boolean)
+data class Changes(
+    /** What other devices changed, as far as the watch follows it. */
+    val ops: List<SyncOp>,
+    val cursor: Long,
+    val generation: String,
+    val hasMore: Boolean,
+    val serverTime: Long = 0,
+    /** The latest time stamp of the whole page, also of what is not in [ops]. */
+    val newest: Long = 0,
+    /** Projects with other members; null if the server did not say. */
+    val shared: Set<String>? = null,
+)
+
+/** What became of changes that were sent: the ids of those the server did not take, with its reason. */
+data class Written(val rejected: Map<String, String> = emptyMap(), val serverTime: Long = 0)
 
 /** [canWrite]: false for an access token that may only read. */
 data class Me(val id: String, val name: String, val keepOpenSubtasks: Boolean, val encrypted: Boolean, val canWrite: Boolean = true)
@@ -90,6 +105,7 @@ interface Backend {
     suspend fun views(): List<SavedView>
     suspend fun viewTasks(id: String): List<Task>
     suspend fun changes(device: String, cursor: Long): Changes
+    suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written
     suspend fun parse(line: String, today: String, now: String): Parsed
     /** [key]: the same for every attempt, so that a label is not created twice when an answer gets lost. */
     suspend fun createLabel(name: String, key: String): String
@@ -98,6 +114,7 @@ interface Backend {
     suspend fun complete(id: String, at: Long)
     suspend fun completeOccurrence(id: String, date: String, at: Long)
     suspend fun skipOccurrence(id: String, date: String)
+    suspend fun delete(id: String)
 }
 
 private val JSON_TYPE = "application/json".toMediaType()
@@ -235,14 +252,13 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
     override suspend fun viewTasks(id: String): List<Task> = items(call("GET", "views/$id/tasks"), "tasks")
 
     override suspend fun changes(device: String, cursor: Long): Changes {
-        val body = buildJsonObject {
-            put("device", device)
-            put("cursor", cursor)
-            putJsonArray("ops") {}
-            putJsonArray("features") { add("latest_docs") }
-        }
-        val page = call("POST", "sync", body) as? JsonObject ?: throw NotOpenTodo()
+        val page = call("POST", "sync", syncBody(device, cursor, emptyList(), "latest_docs")) as? JsonObject ?: throw NotOpenTodo()
         return readChanges(page)
+    }
+
+    override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written {
+        val body = syncBody(device, cursor, ops, "push_only", "clock_skew", "invalid_ops")
+        return readWritten(call("POST", "sync", body) as? JsonObject ?: throw NotOpenTodo())
     }
 
     override suspend fun parse(line: String, today: String, now: String): Parsed =
@@ -279,6 +295,10 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
         call("POST", "tasks/$id/occurrences/$date/skip")
     }
 
+    override suspend fun delete(id: String) {
+        call("DELETE", "tasks/$id")
+    }
+
     /** Ends the access of this watch on the server. */
     suspend fun deleteToken(id: String) {
         call("DELETE", "tokens/$id")
@@ -287,22 +307,40 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
 
 internal fun JsonObject.text(name: String): String? = (get(name) as? JsonPrimitive)?.contentOrNull
 
-private val prefNames = setOf("favourites", "day_start", "week_start")
+private fun JsonObject.long(name: String): Long? = (get(name) as? JsonPrimitive)?.longOrNull
+
+private fun syncBody(device: String, cursor: Long, ops: List<SyncOp>, vararg features: String) = buildJsonObject {
+    put("device", device)
+    put("cursor", cursor)
+    put("ops", AppJson.encodeToJsonElement(ListSerializer(SyncOp.serializer()), ops))
+    putJsonArray("features") { features.forEach { add(it) } }
+}
 
 internal fun readChanges(page: JsonObject): Changes {
-    val prefs = LinkedHashMap<String, String>()
-    for (op in page["ops"] as? JsonArray ?: JsonArray(emptyList())) {
-        val o = op as? JsonObject ?: continue
-        if (o.text("entity") != "user_prefs") continue
-        val field = o.text("field")?.takeIf { it in prefNames } ?: continue
-        prefs[field] = o.text("value").orEmpty()
-    }
+    val ops = page["ops"] as? JsonArray ?: JsonArray(emptyList())
     return Changes(
-        prefs,
-        cursor = (page["cursor"] as? JsonPrimitive)?.longOrNull ?: throw NotOpenTodo(),
+        ops.mapNotNull { op ->
+            val o = op as? JsonObject ?: return@mapNotNull null
+            if (!followed(o.text("entity").orEmpty(), o.text("entityId").orEmpty(), o.text("field").orEmpty())) return@mapNotNull null
+            runCatching { AppJson.decodeFromJsonElement<SyncOp>(o) }.getOrNull()
+        },
+        cursor = page.long("cursor") ?: throw NotOpenTodo(),
         generation = page.text("generation").orEmpty(),
         hasMore = page.text("hasMore") == "true",
+        serverTime = page.long("serverTime") ?: 0,
+        newest = ops.maxOfOrNull { (it as? JsonObject)?.long("ts") ?: 0 } ?: 0,
+        shared = (page["memberships"] as? JsonArray)?.mapNotNullTo(LinkedHashSet()) { (it as? JsonObject)?.text("projectId") },
     )
+}
+
+internal fun readWritten(answer: JsonObject): Written {
+    // Without this the server did not understand the request; the changes must then stay in the queue.
+    if ("applied" !in answer) throw NotOpenTodo()
+    val rejected = (answer["rejected"] as? JsonArray).orEmpty().mapNotNull { r ->
+        val o = r as? JsonObject
+        o?.text("id")?.let { it to o.text("reason").orEmpty() }
+    }
+    return Written(rejected.toMap(), answer.long("serverTime") ?: 0)
 }
 
 private fun dueJson(due: Due?): JsonElement = if (due == null) JsonNull else buildJsonObject {

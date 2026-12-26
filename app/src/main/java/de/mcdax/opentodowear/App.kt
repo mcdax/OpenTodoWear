@@ -213,7 +213,7 @@ private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: () -> Unit) {
     // Keeps its text while it fades out.
     var last by remember { mutableStateOf(undo) }
     if (undo != null) last = undo
-    val what = stringResource(R.string.undo_task, last?.title.orEmpty())
+    val what = stringResource(if (last?.deleted == true) R.string.undo_delete else R.string.undo_task, last?.title.orEmpty())
     AnimatedVisibility(undo != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
         Box(
             Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black, Color.Black))).padding(top = 18.dp, bottom = 10.dp),

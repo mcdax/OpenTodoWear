@@ -80,6 +80,7 @@ private fun icon(ref: ListRef) = when (ref.kind) {
     ListKind.TODAY -> R.drawable.ic_today
     ListKind.INBOX -> R.drawable.ic_inbox
     ListKind.UPCOMING -> R.drawable.ic_upcoming
+    ListKind.IMPORTANT -> R.drawable.ic_flag
     ListKind.PROJECT -> R.drawable.ic_project
     ListKind.LABEL -> R.drawable.ic_label
     ListKind.VIEW -> R.drawable.ic_filter
@@ -89,6 +90,7 @@ private fun color(ref: ListRef, data: Snapshot): Color? = when (ref.kind) {
     ListKind.TODAY -> TodayColor
     ListKind.INBOX -> Color(0xFF8AB8FF)
     ListKind.UPCOMING -> Color(0xFFC9AAFF)
+    ListKind.IMPORTANT -> priorityColor(1)
     ListKind.PROJECT -> data.projects.firstOrNull { it.id == ref.id }?.let { listColor(it.color) }
     ListKind.LABEL -> data.labels.firstOrNull { it.id == ref.id }?.let { listColor(it.color) }
     ListKind.VIEW -> data.views.firstOrNull { it.id == ref.id }?.let { listColor(it.color) }
@@ -124,6 +126,7 @@ internal fun HomeScreen(
     val clock = rememberClock(repo, state)
     val data = state.data
     val favourites = remember(data) { favourites(data) }
+    val important = ListRef(ListKind.IMPORTANT)
     val add = stringResource(R.string.add_task)
     val favouritesTitle = stringResource(R.string.favourites)
     val more = stringResource(R.string.more)
@@ -154,6 +157,7 @@ internal fun HomeScreen(
         if (data.encrypted) note(encrypted)
         listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
         listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
+        if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)
         // Below the lists used most: coming and going, it must not move them.
         if (status != null) note(status, "status")
         if (favourites.isNotEmpty()) {

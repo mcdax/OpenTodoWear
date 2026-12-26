@@ -18,14 +18,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.launch
 
-private enum class Editor { DATE, DEADLINE, PRIORITY }
+private enum class Editor { DATE, DEADLINE, PRIORITY, FOCUS_FULL }
 
-/** One task: read it, move it, tick it off, split it. */
+/** One task: read it, move it, tick it off, split it, delete it. */
 @Composable
 internal fun TaskScreen(
     repo: Repository,
@@ -66,6 +68,9 @@ internal fun TaskScreen(
     val repeats = stringResource(R.string.repeats)
     val complete = stringResource(R.string.complete)
     val inbox = stringResource(R.string.inbox)
+    val focused = remember(data, clock, taskId) { data.focusOf(clock.today).any { it.id == taskId } }
+    val focus = stringResource(if (focused) R.string.focus_remove else R.string.focus_add)
+    val delete = stringResource(R.string.delete)
 
     // A repeating task comes back with its next date; this screen is about the one just done.
     fun finish(change: suspend () -> Unit) {
@@ -100,6 +105,13 @@ internal fun TaskScreen(
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
         }
+        button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
+            scope.launch {
+                repo.saved {
+                    if (repo.setFocus(taskId, !focused)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) else editor = Editor.FOCUS_FULL
+                }
+            }
+        }
         // Of any length, so it comes after what is changed most often.
         if (task.description.isNotBlank()) {
             entry("description") { modifier, transformation ->
@@ -118,6 +130,8 @@ internal fun TaskScreen(
             }
         }
         button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
+        // Last, where nobody gets by accident; "Undo" brings it back.
+        button(delete, icon = R.drawable.ic_delete, iconColor = LateColor) { finish { repo.delete(taskId) } }
     }
 
     DateDialog(
@@ -127,6 +141,13 @@ internal fun TaskScreen(
     DateDialog(editor == Editor.DEADLINE, { editor = null }, repo, clock, task, deadline = true) { choice ->
         repo.launch { repo.edit(taskId, setOf(Field.DEADLINE)) { it.copy(deadline = choice.due?.date) } }
     }
+    AlertDialog(
+        visible = editor == Editor.FOCUS_FULL,
+        onDismissRequest = { editor = null },
+        title = { Text(stringResource(R.string.focus_today), textAlign = TextAlign.Center) },
+        text = { Text(stringResource(R.string.focus_full, FOCUS_MAX), textAlign = TextAlign.Center) },
+        edgeButton = { AlertDialogDefaults.EdgeButton(onClick = { editor = null }) },
+    )
     PriorityDialog(editor == Editor.PRIORITY, { editor = null }, task.priority) { p ->
         repo.launch { repo.edit(taskId, setOf(Field.PRIORITY)) { it.copy(priority = p) } }
     }

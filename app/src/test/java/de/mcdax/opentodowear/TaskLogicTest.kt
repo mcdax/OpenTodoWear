@@ -38,6 +38,25 @@ class TaskLogicTest {
     }
 
     @Test
+    fun `today starts with the focus, whatever its dates, and shows nothing twice`() {
+        val tasks = listOf(task("a", 0), task("late", -1), task("far", 9), task("late2", -1))
+        val focus = listOf(tasks[2], tasks[1])
+        assertEquals("[Focus] far late [Overdue] late2 [Today] a", todayRows(tasks, clock, "", focus).show())
+        assertEquals("[Focus] far late", todayRows(focus, clock, "", focus).show())
+        val state = Snapshot(tasks = tasks, focusDate = today.toString(), focus = "far,gone,late")
+        assertEquals(1, progress(state, clock, Locale.US).overdue)
+        assertEquals(4, progress(state, clock, Locale.US).leftToday)
+        assertEquals("not yesterday's focus", 0, state.copy(focusDate = today.minusDays(1).toString()).focusOf(today).size)
+    }
+
+    @Test
+    fun `important tasks have priority 1 or 2`() {
+        val tasks = listOf(task("p3", 0, priority = 3), task("p2", 0, priority = 2), task("p1late", 5, priority = 1), task("p1none", priority = 1), task("p1", 1, priority = 1))
+        assertEquals("p1 p1late p1none p2", importantRows(tasks, clock, "").show())
+        assertEquals("", importantRows(listOf(task("a", priority = 1).copy(assigneeId = "you")), clock, "me").show())
+    }
+
+    @Test
     fun `today - deadline, start, evening, waiting and other people's tasks`() {
         val tasks = listOf(
             Task("deadline", deadline = today.toString()),

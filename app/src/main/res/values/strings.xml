@@ -162,4 +162,11 @@
     <string name="not_saved_why">The change was not made. The storage may be full.</string>
     <string name="unreadable">Changes not readable</string>
     <string name="unreadable_why">Some changes made on the watch were not sent and cannot be read any more. Check your tasks.</string>
+    <string name="important">Important</string>
+    <string name="focus_today">Today\'s focus</string>
+    <string name="focus_add">Add to today\'s focus</string>
+    <string name="focus_remove">Remove from today\'s focus</string>
+    <string name="focus_full">Today\'s focus holds %1$d tasks. Take one out first.</string>
+    <string name="delete">Delete</string>
+    <string name="undo_delete">Bring back “%1$s”</string>
 </resources>
