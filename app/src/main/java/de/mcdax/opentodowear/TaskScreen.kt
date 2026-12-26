@@ -34,6 +34,7 @@ internal fun TaskScreen(
     state: AppState,
     id: String,
     list: TransformingLazyColumnState,
+    compact: Boolean,
     onTask: (String) -> Unit,
     onFocus: (running: Boolean) -> Unit,
     onAddSubtask: (String) -> Unit,
@@ -73,6 +74,8 @@ internal fun TaskScreen(
     val focus = stringResource(if (focused) R.string.focus_remove else R.string.focus_add)
     val session = remember(data, clock, taskId) { repo.focusView()?.run?.takeIf { it.taskId == taskId && it.active } }
     val timer = stringResource(if (session != null) phaseName(session) else R.string.focus_start)
+    val more = stringResource(R.string.more)
+    var showMore by rememberSaveable { mutableStateOf(false) }
     val delete = stringResource(R.string.delete)
 
     // A repeating task comes back with its next date; this screen is about the one just done.
@@ -98,10 +101,10 @@ internal fun TaskScreen(
         button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
-            iconColor = moment?.let { if (overdue(it, clock)) LateColor else if (it.date == clock.today) TodayColor else null },
+            iconColor = moment?.let { dateColor(it, clock) },
             value = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · "),
         ) { editor = Editor.DATE }
-        button(
+        if (!compact || deadline != null || showMore) button(
             deadlineTitle, icon = R.drawable.ic_deadline, iconColor = LateColor.takeIf { deadline != null && deadline <= clock.today },
             value = deadline?.let { texts.day(it, clock.today) } ?: none,
         ) { editor = Editor.DEADLINE }
@@ -115,7 +118,7 @@ internal fun TaskScreen(
                 }
             }
         }
-        button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
+        if (!compact || session != null || showMore) button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
         // Of any length, so it comes after what is changed most often.
         if (task.description.isNotBlank()) {
             entry("description") { modifier, transformation ->
@@ -135,7 +138,8 @@ internal fun TaskScreen(
         }
         button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
         // Last, where nobody gets by accident; "Undo" brings it back.
-        button(delete, icon = R.drawable.ic_delete, iconColor = LateColor) { finish { repo.delete(taskId) } }
+        if (compact && !showMore) button(more, icon = R.drawable.ic_more) { showMore = true }
+        if (!compact || showMore) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { finish { repo.delete(taskId) } }
     }
 
     DateDialog(

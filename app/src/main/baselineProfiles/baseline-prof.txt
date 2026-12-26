@@ -1,0 +1,6 @@
+# Baseline profile of the app's own code. The Compose and Wear libraries ship theirs; without this one ART would
+# interpret the app's screens after every cold start and compile them while the user is already scrolling, which is slow
+# on a watch. The app is small enough for a rule that covers all of it, Compose's lambdas included.
+# H = hot, P = used after the start, L = class. What the start itself runs is in startup-prof.txt.
+HPLde/mcdax/opentodowear/**->**(**)**
+Lde/mcdax/opentodowear/**;

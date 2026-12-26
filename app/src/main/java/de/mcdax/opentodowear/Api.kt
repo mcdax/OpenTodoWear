@@ -3,6 +3,7 @@ package de.mcdax.opentodowear
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.JsonArray
@@ -73,6 +74,8 @@ data class ParsedFields(
     // The watch cannot set these two; it only needs to know that they were in the line.
     val reminders: List<JsonElement> = emptyList(),
     @SerialName("spent_minutes") val spentMinutes: Int? = null,
+    /** Read on the watch (see [QuickAdd]): the title still has the words about a reminder. */
+    @Transient val reminderInTitle: Boolean = false,
 )
 
 /** A label in a typed line; without an [id] it does not exist yet. */

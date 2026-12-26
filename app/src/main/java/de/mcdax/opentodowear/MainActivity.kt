@@ -50,11 +50,13 @@ class MainActivity : ComponentActivity() {
         val task = intent.getStringExtra(EXTRA_TASK)
         open.value = when {
             intent.getStringExtra(EXTRA_ADD) != null ->
-                Routes.add(ref, line = if (BuildConfig.DEBUG) intent.getStringExtra("line") else null)
+                Routes.add(ref, line = if (BuildConfig.DEBUG) intent.getStringExtra("line") else null,
+                    dictate = intent.getBooleanExtra(EXTRA_DICTATE, false))
             task != null -> Routes.task(task)
             kind != null -> Routes.list(ref)
             intent.getStringExtra(EXTRA_FOCUS) != null -> Routes.FOCUS
             BuildConfig.DEBUG && intent.getStringExtra("route") != null -> intent.getStringExtra("route")
+            intent.getBooleanExtra(EXTRA_HOME, false) -> Routes.HOME
             else -> return
         }
     }
@@ -63,6 +65,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_LIST = "list"
         const val EXTRA_ID = "id"
         const val EXTRA_ADD = "add"
+        const val EXTRA_DICTATE = "dictate"
+        const val EXTRA_HOME = "home"
         const val EXTRA_TASK = "task"
         const val EXTRA_FOCUS = "focus"
     }

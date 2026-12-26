@@ -6,13 +6,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.DatePicker
 import androidx.wear.compose.material3.Dialog
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.TimePicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -47,7 +50,8 @@ internal fun DateDialog(
     onChoice: (DateChoice) -> Unit,
 ) {
     Dialog(visible = visible, onDismissRequest = onDismiss) {
-        var picking by remember { mutableStateOf(false) }
+        var pickingTime by rememberSaveable { mutableStateOf(false) }
+        var picking by rememberSaveable { mutableStateOf(false) }
         var problem by remember { mutableStateOf<Int?>(null) }
         var reading by remember { mutableStateOf<Job?>(null) }
         val scope = rememberCoroutineScope()
@@ -69,7 +73,9 @@ internal fun DateDialog(
             reading = scope.launch {
                 try {
                     val fields = repo.parse(line).fields
-                    if (fields.due == null) problem = R.string.no_date_found else choose(DateChoice(fields.due, fields.recurrence))
+                    val parsed = fields.due
+                    if (parsed == null) problem = R.string.no_date_found
+                    else choose(DateChoice(keepTimeOnDateOnly(parsed, due, clock.zone), fields.recurrence))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -88,6 +94,10 @@ internal fun DateDialog(
         val todayText = stringResource(R.string.today)
         val tomorrow = stringResource(R.string.tomorrow)
         val nextWeek = stringResource(R.string.next_week)
+        val pickTime = stringResource(R.string.pick_time)
+        val context = LocalContext.current
+        val putOff = remember { SettingsStore.get(context).flow.value.putOffMinutes }
+        val inMinutes = stringResource(R.string.in_minutes, putOff)
         val pick = stringResource(R.string.pick_date)
         val none = stringResource(
             when {
@@ -101,6 +111,12 @@ internal fun DateDialog(
         val example = stringResource(if (deadline) R.string.deadline_example else R.string.date_example)
         val message = problem?.let { stringResource(it) } ?: if (reading != null) stringResource(R.string.reading) else null
         val error = MaterialTheme.colorScheme.error
+        if (pickingTime) {
+            TimePicker(initialTime = due?.moment(clock.zone)?.time ?: repo.now().now.toLocalTime(), onTimePicked = {
+                choose(DateChoice(due.at(current ?: repo.now().now.toLocalDate(), it, clock.zone)))
+            })
+            return@Dialog
+        }
         if (picking) {
             DatePicker(
                 initialDate = current ?: today,
@@ -125,6 +141,10 @@ internal fun DateDialog(
             button(tomorrow, icon = R.drawable.ic_next) { choose(at(today.plusDays(1))) }
             button(nextWeek, icon = R.drawable.ic_upcoming) { choose(at(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)))) }
             if (current == today) todayButton()
+            if (!deadline) {
+                button(inMinutes, icon = R.drawable.ic_timer) { choose(DateChoice(dueIn(putOff, repo.instant()))) }
+                button(pickTime, icon = R.drawable.ic_timer) { pickingTime = true }
+            }
             button(pick, icon = R.drawable.ic_edit) { picking = true }
             if (current != null) button(none, icon = R.drawable.ic_clear) { choose(DateChoice(null)) }
         }
@@ -142,7 +162,6 @@ internal fun PriorityDialog(visible: Boolean, onDismiss: () -> Unit, current: In
                 button(
                     texts.priority(p), icon = R.drawable.ic_flag, iconColor = priorityColor(p),
                     selected = p == current,
-                    colors = { if (p == current) ButtonDefaults.filledVariantButtonColors() else ButtonDefaults.filledTonalButtonColors() },
                 ) { onChoice(p); onDismiss() }
             }
         }
@@ -156,7 +175,7 @@ internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, data: Snapsh
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         Page {
             title(title)
-            button(inbox, key = "none", icon = R.drawable.ic_inbox, selected = current == null) { onChoice(null); onDismiss() }
+            button(inbox, key = "none", icon = R.drawable.ic_inbox, iconColor = InboxColor, selected = current == null) { onChoice(null); onDismiss() }
             projectTree(data.projects).forEach { (project, _) ->
                 button(
                     project.name, key = project.id, icon = R.drawable.ic_project, iconColor = listColor(project.color),

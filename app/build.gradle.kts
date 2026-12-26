@@ -24,8 +24,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // Raise versionCode for every release.
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Release key, from local.properties (signing.storeFile, signing.storePassword, signing.keyAlias,
@@ -45,6 +45,8 @@ android {
     buildTypes {
         release {
             // R8 removes unused code and optimizes; on a weak watch the biggest lever for startup and jank.
+            // It also translates the profiles in src/main/baselineProfiles to the names it assigns: baseline-prof.txt
+            // tells Android what to compile at installation, startup-prof.txt tells R8 what the start needs first.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -123,14 +123,26 @@ def phone_sign_in():
     answer = send(PASSWORD)
     if answer["state"] != "done":
         raise RuntimeError(f"answer to the right password: {answer}")
-    shown("^Inbox$", 30)
+    shown("^Today$", 30)
+
+
+@step
+def menu():
+    """The app starts with today's tasks; the menu is one tap away and leads to the lists under "More"."""
+    open_app()
+    shown("^Overdue$")
+    tap("^Menu$")
+    shown("^Inbox$")
+    tap("^More$")
+    shown("^Upcoming$")
+    tap("^Filters$")
+    shown("^Errands$")
 
 
 @step
 def tick_off_and_undo():
     """A task ticked off leaves the list; "Undo" brings it back and the server never hears of it."""
     open_app()
-    tap("^Today$")
     shown("^Overdue$")
     tap("^Complete “Send invoice to Alex”$")
     # At once and without scrolling: the button is only there for a few seconds.
@@ -193,6 +205,26 @@ def change_task():
     shown("^Inbox$")
 
 
+@step
+def in_thirty_minutes():
+    """A task put off by half an hour has that time on the server."""
+    api.call("POST", "/tasks", {"title": "Call the garage"})
+    open_app("--es list INBOX")
+    tap("^Call the garage$")
+    tap("^Date$")
+    put_off("Call the garage", 30)
+
+
+def put_off(title, minutes):
+    """Uses the quick choice on the date page; the server must have the time so many minutes from now."""
+    expected = dt.datetime.fromisoformat(sh("date +%FT%T").strip()) + dt.timedelta(minutes=minutes)
+    tap(f"^In {minutes} minutes$")
+    due = on_server(title, lambda t: (t.get("due") or {}).get("time"))["due"]
+    late = dt.datetime.fromisoformat(f"{due['date']}T{due['time']}") - expected
+    if abs(late) > dt.timedelta(minutes=2):
+        raise RuntimeError(f"expected about {expected}, stored {due}")
+
+
 def has_swipe():
     """Swiping back is the app's own gesture on Wear OS; plain Android has the back key instead."""
     return "android.hardware.type.watch" in sh("pm list features")
@@ -200,11 +232,18 @@ def has_swipe():
 
 @step
 def delete_task():
-    """"Undo" brings a deleted task back; without it, it is gone from the server too."""
+    """Deleting is under "More". "Undo" brings a deleted task back; without it, it is gone from the server too."""
     api.call("POST", "/tasks", {"title": "Old note"})
     for undo in (True, False):
         open_app("--es list INBOX")
         tap("^Old note$")
+        shown("^Date$")
+        # It used to be the last entry of the page.
+        screens.scroll_to_end(size())
+        shown("^More$")
+        if screens.node_bounds("^Delete$"):
+            raise RuntimeError("Delete is not under More")
+        tap("^More$")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
         if undo:
@@ -238,6 +277,18 @@ def focus_timer():
     tap("^Pomodoro$")
     shown("^Take a break$", 30)
     wait_for("the session on the server", lambda: phase() == "work", 30)
+    # The task stays readable on a small watch with a large font: at full height above the buttons.
+    screens.set_display({"name": "small, large font", "size": 384, "density": 320, "font": 1.3})
+    try:
+        open_app("--es focus 1")
+        button, title = shown("^Take a break$"), shown("^Pick up the parcel$")
+        if title[3] > button[1] or title[3] - title[1] < 12 * 1.3 * 2:
+            raise RuntimeError(f"the task {title} is cut off by the buttons at {button}")
+    finally:
+        screens.reset_display()
+    open_app()
+    shown("^Today$")
+    tap("^Focus")  # the running session is on the start page and leads back to it
     x1, y1, x2, y2 = shown("^Stop$")
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     wait_for("the end of the session on the server", lambda: phase() == "done", 30)
@@ -251,6 +302,57 @@ def filter_opens():
     open_app("--es route browse/FILTERS")
     tap("^Errands$")
     shown("^Pick up the parcel$", 30)
+
+
+@step
+def layout_options():
+    """The start page and the short menu and task page can be switched off, and that survives a restart."""
+    def switch(*options):
+        open_app("--es route settings")
+        tap("^Layout and shortcuts$")
+        for option in options:
+            tap(f"^{option}$")
+
+    api.call("POST", "/tasks", {"title": "Sort the photos"})
+    options = ("Start on Today", "Group more lists", "Simplify task details")
+    switch(*options)
+    try:
+        open_app()
+        shown("^Inbox$")
+        if screens.node_bounds("^Menu$"):
+            raise RuntimeError("the app still starts with Today")
+        tap("^Projects$")
+        open_app("--es list INBOX")
+        tap("^Sort the photos$")
+        tap("^Delete$")
+        x1, y1, x2, y2 = shown("^Bring back “Sort the photos”$")
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        shown("^Sort the photos$")
+    finally:
+        switch(*options)
+    open_app()
+    shown("^Menu$")
+
+
+@step
+def behaviour_options():
+    """The minutes a task is put off by are the ones chosen in the settings."""
+    def choose(minutes):
+        open_app("--es route settings")
+        tap("^Times and privacy$")
+        tap("^Put off by$")
+        tap(f"^{minutes} minutes$")
+
+    choose(60)
+    try:
+        api.call("POST", "/tasks", {"title": "Call the bank"})
+        open_app("--es list INBOX")
+        tap("^Call the bank$")
+        tap("^Date$")
+        shown("^Speak$|^Type$")
+        put_off("Call the bank", 60)
+    finally:
+        choose(30)
 
 
 @step
@@ -296,13 +398,19 @@ def sign_out():
 
 @step
 def access_removed():
-    """A token removed on the server: the watch says so at the top of the menu, where it is seen without scrolling."""
+    """A token removed on the server: the watch says so at the top of the start page, where it is seen without scrolling,
+    and signing in again offers a code for the phone."""
     screens.sign_in(SERVER)
     for token in api.call("GET", "/tokens")["tokens"]:
         if token["name"].startswith("OpenTodoWear"):
             api.call("DELETE", f"/tokens/{token['id']}", {})  # a write with the session cookie needs a JSON body
     open_app()
     shown("^Sign in again$", 30)
+    sh("logcat -c")
+    tap("^Sign in again$")
+    tap("^Sign in on phone$")
+    wait_for("address of the page", code_address, 60)
+    shown("^Scan with phone$")
 
 
 @step
@@ -330,7 +438,7 @@ def encrypted_account():
     answers = phone(code("^Enter on phone$"), {"passphrase": "grüne Birnen"}, {"passphrase": "grüne Äpfel im Winter"})
     if [a["state"] for a in answers] != ["passphrase", "done"] or "wrong" not in answers[0].get("message", ""):
         raise RuntimeError(f"answers to a wrong and the right passphrase: {answers}")
-    shown("^Inbox$", 30)
+    shown("^Today$", 30)
     open_app("--es list TODAY")
     shown("^Call the lawyer$", 30)
     open_app("--es route browse/FILTERS")

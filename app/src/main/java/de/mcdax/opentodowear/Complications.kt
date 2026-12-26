@@ -18,6 +18,7 @@ internal val COMPLICATIONS = listOf(
     DailyGoalComplication::class.java,
     WeeklyGoalComplication::class.java,
     NextTaskComplication::class.java,
+    ShortcutComplication::class.java,
 )
 
 private fun text(text: String) = PlainComplicationText.Builder(text).build()
@@ -33,7 +34,11 @@ abstract class WristComplication : SuspendingComplicationDataSourceService() {
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationData? {
         val type = request.complicationType
         val repo = Session.get(this).repository()?.also { it.load() } ?: return closed(type, R.string.sign_in)
-        return if (repo.state.value.locked) closed(type, R.string.unlock) else build(type, repo.progress())
+        return when {
+            repo.state.value.locked -> closed(type, R.string.unlock)
+            repo.state.value.data.syncedAt == 0L -> closed(type, R.string.loading)
+            else -> build(type, repo.progress())
+        }
     }
 
     /** Signed out or locked: a dash that opens the app. */
@@ -112,7 +117,7 @@ class ShortcutComplication : SuspendingComplicationDataSourceService() {
     private fun build(type: ComplicationType): ComplicationData? {
         val image = MonochromaticImage.Builder(Icon.createWithResource(this, R.drawable.ic_check)).build()
         val name = text(getString(R.string.app_name))
-        val tap = Surfaces.open(this)
+        val tap = Surfaces.open(this, dictate = SettingsStore.get(this).flow.value.shortcutSpeech)
         return when (type) {
             ComplicationType.MONOCHROMATIC_IMAGE -> MonochromaticImageComplicationData.Builder(image, name).setTapAction(tap).build()
             ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text(getString(R.string.tasks_short)), name).setMonochromaticImage(image).setTapAction(tap).build()

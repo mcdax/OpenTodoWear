@@ -286,12 +286,14 @@ internal class QuickAdd(
     private var deadline: LocalDate? = null
     private var start: LocalDate? = null
     private var startTime: LocalTime? = null
+    private var reminder = false
 
     fun read(): Parsed {
         var i = 0
         while (i < tokens.size) {
             // The watch cannot set reminders. Their times must not be taken for that of the task.
             if (one(i) { it.remind } != null) {
+                reminder = true
                 while (i < tokens.size) title += tokens[i++]
                 break
             }
@@ -314,6 +316,7 @@ internal class QuickAdd(
                 startTime = startTime?.truncatedTo(ChronoUnit.MINUTES)?.toString(),
                 evening = evening,
                 estimateMinutes = estimate ?: time?.minutes,
+                reminderInTitle = reminder,
             ),
         )
     }

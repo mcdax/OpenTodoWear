@@ -70,10 +70,19 @@ private const val BAR_DP = 6f
 internal fun ringSize(renderer: VersionInfo, screenDp: Int, half: Boolean): ContainerDimension =
     if (renderer.major > 1 || renderer.major == 1 && renderer.minor >= 403) expand() else dp(screenDp * if (half) 0.4f else 0.5f)
 
+/**
+ * How many tasks the tile lists: no more than can each be hit with a finger, and one less where a large font would cut
+ * off their titles after a word, which does not say what the circle ticks off.
+ */
+internal fun tileTasks(small: Boolean, fontScale: Float) = if (small && fontScale > 1.1f) TILE_TASKS - 1 else TILE_TASKS
+
+/** Title first: when the row is too short, the time gives way and not the task. */
+internal fun tileLine(title: String, late: String?, time: String?) = listOfNotNull(title, late, time).joinToString(" · ")
+
 abstract class WristTile : TileService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    internal abstract fun MaterialScope.main(progress: Progress): LayoutElement
+    internal abstract fun MaterialScope.main(progress: Progress, clock: Clock, settings: Settings): LayoutElement
 
     /** Something on the tile itself was tapped, not a link into the app. */
     internal open suspend fun tapped(repo: Repository, id: String) = Unit
@@ -116,19 +125,22 @@ abstract class WristTile : TileService() {
         val progress = repo?.progress()
         val undo = repo?.state?.value?.undo?.takeIf { offersUndo }
         // The app's own accent, not the watch face's colours: it is the same list in the app and here.
-        val colors = tileColors(wristColors(SettingsStore.get(this).flow.value.accent))
+        val settings = SettingsStore.get(this).flow.value
+        val colors = tileColors(wristColors(settings.accent))
         val layout = materialScope(this, device, allowDynamicTheme = false, defaultColorScheme = colors) {
             if (repo == null || progress == null) closed(R.string.tile_signed_out, R.string.sign_in)
-            else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock) else primaryLayout(
+            else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock)
+            else if (repo.state.value.data.syncedAt == 0L) closed(R.string.loading, R.string.open_app)
+            else primaryLayout(
                 titleSlot = { text(leftToday(progress).layoutString, maxLines = 1) },
-                mainSlot = { main(progress) },
+                mainSlot = { main(progress, repo.now(), settings) },
                 bottomSlot = {
                     if (undo != null) iconEdgeButton(
                         onClick = tap(TasksTile.undoId(undo.opIds.last())),
                         modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
                         iconContent = { icon(UNDO_ICON) },
                     ) else iconEdgeButton(
-                        onClick = open(add = true),
+                        onClick = open(ListKind.TODAY.takeIf { settings.tileAddToday }, add = true),
                         modifier = LayoutModifier.contentDescription(getString(R.string.add_task)),
                         iconContent = { icon(ADD_ICON) },
                     )
@@ -268,20 +280,26 @@ class TasksTile : WristTile() {
         }
     }
 
-    override fun MaterialScope.main(progress: Progress): LayoutElement {
-        // One less with a large font: a title that is cut off after a word does not say what the circle ticks off.
-        val rows = (if (small) 2 else TILE_TASKS) - (if (deviceConfiguration.fontScale > 1.1f) 1 else 0)
-        val tasks = progress.upNext.take(rows)
+    override fun MaterialScope.main(progress: Progress, clock: Clock, settings: Settings): LayoutElement {
+        val tasks = progress.upNext.take(tileTasks(small, deviceConfiguration.fontScale))
         if (tasks.isEmpty()) return text(getString(R.string.empty_today).layoutString, typography = Typography.BODY_LARGE, maxLines = 3)
         val column = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHeight(expand())
         tasks.forEachIndexed { i, task ->
             if (i > 0) column.addContent(space(3f))
-            column.addContent(row(task, lines = if (tasks.size == 1) 3 else 2))
+            column.addContent(row(task, lines = if (tasks.size == 1) 3 else 2, label = tileLabel(task, clock, settings)))
         }
         return column.build()
     }
 
-    private fun MaterialScope.row(task: Task, lines: Int): LayoutElement {
+    private fun tileLabel(task: Task, clock: Clock, settings: Settings): String {
+        if (!settings.tileTimes) return task.title
+        // The time of a later day would look like one of today.
+        val time = task.due?.moment(clock.zone)?.takeIf { it.date <= clock.today }?.time?.let(Texts(this)::time)
+        val late = getString(R.string.tile_overdue).takeIf { task.late(clock) }
+        return tileLine(task.title, late, time)
+    }
+
+    private fun MaterialScope.row(task: Task, lines: Int, label: String): LayoutElement {
         val color = priorityColor(task.priority)?.toArgb()?.argb ?: colorScheme.onSurfaceVariant
         val circle = LayoutElementBuilders.Box.Builder().setWidth(dp(CIRCLE_DP)).setHeight(expand())
             .setModifiers(LayoutModifier.contentDescription(getString(R.string.complete_task, task.title)).clickable(tap(doneId(task))).toProtoLayoutModifiers())
@@ -290,7 +308,7 @@ class TasksTile : WristTile() {
         val title = LayoutElementBuilders.Box.Builder().setWidth(weight(1f)).setHeight(expand())
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
             .setModifiers(LayoutModifier.clickable(open(task = task.id)).toProtoLayoutModifiers())
-            .addContent(text(task.title.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onSurface, maxLines = lines, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
+            .addContent(text(label.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onSurface, maxLines = lines, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
             .build()
         return LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
@@ -301,7 +319,7 @@ class TasksTile : WristTile() {
 
     companion object {
         private const val UNDO = "undo:"
-        private const val CIRCLE_DP = 42f
+        private const val CIRCLE_DP = 48f
 
         /** Names the change: the button may still be there when "Undo" already means the next one. */
         internal fun undoId(opId: String) = UNDO + opId
@@ -319,7 +337,7 @@ class TasksTile : WristTile() {
 
 /** Done of everything planned for today. */
 class DayTile : WristTile() {
-    override fun MaterialScope.main(progress: Progress): LayoutElement {
+    override fun MaterialScope.main(progress: Progress, clock: Clock, settings: Settings): LayoutElement {
         val done = progress.doneToday
         val total = progress.totalToday
         val description = getString(R.string.done_of_today, done, total)
@@ -331,7 +349,7 @@ class DayTile : WristTile() {
 
 /** Daily and weekly goal side by side, and what is left today. */
 class GoalsTile : WristTile() {
-    override fun MaterialScope.main(progress: Progress): LayoutElement {
+    override fun MaterialScope.main(progress: Progress, clock: Clock, settings: Settings): LayoutElement {
         val settings = SettingsStore.get(this@GoalsTile).flow.value
         val day = getString(R.string.daily_goal_of, progress.doneToday, settings.dailyGoal)
         val week = getString(R.string.weekly_goal_of, progress.doneWeek, settings.weeklyGoal)

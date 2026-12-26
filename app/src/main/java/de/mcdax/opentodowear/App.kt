@@ -55,6 +55,7 @@ import java.time.LocalTime
 /** Addresses of the screens; ids come from the server and are escaped. */
 internal object Routes {
     const val HOME = "home"
+    const val MENU = "menu"
     const val SETTINGS = "settings"
     const val FOCUS = "focus"
     const val UNLOCK = "unlock"
@@ -62,8 +63,8 @@ internal object Routes {
     fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
     fun browse(what: Browse) = "browse/$what"
     fun task(id: String) = "task/${Uri.encode(id)}"
-    fun add(ref: ListRef, parent: String? = null, line: String? = null) =
-        "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}"
+    fun add(ref: ListRef, parent: String? = null, line: String? = null, dictate: Boolean = false) =
+        "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}&dictate=${if (dictate) 1 else 0}"
 }
 
 /** [open]: a screen a tile or complication asked for; reset once it is shown. */
@@ -79,7 +80,12 @@ internal fun App(session: Session, open: MutableStateFlow<String?>) {
             when {
                 // Behind the splash screen.
                 !ready -> Unit
-                current == null -> SignInNav(session)
+                current == null -> {
+                    // What a tap asked for before signing in must not open, or even listen, long after it.
+                    val wanted by open.collectAsState()
+                    LaunchedEffect(wanted) { open.value = null }
+                    SignInNav(session)
+                }
                 // Another account starts at its own menu, not on a page of the one before.
                 else -> key(current) { SignedIn(session, current, open) }
             }
@@ -125,10 +131,13 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     val current = repo.state.collectAsState()
     val state by current
     val wanted by open.collectAsState()
+    val settings by session.settings.flow.collectAsState()
     LaunchedEffect(wanted) {
         val route = wanted ?: return@LaunchedEffect
         nav.popBackStack(Routes.HOME, inclusive = false)
-        if (route != Routes.HOME) nav.navigate(route)
+        if (route != Routes.HOME && (route != Routes.list(ListRef(ListKind.TODAY)) || !settings.startToday || state.halted || state.problem == Problem.SIGNED_OUT)) {
+            nav.navigate(route)
+        }
         open.value = null
     }
     Box(Modifier.fillMaxSize()) {
@@ -168,18 +177,33 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
 private fun AppNav(nav: NavHostController, session: Session, repo: Repository, current: State<AppState>) {
     fun open(ref: ListRef) = nav.navigate(Routes.list(ref))
     fun openTask(id: String) = nav.navigate(Routes.task(id))
+    val settings by session.settings.flow.collectAsState()
+    fun menu() = nav.navigate(Routes.MENU) { launchSingleTop = true }
+    @Composable fun Menu() {
+        HomeScreen(
+            repo, current.value, rememberTransformingLazyColumnState(),
+            onAdd = { nav.navigate(Routes.add(ListRef(ListKind.INBOX))) },
+            onList = ::open,
+            onBrowse = { nav.navigate(Routes.browse(it)) },
+            onSettings = { nav.navigate(Routes.SETTINGS) },
+            onFocus = { nav.navigate(Routes.FOCUS) },
+            onSignIn = { nav.navigate("signin") },
+            onUnlock = { nav.navigate(Routes.UNLOCK) },
+            onMore = if (settings.compactMenu) ({ nav.navigate("more") }) else null,
+        )
+    }
     SwipeDismissableNavHost(nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
-            HomeScreen(
-                repo, current.value, rememberTransformingLazyColumnState(),
-                onAdd = { nav.navigate(Routes.add(ListRef(ListKind.INBOX))) },
-                onList = ::open,
-                onBrowse = { nav.navigate(Routes.browse(it)) },
-                onSettings = { nav.navigate(Routes.SETTINGS) },
-                onFocus = { nav.navigate(Routes.FOCUS) },
-                onSignIn = { nav.navigate("signin") },
-                onUnlock = { nav.navigate(Routes.UNLOCK) },
-            )
+            val state = current.value
+            if (settings.startToday && !state.halted && state.problem != Problem.SIGNED_OUT) {
+                val ref = ListRef(ListKind.TODAY)
+                ListScreen(repo, state, ref, rememberTransformingLazyColumnState(), ::openTask,
+                    onAdd = { nav.navigate(Routes.add(ref)) }, onMenu = ::menu, onFocus = { nav.navigate(Routes.FOCUS) })
+            } else Menu()
+        }
+        composable(Routes.MENU) { Menu() }
+        composable("more") {
+            MoreListsScreen(repo, current.value, ::open) { nav.navigate(Routes.browse(it)) }
         }
         composable("browse/{what}") { entry ->
             BrowseScreen(repo, current.value, Browse.valueOf(entry.arguments?.getString("what") ?: Browse.PROJECTS.name), ::open)
@@ -191,16 +215,17 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         composable("task/{id}") { entry ->
             TaskScreen(
                 repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState(),
+                compact = settings.compactTask,
                 onTask = ::openTask,
                 onFocus = { running -> nav.navigate(if (running) Routes.FOCUS else Routes.startFocus(entry.arguments?.getString("id").orEmpty())) },
                 onAddSubtask = { nav.navigate(Routes.add(ListRef(ListKind.INBOX), parent = it)) },
                 onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
             )
         }
-        composable("add/{kind}?id={id}&parent={parent}&line={line}") { entry ->
+        composable("add/{kind}?id={id}&parent={parent}&line={line}&dictate={dictate}") { entry ->
             val parent = entry.arguments?.getString("parent")?.takeIf { it.isNotEmpty() }
             val line = entry.arguments?.getString("line")?.takeIf { it.isNotEmpty() }
-            AddScreen(repo, current.value, entry.ref(), parent, line, onDone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() })
+            AddScreen(repo, current.value, entry.ref(), parent, line, dictate = entry.arguments?.getString("dictate") == "1", onDone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() })
         }
         composable(Routes.FOCUS) { entry ->
             FocusScreen(
@@ -229,7 +254,13 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             if (task != null) PhoneScreen(task, onWatch = { nav.popBackStack(Routes.UNLOCK, inclusive = false) })
         }
         // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.
-        composable("signin") { SignInScreen(session) }
+        composable("signin") {
+            WelcomeScreen(onPhone = { nav.navigate("signinphone") }, onWatch = { nav.navigate("signinwatch") })
+        }
+        composable("signinwatch") { SignInScreen(session) }
+        composable("signinphone") {
+            PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("signinwatch") })
+        }
     }
 }
 

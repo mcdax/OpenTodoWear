@@ -133,12 +133,14 @@ class FocusTest {
     }
 
     @Test
-    fun `the timer's buttons stay inside the ring and apart from each other`() {
+    fun `the timer's buttons keep their distance from the ring and from each other`() {
         for (radius in 96..125) for (two in listOf(false, true)) with(focusSpots(radius.toFloat(), two)) {
             val buttons = listOfNotNull(Triple(mainX, mainY, main), Triple(sideX, sideY, side), Triple(-sideX, sideY, side).takeIf { !two })
-            for ((x, y, size) in buttons) assertTrue("radius $radius", hypot(x, y) + size / 2 <= radius - 12 && size >= 44)
+            for ((x, y, size) in buttons) assertTrue("radius $radius", hypot(x, y) + size / 2 <= radius - 2 - 6 - 8 + 0.01 && size >= 44)
+            // Two buttons leave room below them, so they sit lower.
+            assertTrue(!two || sideY > focusSpots(radius.toFloat(), two = false).sideY)
             for (a in buttons) for (b in buttons) if (a !== b) {
-                assertTrue("radius $radius", hypot(a.first - b.first, a.second - b.second) >= (a.third + b.third) / 2 + 3)
+                assertTrue("radius $radius", hypot(a.first - b.first, a.second - b.second) >= (a.third + b.third) / 2 + 6)
             }
         }
     }

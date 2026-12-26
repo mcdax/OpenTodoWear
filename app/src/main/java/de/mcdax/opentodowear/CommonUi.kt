@@ -94,7 +94,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     fun heading(text: String, key: Any = "heading $text", first: Boolean = false) = entry(key) { modifier, transformation ->
         Headline(
             text, modifier.fading(transformation).padding(start = 14.dp, end = 14.dp, top = if (first) 2.dp else 12.dp, bottom = 2.dp),
-            MaterialTheme.typography.titleSmall, plainTextAlign(),
+            MaterialTheme.typography.labelMedium, plainTextAlign(), MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
@@ -141,7 +141,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
             onClick = onClick,
             modifier = if (selected == null) modifier else modifier.semantics { this.selected = selected },
             enabled = enabled,
-            colors = colors?.invoke() ?: ButtonDefaults.filledTonalButtonColors(),
+            colors = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else ButtonDefaults.filledTonalButtonColors(),
             transformation = transformation,
             icon = icon?.let {
                 {
@@ -163,9 +163,17 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     }
 }
 
+/** For what deletes or ends something, so that it does not look like the entries around it. */
 @Composable
-private fun Headline(text: String, modifier: Modifier, style: TextStyle, align: TextAlign) =
-    Text(text, modifier.semantics { heading() }, style = style, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+internal fun dangerColors(): ButtonColors = with(MaterialTheme.colorScheme) {
+    ButtonDefaults.filledTonalButtonColors(
+        containerColor = errorContainer, contentColor = onErrorContainer, secondaryContentColor = onErrorContainer, iconColor = onErrorContainer,
+    )
+}
+
+@Composable
+private fun Headline(text: String, modifier: Modifier, style: TextStyle, align: TextAlign, color: Color = MaterialTheme.colorScheme.onBackground) =
+    Text(text, modifier.semantics { heading() }, color = color, style = style, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 /** Text without a surface: centred where the round edge would otherwise cut off its beginning. */
 @Composable
