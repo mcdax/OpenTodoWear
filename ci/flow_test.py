@@ -218,9 +218,9 @@ def delete_task():
 @step
 def focus_timer():
     """A focus session started on the watch is the account's, so the other apps show it too; stopping it logs the time."""
-    def run():
-        value = [op["value"] for op in changes() if (op["entity"], op["field"]) == ("user_prefs", "focus_run")][-1:]
-        return value and value[0] and json.dumps(value[0])
+    def phase():
+        runs = [json.loads(op["value"] or "{}") for op in changes() if (op["entity"], op["field"]) == ("user_prefs", "focus_run")]
+        return bool(runs) and runs[-1].get("taskId") == task and runs[-1]["phase"]
 
     def changes():
         ops, cursor = [], 0
@@ -237,10 +237,10 @@ def focus_timer():
     open_app(f"--es route startfocus/{task}")
     tap("^Pomodoro$")
     shown("^Take a break$", 30)
-    wait_for("the session on the server", lambda: task in (run() or ""), 30)
+    wait_for("the session on the server", lambda: phase() == "work", 30)
     x1, y1, x2, y2 = shown("^Stop$")
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
-    wait_for("the end of the session on the server", lambda: not run(), 30)
+    wait_for("the end of the session on the server", lambda: phase() == "done", 30)
     if api.call("GET", "/time-entries/running")["entry"]:
         raise RuntimeError("the time is still running")
 

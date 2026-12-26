@@ -16,8 +16,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +48,7 @@ import androidx.wear.compose.material3.ProgressIndicatorDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The session at the moment [now], in server time. */
 internal data class FocusNow(val view: FocusView?, val now: Long)
@@ -218,10 +222,24 @@ internal fun FocusStartScreen(repo: Repository, state: AppState, id: String, lis
         onStarted()
     }
     val silent = remember { !FocusAlarm.canNotify(context) }
+    val screen = rememberCoroutineScope()
+    var starting by remember { mutableStateOf(false) }
     fun start(mode: FocusMode, minutes: Int? = null) {
+        if (starting) return
+        starting = true
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        repo.launch { repo.startFocus(id, mode, minutes) }
-        if (silent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else onStarted()
+        repo.launch {
+            try {
+                repo.startFocus(id, mode, minutes)
+                // Only now: the timer closes itself as long as there is no session.
+                screen.launch {
+                    if (silent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else onStarted()
+                }
+            } finally {
+                screen.launch { starting = false }
+            }
+        }
     }
     val title = stringResource(R.string.focus_start)
     val pomodoro = stringResource(R.string.pomodoro)
