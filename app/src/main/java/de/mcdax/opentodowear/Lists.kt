@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -120,6 +121,7 @@ internal fun HomeScreen(
     onList: (ListRef) -> Unit,
     onBrowse: (Browse) -> Unit,
     onSettings: () -> Unit,
+    onFocus: () -> Unit,
     onSignIn: () -> Unit,
 ) {
     val texts = rememberTexts()
@@ -138,6 +140,9 @@ internal fun HomeScreen(
     val signIn = stringResource(R.string.sign_in_again)
     val signInWhy = stringResource(R.string.sign_in_again_why)
     val encrypted = stringResource(R.string.encrypted)
+    val focus = rememberFocus(repo, state)
+    val timer by remember { derivedStateOf { focus.value.onHome() } }
+    val focusPrefs = remember(data.prefs) { FocusPrefs(data.prefs.focus) }
     val signedOut = state.problem == Problem.SIGNED_OUT
     // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
     LaunchedEffect(signedOut) { if (signedOut && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
@@ -155,6 +160,7 @@ internal fun HomeScreen(
             }
         }
         if (data.encrypted) note(encrypted)
+        if (timer) focusEntry(focus, focusPrefs, onFocus)
         listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
         listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
         if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)

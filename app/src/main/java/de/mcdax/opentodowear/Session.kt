@@ -99,6 +99,7 @@ class Session private constructor(val context: Context) {
         // Tiles and complications show numbers from the lists; only ask the system to redraw when one of them changed.
         scope.launch { states.map { Surfaces.content(repo) }.distinctUntilChanged().collect { Surfaces.update(context) } }
         scope.launch { states.map { it.data.prefs.dayStart }.distinctUntilChanged().drop(1).collect { BackgroundSync.scheduleNewDay(context) } }
+        scope.launch { states.map { FocusAlarm.content(repo) }.distinctUntilChanged().collect { FocusAlarm.update(context, repo) } }
         return repo
     }
 
@@ -181,6 +182,7 @@ class Session private constructor(val context: Context) {
             old
         }
         BackgroundSync.cancel(context)
+        FocusAlarm.cancel(context)
         Surfaces.update(context)
         if (old != null) revoke(old)
     }

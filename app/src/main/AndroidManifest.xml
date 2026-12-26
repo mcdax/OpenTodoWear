@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
+    <!-- The focus timer: tells when time is up, to the second, and after a restart too -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- To find out whether the watch can recognise speech -->
     <queries>
         <intent>
@@ -40,10 +46,13 @@
             </intent-filter>
         </activity>
 
-        <!-- WorkManager handles reboot; the start of the next day also moves when the clock is changed -->
+        <receiver android:name=".FocusReceiver" android:exported="false" />
+
+        <!-- The start of the next day moves when the clock is changed; a restart or an update forgets the timer's alarm -->
         <receiver android:name=".ScheduleReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.TIME_SET" />
             </intent-filter>

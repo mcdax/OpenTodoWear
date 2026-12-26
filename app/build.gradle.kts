@@ -90,6 +90,8 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout-material3:1.4.2")
     implementation("androidx.concurrent:concurrent-futures:1.3.0")
     implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.3.0")
+    // The running timer on the watch face.
+    implementation("androidx.wear:wear-ongoing:1.1.1")
     // Background sync.
     implementation("androidx.work:work-runtime:2.12.0")
     // Server API.

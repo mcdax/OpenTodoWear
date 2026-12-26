@@ -157,6 +157,14 @@ class ApiTest {
     }
 
     @Test
+    fun `the running time entry`() = runBlocking {
+        body = """{"entry":{"id":"e","taskId":"t","startedAt":17,"endedAt":null},"serverTime":20}"""
+        assertEquals(RunningEntry("e", 17), api.runningEntry())
+        body = """{"entry":null,"serverTime":20}"""
+        assertEquals(null, api.runningEntry())
+    }
+
+    @Test
     fun `the token does not follow a redirect`() {
         status = 302
         assertThrows(Exception::class.java) { runBlocking { api.projects() } }

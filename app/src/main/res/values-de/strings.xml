@@ -170,4 +170,26 @@
     <string name="focus_full">Der Fokus für heute fasst %1$d Aufgaben. Nimm zuerst eine heraus.</string>
     <string name="delete">Löschen</string>
     <string name="undo_delete">„%1$s“ zurückholen</string>
+    <string name="focus">Fokus</string>
+    <string name="focus_start">Fokus starten</string>
+    <string name="focus_over">Fokus vorbei</string>
+    <string name="focus_over_channel">Zeit ist um</string>
+    <string name="focus_hold">Anhalten</string>
+    <string name="focus_held">Angehalten</string>
+    <string name="focus_resume">Weiter</string>
+    <string name="focus_stop">Beenden</string>
+    <string name="focus_replaces">Damit endet die Sitzung der anderen Aufgabe.</string>
+    <string name="focus_task_gone">Diese Aufgabe ist nicht mehr offen</string>
+    <string name="on_break">Pause</string>
+    <string name="short_break">Kurze Pause</string>
+    <string name="long_break">Lange Pause</string>
+    <string name="take_break">Pause machen</string>
+    <string name="break_stop">Pause beenden</string>
+    <string name="break_over">Pause vorbei</string>
+    <string name="more_minutes">+%1$d Min.</string>
+    <string name="minutes">%1$d Min.</string>
+    <string name="pomodoro">Pomodoro</string>
+    <string name="flowtime">Flowtime</string>
+    <string name="flowtime_what">Offenes Ende</string>
+    <string name="notifications_off">Benachrichtigungen sind aus: Die Uhr meldet sich nicht, wenn die Zeit um ist.</string>
 </resources>

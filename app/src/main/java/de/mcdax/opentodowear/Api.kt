@@ -93,6 +93,8 @@ data class Written(val rejected: Map<String, String> = emptyMap(), val serverTim
 /** [canWrite]: false for an access token that may only read. */
 data class Me(val id: String, val name: String, val keepOpenSubtasks: Boolean, val encrypted: Boolean, val canWrite: Boolean = true)
 
+data class RunningEntry(val id: String, val startedAt: Long)
+
 /** The server calls the app needs once it is signed in; an interface so that tests can play the server. */
 interface Backend {
     suspend fun me(): Me
@@ -115,6 +117,9 @@ interface Backend {
     suspend fun completeOccurrence(id: String, date: String, at: Long)
     suspend fun skipOccurrence(id: String, date: String)
     suspend fun delete(id: String)
+
+    /** The account's running time entry. */
+    suspend fun runningEntry(): RunningEntry?
 }
 
 private val JSON_TYPE = "application/json".toMediaType()
@@ -299,6 +304,8 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
         call("DELETE", "tasks/$id")
     }
 
+    override suspend fun runningEntry(): RunningEntry? = readRunning(call("GET", "time-entries/running"))
+
     /** Ends the access of this watch on the server. */
     suspend fun deleteToken(id: String) {
         call("DELETE", "tokens/$id")
@@ -331,6 +338,12 @@ internal fun readChanges(page: JsonObject): Changes {
         newest = ops.maxOfOrNull { (it as? JsonObject)?.long("ts") ?: 0 } ?: 0,
         shared = (page["memberships"] as? JsonArray)?.mapNotNullTo(LinkedHashSet()) { (it as? JsonObject)?.text("projectId") },
     )
+}
+
+/** Unlike tasks, time entries have names in camel case. */
+internal fun readRunning(answer: JsonElement): RunningEntry? {
+    val entry = (answer as? JsonObject)?.get("entry") as? JsonObject ?: return null
+    return RunningEntry(entry.text("id") ?: return null, entry.long("startedAt") ?: return null)
 }
 
 internal fun readWritten(answer: JsonObject): Written {

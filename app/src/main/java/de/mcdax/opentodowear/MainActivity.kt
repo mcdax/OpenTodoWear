@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         if ((session.repository.value?.state?.value?.pending ?: 0) > 0) BackgroundSync.sendLater(this, session.undoMs())
     }
 
-    /** Tiles and complications name the screen to open. */
+    /** Tiles, complications and notifications name the screen to open. */
     private fun read(intent: Intent) {
         if (BuildConfig.DEBUG) DebugExtras.apply(this, intent)
         val kind = ListKind.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_LIST) }
@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                 Routes.add(ref, line = if (BuildConfig.DEBUG) intent.getStringExtra("line") else null)
             task != null -> Routes.task(task)
             kind != null -> Routes.list(ref)
+            intent.getStringExtra(EXTRA_FOCUS) != null -> Routes.FOCUS
             BuildConfig.DEBUG && intent.getStringExtra("route") != null -> intent.getStringExtra("route")
             else -> return
         }
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ID = "id"
         const val EXTRA_ADD = "add"
         const val EXTRA_TASK = "task"
+        const val EXTRA_FOCUS = "focus"
     }
 }
 

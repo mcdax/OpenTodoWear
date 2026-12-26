@@ -136,6 +136,8 @@ data class Snapshot(
     val focus: String = "",
     /** The focus timer as every device of the account sees it, see [FocusRun]. */
     val focusRun: String = "",
+    /** The time entry of the timer whose planned end this watch has written down already. */
+    val focusClosed: String = "",
     /** Projects with other members. */
     val shared: Set<String> = emptySet(),
     /** Position in the server's change log for [prefs], the focus and the timer, and when each of them was set. */

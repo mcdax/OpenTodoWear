@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.IOException
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -257,6 +260,12 @@ class Repository(
             // Sub-tasks first: if something fails in between, the parent is still there and shows what is left.
             val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until) }
             ops = ops + new
+            // Its session is over with it; "Undo" brings back the task, not the timer.
+            val gone = new.mapTo(HashSet()) { (it as? Op.Complete)?.taskId ?: (it as? Op.Delete)?.taskId }
+            stepFocus { run, now, _ ->
+                run?.takeIf { it.taskId in gone && it.phase != FocusPhase.IDLE && it.ended?.kind != EndKind.COMPLETE }
+                    ?.let { if (deleted) it.stop(now) else it.complete(now) }
+            }
             undo = Undo(new.map { it.opId }, task.title, task.id, deleted)
             if (linger > 0) lingering = lingering + new.map { it.opId }
         }
@@ -298,6 +307,95 @@ class Repository(
         syncSoon()
         return fits
     }
+
+    /** The time as the server counts it; the focus timer uses it. */
+    fun serverNow(): Long = clock() + base.serverOffset
+
+    /** The focus session as it is right now, on whatever device it was started. */
+    fun focusView(): FocusView? = mutable.value.data.focusView(serverNow(), device)
+
+    /** Starts the timer on a task. An open-ended session that is under way goes on with it instead. */
+    suspend fun startFocus(taskId: String, mode: FocusMode, minutes: Int? = null) = focus { run, now, prefs ->
+        val id = currentId(taskId)
+        if (run != null && mode == FocusMode.FLOWTIME && run.mode == mode && run.phase == FocusPhase.WORK && run.taskId != id) run.carryOn(id, now)
+        else startFocus(run, id, mode, minutes, now, prefs)
+    }
+
+    /** Changes the session with one of the steps in Focus.kt and keeps the time entries in line with it. */
+    internal suspend fun focus(step: (FocusRun?, Long, FocusPrefs) -> FocusRun?) {
+        load()
+        change { stepFocus(step) }
+        syncSoon()
+    }
+
+    /** [focus], only within [change]. */
+    private fun stepFocus(step: (FocusRun?, Long, FocusPrefs) -> FocusRun?) {
+        val data = overlay(base, ops)
+        val now = serverNow()
+        val prefs = FocusPrefs(data.prefs.focus)
+        val stored = FocusRun.read(data.focusRun)
+        val current = stored?.at(now, prefs)
+        val next = step(current, now, prefs) ?: return
+        if (next == current) return
+        write {
+            val open = stored?.entryId?.takeIf { it != base.focusClosed }
+            if (open != null && current?.entryId != open) endEntry(open, stored.plannedEnd ?: now)
+            else if (open != null && next.entryId != open) endEntry(open, now)
+            saveFocus(next, data.userId, now)
+        }
+    }
+
+    /** Writes the session down, with a new time entry if it is at work and has none. */
+    private fun Stamper.saveFocus(run: FocusRun, userId: String, startedAt: Long) {
+        val tracked = run.phase == FocusPhase.WORK && run.running
+        val entry = if (tracked && run.entryId == null && userId.isNotEmpty()) UUID.randomUUID().toString() else run.entryId
+        if (entry != null && entry != run.entryId) {
+            set(TIME_ENTRY, entry, "task_id", run.taskId)
+            set(TIME_ENTRY, entry, "user_id", userId)
+            set(TIME_ENTRY, entry, "started_at", JsonPrimitive(startedAt))
+            set(TIME_ENTRY, entry, "ended_at", JsonNull)
+            set(TIME_ENTRY, entry, "device_id", device)
+            set(TIME_ENTRY, entry, "note", "")
+            set(TIME_ENTRY, entry, "created_at", JsonPrimitive(startedAt))
+            set(TIME_ENTRY, entry, "deleted_at", JsonNull)
+            set(TIME_ENTRY, entry, "focus_mode", run.mode.name.lowercase())
+            set(TIME_ENTRY, entry, "focus_session", JsonPrimitive(if (run.mode == FocusMode.POMODORO) run.cycle else 0))
+            set(TIME_ENTRY, entry, "planned_end_at", JsonPrimitive(run.plannedEnd?.let { maxOf(it, startedAt) }))
+        }
+        set(PREFS, ME, FOCUS_RUN, run.copy(rev = UUID.randomUUID().toString(), entryId = entry).write())
+    }
+
+    private fun Stamper.endEntry(id: String, at: Long) = set(TIME_ENTRY, id, "ended_at", JsonPrimitive(at))
+
+    /**
+     * Writes down what the clock has done to this watch's own session: the time entry of a phase that is over ends,
+     * and with [synced] a work phase that started by itself gets one. That one waits for a sync because another
+     * device may have ended the session long ago.
+     */
+    suspend fun settleFocus(synced: Boolean = false) {
+        load()
+        fun due(): Boolean {
+            val view = focusView()?.takeIf { it.own } ?: return false
+            val open = FocusRun.read(mutable.value.data.focusRun)?.entryId
+            return open != null && open != base.focusClosed && view.run.entryId != open || synced && startedAlone(view.run)
+        }
+        if (!due()) return
+        change(saveBase = true) {
+            val view = focusView()?.takeIf { it.own } ?: return@change
+            val stored = FocusRun.read(mutable.value.data.focusRun) ?: return@change
+            val open = stored.entryId?.takeIf { it != base.focusClosed && it != view.run.entryId }
+            val alone = synced && startedAlone(view.run)
+            if (open == null && !alone) return@change
+            write {
+                if (open != null) endEntry(open, stored.plannedEnd ?: stored.startedAt)
+                if (alone) saveFocus(view.run, mutable.value.data.userId, view.run.startedAt)
+            }
+            if (open != null) base = base.copy(focusClosed = open)
+        }
+    }
+
+    /** A running work phase without a time entry: nobody pressed a button for it. */
+    private fun startedAlone(run: FocusRun) = run.phase == FocusPhase.WORK && run.running && run.entryId == null && mutable.value.data.userId.isNotEmpty()
 
     /** Queues fields for the change log; only within [change]. */
     private fun write(block: Stamper.() -> Unit) {
@@ -376,6 +474,7 @@ class Repository(
             } finally {
                 mutable.update { it.copy(syncing = false, problem = problem) }
             }
+            if (problem == null) saved { settleFocus(synced = true) }
             // Ticked off a moment ago and not sent yet so that "Undo" still works, or added while the lists were loading.
             val next = ops.minOfOrNull { it.notBefore }
             if (problem == null && next != null && !base.encrypted) syncSoon(maxOf(0, next - clock()) + 200)
@@ -454,7 +553,7 @@ class Repository(
     }
 
     private suspend fun sendWrite(op: Op.Write, again: Boolean = true) {
-        val answer = backend.write(device, base.cursor, op.changes)
+        val answer = backend.write(device, base.cursor, endOther(op.changes) + op.changes)
         if (again && CLOCK_SKEW in answer.rejected.values) {
             // The clock of the watch was wrong when this was done. It counts from now on.
             var new = op
@@ -473,6 +572,17 @@ class Repository(
             base = overlay(base, listOf(op.copy(changes = taken))).copy(lastStamp = maxOf(base.lastStamp, taken.maxOfOrNull { it.ts } ?: 0))
             ops = ops.filterNot { it.opId == op.opId }
         }
+    }
+
+    /** An account has one running time entry at most: whatever else runs ends where a new one of [changes] starts. */
+    private suspend fun endOther(changes: List<SyncOp>): List<SyncOp> {
+        val new = changes.lastOrNull { it.entity == TIME_ENTRY && it.field == "started_at" } ?: return emptyList()
+        val start = (new.value as? JsonPrimitive)?.longOrNull ?: return emptyList()
+        val other = backend.runningEntry() ?: return emptyList()
+        // Started later: then it is this one that has to end, and the device with the other one takes care of that.
+        if (other.id == new.entityId || other.startedAt > start) return emptyList()
+        if (changes.any { it.entityId == other.id && it.field == "ended_at" }) return emptyList()
+        return listOf(SyncOp(UUID.randomUUID().toString(), TIME_ENTRY, other.id, "ended_at", JsonPrimitive(start), new.ts, device))
     }
 
     /** Follows the clock of the server and the latest stamp in its answer. */

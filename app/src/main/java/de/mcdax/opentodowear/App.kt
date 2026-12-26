@@ -56,6 +56,8 @@ import java.time.LocalTime
 internal object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val FOCUS = "focus"
+    fun startFocus(id: String) = "startfocus/${Uri.encode(id)}"
     fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
     fun browse(what: Browse) = "browse/$what"
     fun task(id: String) = "task/${Uri.encode(id)}"
@@ -173,6 +175,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
                 onList = ::open,
                 onBrowse = { nav.navigate(Routes.browse(it)) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                onFocus = { nav.navigate(Routes.FOCUS) },
                 onSignIn = { nav.navigate("signin") },
             )
         }
@@ -187,6 +190,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             TaskScreen(
                 repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState(),
                 onTask = ::openTask,
+                onFocus = { running -> nav.navigate(if (running) Routes.FOCUS else Routes.startFocus(entry.arguments?.getString("id").orEmpty())) },
                 onAddSubtask = { nav.navigate(Routes.add(ListRef(ListKind.INBOX), parent = it)) },
                 onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
             )
@@ -195,6 +199,22 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             val parent = entry.arguments?.getString("parent")?.takeIf { it.isNotEmpty() }
             val line = entry.arguments?.getString("line")?.takeIf { it.isNotEmpty() }
             AddScreen(repo, current.value, entry.ref(), parent, line, onDone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() })
+        }
+        composable(Routes.FOCUS) { entry ->
+            FocusScreen(
+                repo, current.value, rememberTransformingLazyColumnState(),
+                onStart = { nav.navigate(Routes.startFocus(it)) },
+                onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
+            )
+        }
+        composable("startfocus/{id}") { entry ->
+            FocusStartScreen(repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState()) {
+                if (nav.currentBackStackEntry?.id == entry.id) {
+                    // Back from the timer leads to where the choice was made, and never to a second timer.
+                    nav.popBackStack()
+                    if (!nav.popBackStack(Routes.FOCUS, inclusive = false)) nav.navigate(Routes.FOCUS)
+                }
+            }
         }
         composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState()) }
         // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.

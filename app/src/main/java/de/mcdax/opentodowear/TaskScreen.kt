@@ -35,6 +35,7 @@ internal fun TaskScreen(
     id: String,
     list: TransformingLazyColumnState,
     onTask: (String) -> Unit,
+    onFocus: (running: Boolean) -> Unit,
     onAddSubtask: (String) -> Unit,
     onGone: () -> Unit,
 ) {
@@ -70,6 +71,8 @@ internal fun TaskScreen(
     val inbox = stringResource(R.string.inbox)
     val focused = remember(data, clock, taskId) { data.focusOf(clock.today).any { it.id == taskId } }
     val focus = stringResource(if (focused) R.string.focus_remove else R.string.focus_add)
+    val session = remember(data, clock, taskId) { repo.focusView()?.run?.takeIf { it.taskId == taskId && it.active } }
+    val timer = stringResource(if (session != null) phaseName(session) else R.string.focus_start)
     val delete = stringResource(R.string.delete)
 
     // A repeating task comes back with its next date; this screen is about the one just done.
@@ -112,6 +115,7 @@ internal fun TaskScreen(
                 }
             }
         }
+        button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
         // Of any length, so it comes after what is changed most often.
         if (task.description.isNotBlank()) {
             entry("description") { modifier, transformation ->

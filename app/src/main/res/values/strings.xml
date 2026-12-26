@@ -171,4 +171,26 @@
     <string name="focus_full">Today\'s focus holds %1$d tasks. Take one out first.</string>
     <string name="delete">Delete</string>
     <string name="undo_delete">Bring back “%1$s”</string>
+    <string name="focus">Focus</string>
+    <string name="focus_start">Start focus</string>
+    <string name="focus_over">Focus over</string>
+    <string name="focus_over_channel">Time is up</string>
+    <string name="focus_hold">Pause</string>
+    <string name="focus_held">Paused</string>
+    <string name="focus_resume">Resume</string>
+    <string name="focus_stop">Stop</string>
+    <string name="focus_replaces">This ends the session on the other task.</string>
+    <string name="focus_task_gone">This task is no longer open</string>
+    <string name="on_break">Break</string>
+    <string name="short_break">Short break</string>
+    <string name="long_break">Long break</string>
+    <string name="take_break">Take a break</string>
+    <string name="break_stop">End the break</string>
+    <string name="break_over">Break over</string>
+    <string name="more_minutes">+%1$d min</string>
+    <string name="minutes">%1$d min</string>
+    <string name="pomodoro">Pomodoro</string>
+    <string name="flowtime">Flowtime</string>
+    <string name="flowtime_what">Open end</string>
+    <string name="notifications_off">Notifications are off: the watch will not tell you when time is up.</string>
 </resources>

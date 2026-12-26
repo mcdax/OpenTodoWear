@@ -81,6 +81,8 @@ class RepositoryTest {
             written += ops.filter { it.id !in answer.rejected }
             return answer
         }
+        var running: RunningEntry? = null
+        override suspend fun runningEntry() = read(running)
         override suspend fun delete(id: String) = change("delete $id") {
             if (tasks.none { it.id == id }) throw ApiError(404, "not_found", "")
             tasks = tasks.filterNot { it.id == id }
@@ -635,6 +637,126 @@ class RepositoryTest {
         assertTrue(repo.sync())
         assertEquals(emptyList<String>(), repo.focus())
         assertEquals(0, repo.state.value.pending)
+    }
+
+    /** The time entries as the server has them after everything it was sent: id to field to value. */
+    private fun Server.entries(): Map<String, Map<String, String>> = written.filter { it.entity == TIME_ENTRY }.sortedBy { it.ts }
+        .groupBy { it.entityId }.mapValues { (_, ops) -> ops.associate { it.field to it.value.content } }
+    private fun Server.runs() = written.filter { it.field == FOCUS_RUN }.mapNotNull { FocusRun.read(it.value.content) }
+    private fun Repository.phase() = focusView()?.run?.phase
+
+    @Test
+    fun `a pause ends the time entry, going on starts another one`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.POMODORO)
+        testScheduler.advanceTimeBy(600_000)
+        repo.focus { run, now, _ -> run?.pause(now) }
+        testScheduler.advanceTimeBy(600_000)
+        repo.focus { run, now, _ -> run?.resume(now) }
+        assertTrue(repo.focusView()!!.own)
+        assertTrue(repo.sync())
+        val (first, second) = server.entries().values.toList()
+        assertEquals(listOf("a", "me", "$start", "${start + 600_000}", "pomodoro", "1"), listOf("task_id", "user_id", "started_at", "ended_at", "focus_mode", "focus_session").map { first[it] })
+        assertEquals(listOf("${start + 1_200_000}", "null", "${start + 1_200_000 + 900_000}"), listOf("started_at", "ended_at", "planned_end_at").map { second[it] })
+        assertEquals("every change is recognised", 3, server.runs().map { it.rev }.toSet().size)
+        assertEquals(server.entries().keys.last(), server.runs().last().entryId)
+    }
+
+    @Test
+    fun `when time is up the entry ends then and not when somebody looks`() = runTest {
+        val server = Server(listOf(Task("a", title = "a")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.COUNTDOWN, 10)
+        repo.sync()
+        testScheduler.advanceTimeBy(3_600_000)
+        assertEquals(FocusPhase.DONE, repo.phase())
+        repo.sync()
+        repo.sync()
+        assertEquals("${start + 600_000}", server.entries().values.single()["ended_at"])
+        assertEquals("written once", 2, server.written.count { it.field == "ended_at" })
+        assertEquals("the end needs no new state", 1, server.runs().size)
+        repo.focus { run, now, _ -> run?.takeBreak(now, FocusPrefs(emptyMap())) }
+        repo.sync()
+        assertEquals("not again", 2, server.written.count { it.field == "ended_at" })
+    }
+
+    @Test
+    fun `work that starts by itself is tracked after a sync`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref("focus_auto_start", "both")), 1, "g", false) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.startFocus("a", FocusMode.POMODORO)
+        repo.sync()
+        testScheduler.advanceTimeBy(31 * 60_000)
+        repo.settleFocus()
+        assertEquals("not before it is known whether the session still exists", 1, server.runs().size)
+        repo.sync()
+        repo.sync()
+        assertEquals(2, server.entries().size)
+        val second = server.entries().values.last()
+        assertEquals(listOf("${start + 30 * 60_000}", "null", "2"), listOf(second["started_at"], second["ended_at"], second["focus_session"]))
+        assertEquals(2, server.runs().size)
+    }
+
+    @Test
+    fun `a session of another device can be paused but is not ended by the clock here`() = runTest {
+        val theirs = startFocus(null, "a", FocusMode.COUNTDOWN, 10, start, FocusPrefs(emptyMap())).copy(rev = "r", entryId = "e")
+        val server = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref(FOCUS_RUN, theirs.write())), 1, "g", false) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        assertFalse(repo.focusView()!!.own)
+        testScheduler.advanceTimeBy(300_000)
+        repo.focus { run, now, _ -> run?.pause(now) }
+        assertTrue(repo.focusView()!!.own)
+        repo.sync()
+        assertEquals("${start + 300_000}", server.entries().getValue("e")["ended_at"])
+
+        val other = Server(listOf(Task("a", title = "a"))).apply { pages += Changes(listOf(pref(FOCUS_RUN, theirs.write())), 1, "g", false) }
+        val watching = repository(other, scope = nothingInBackground)
+        watching.sync()
+        testScheduler.advanceTimeBy(3_600_000)
+        watching.sync()
+        assertTrue(other.written.isEmpty())
+    }
+
+    @Test
+    fun `ticking off the task ends its session, a new one ends whatever else was tracked`() = runTest {
+        val server = Server(listOf(Task("a", title = "a"), Task("b", title = "b")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.running = RunningEntry("other", start - 5_000)
+        repo.startFocus("a", FocusMode.FLOWTIME)
+        repo.sync()
+        assertEquals("$start", server.entries().getValue("other")["ended_at"])
+        server.running = null
+        testScheduler.advanceTimeBy(60_000)
+        repo.startFocus("b", FocusMode.FLOWTIME)
+        testScheduler.advanceTimeBy(60_000)
+        repo.complete("a")
+        assertEquals("another task", FocusPhase.WORK, repo.phase())
+        repo.complete("b")
+        val run = repo.focusView()!!.run
+        assertEquals(listOf(FocusPhase.DONE, EndKind.COMPLETE, 120_000L, "b"), listOf(run.phase, run.ended?.kind, run.ended?.workedMs, run.ended?.taskId))
+        repo.sync()
+        assertTrue(server.entries().values.none { it["ended_at"] == "null" })
+    }
+
+    @Test
+    fun `the timer works on a task that is not sent yet`() = runTest {
+        val server = Server()
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.add(Task("", title = "Milk"))
+        repo.startFocus(repo.state.value.data.tasks.single().id, FocusMode.POMODORO)
+        assertEquals("Milk", repo.focusView()?.task?.title)
+        server.fail = null
+        assertTrue(repo.sync())
+        assertEquals("id-1", server.runs().single().taskId)
+        assertEquals("id-1", server.entries().values.single()["task_id"])
     }
 }
 
