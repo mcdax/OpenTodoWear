@@ -12,7 +12,7 @@ val local = Properties().apply {
 }
 
 android {
-    namespace = "de.mcdax.wristlist"
+    namespace = "de.mcdax.opentodowear"
     // The current AndroidX libraries require at least 37.1.
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
@@ -20,12 +20,12 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "de.mcdax.wristlist"
+        applicationId = "de.mcdax.opentodowear"
         minSdk = 30
         targetSdk = 36
         // Raise versionCode for every release.
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     // Release key, from local.properties (signing.storeFile, signing.storePassword, signing.keyAlias,
@@ -90,6 +90,8 @@ dependencies {
     implementation("androidx.wear.protolayout:protolayout-material3:1.4.2")
     implementation("androidx.concurrent:concurrent-futures:1.3.0")
     implementation("androidx.wear.watchface:watchface-complications-data-source-ktx:1.3.0")
+    // The running timer on the watch face.
+    implementation("androidx.wear:wear-ongoing:1.1.1")
     // Background sync.
     implementation("androidx.work:work-runtime:2.12.0")
     // Server API.

@@ -439,7 +439,7 @@ jobs:
           done
           # Only the bot's own comment: anyone can post a comment with the marker.
           existing=$(gh api "repos/${{ github.repository }}/issues/$pr/comments" --paginate \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- wristlist-screens -->"))) | .id' | tail -1)
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- opentodowear-screens -->"))) | .id' | tail -1)
           if [ -n "$existing" ]; then gh api "repos/${{ github.repository }}/issues/comments/$existing" --jq .body > old.md; fi
           python3 -I ci/screens_comment.py "${existing:+old.md}" collages \
             "https://raw.githubusercontent.com/${{ github.repository }}/pr-screenshots/$dir" "${head:0:7}" > comment.md

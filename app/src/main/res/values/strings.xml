@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Wristlist</string>
+    <string name="app_name" translatable="false">OpenTodo</string>
     <string name="add_task">Add task</string>
     <string name="add_subtask">Add sub-task</string>
     <string name="save">Save</string>
@@ -55,7 +55,6 @@
     <string name="needs_connection">Needs a connection</string>
     <string name="offline">Offline</string>
     <string name="server_problem">The server has a problem</string>
-    <string name="encrypted">This account is end-to-end encrypted. Wristlist cannot read its tasks.</string>
     <string name="refused">The server did not accept this change</string>
     <string name="accent">Accent colour</string>
     <string name="red">Red</string>
@@ -105,7 +104,7 @@
     <string name="phone_wait">Connecting to Wi-Fi…</string>
     <string name="phone_no_wifi">No Wi-Fi found. Connect the watch to the Wi-Fi your phone uses.</string>
     <string name="try_again">Try again</string>
-    <string name="page_title">Sign in to Wristlist</string>
+    <string name="page_title">Sign in to OpenTodo</string>
     <string name="page_intro">Your entries go encrypted to your watch, which signs in to your server.</string>
     <string name="page_done">Done. Your tasks are now on your watch.</string>
     <string name="page_lost">The watch does not answer. Keep the code open on it and scan again.</string>
@@ -120,6 +119,8 @@
     <string name="daily_goal_of">Daily goal: %1$d of %2$d</string>
     <string name="weekly_goal_of">Weekly goal: %1$d of %2$d</string>
     <string name="tile_signed_out">Sign in to see your tasks</string>
+    <string name="tile_tasks">Today\'s tasks</string>
+    <string name="tile_tasks_what">Tick off what is next without opening the app</string>
     <string name="tile_day">Day progress</string>
     <string name="tile_day_what">How many of today\'s tasks are done</string>
     <string name="tile_goals">Goals and progress</string>
@@ -128,7 +129,7 @@
     <string name="complication_daily">Daily goal</string>
     <string name="complication_weekly">Weekly goal</string>
     <string name="complication_next">Next task</string>
-    <string name="complication_shortcut">Open Wristlist</string>
+    <string name="complication_shortcut">Open OpenTodo</string>
     <string name="tasks_short">Tasks</string>
     <plurals name="tasks">
         <item quantity="one">%1$d task</item>
@@ -162,4 +163,55 @@
     <string name="not_saved_why">The change was not made. The storage may be full.</string>
     <string name="unreadable">Changes not readable</string>
     <string name="unreadable_why">Some changes made on the watch were not sent and cannot be read any more. Check your tasks.</string>
+    <string name="important">Important</string>
+    <string name="focus_today">Today\'s focus</string>
+    <string name="focus_add">Add to today\'s focus</string>
+    <string name="focus_remove">Remove from today\'s focus</string>
+    <string name="focus_full">Today\'s focus holds %1$d tasks. Take one out first.</string>
+    <string name="delete">Delete</string>
+    <string name="undo_delete">Bring back “%1$s”</string>
+    <string name="focus">Focus</string>
+    <string name="focus_start">Start focus</string>
+    <string name="focus_over">Focus over</string>
+    <string name="focus_over_channel">Time is up</string>
+    <string name="focus_hold">Pause</string>
+    <string name="focus_held">Paused</string>
+    <string name="focus_resume">Resume</string>
+    <string name="focus_stop">Stop</string>
+    <string name="focus_replaces">This ends the session on the other task.</string>
+    <string name="focus_task_gone">This task is no longer open</string>
+    <string name="on_break">Break</string>
+    <string name="short_break">Short break</string>
+    <string name="long_break">Long break</string>
+    <string name="take_break">Take a break</string>
+    <string name="break_stop">End the break</string>
+    <string name="break_over">Break over</string>
+    <string name="more_minutes">+%1$d min</string>
+    <string name="minutes">%1$d min</string>
+    <string name="pomodoro">Pomodoro</string>
+    <string name="flowtime">Flowtime</string>
+    <string name="flowtime_what">Open end</string>
+    <string name="notifications_off">Notifications are off: the watch will not tell you when time is up.</string>
+    <string name="locked">Your tasks are end-to-end encrypted</string>
+    <string name="add_locked">The date in the text is read as soon as your tasks are unlocked.</string>
+    <string name="unlock">Unlock</string>
+    <string name="unlock_why">The watch needs your encryption passphrase once. The server never sees it.</string>
+    <string name="unlock_phone">Enter on phone</string>
+    <string name="unlock_watch">Enter on watch</string>
+    <string name="unlocking">Unlocking…</string>
+    <string name="passphrase">Passphrase</string>
+    <string name="later">Later</string>
+    <string name="error_passphrase">The passphrase is wrong</string>
+    <string name="error_key_set">This app cannot handle the encryption of this account</string>
+    <string name="page_unlock_title">Unlock your tasks</string>
+    <string name="page_unlock">Your tasks are end-to-end encrypted. Your passphrase goes encrypted to your watch and not to the server.</string>
+    <string name="tile_locked">Unlock the app to see your tasks</string>
+    <string name="encryption_off">Encryption is off</string>
+    <string name="encryption_off_why">Syncing is paused. Tap to decide.</string>
+    <string name="encryption_off_question">Go on without encryption?</string>
+    <string name="encryption_off_risk">Only if you turned it off yourself: the server can read your tasks then.</string>
+    <string name="filter_unknown">The watch cannot evaluate this filter</string>
+    <string name="filter_unknown_part">The watch does not know “%1$s” in filters</string>
+    <string name="unlock_enter">Enter your passphrase</string>
+    <string name="save_locked">Locked</string>
 </resources>

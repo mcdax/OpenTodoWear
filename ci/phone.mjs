@@ -2,12 +2,12 @@
 // the page's own encryption. The connection goes through adb (nc on the watch), since the emulator's Wi-Fi cannot be
 // reached from outside.
 //
-// Usage: node ci/phone.mjs <adb serial> <address from the code> '<{"server":...,"email":...,"password":...}>'
+// Usage: node ci/phone.mjs <adb serial> <address from the code> '<{"server":...,"email":...,"password":...}>' ['<{"passphrase":...}>']
 // Prints the watch's answer, e.g. {"state":"done"}.
 import { spawn } from 'node:child_process'
 import vm from 'node:vm'
 
-const [serial, address, values] = process.argv.slice(2)
+const [serial, address, ...requests] = process.argv.slice(2)
 const url = new URL(address)
 const key = new Uint8Array(Buffer.from(url.hash.slice(1), 'base64url'))
 
@@ -47,7 +47,9 @@ if (/\{\{\w+\}\}/.test(page)) throw new Error('the page has unfilled texts')
 const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])
 for (const s of scripts) new vm.Script(s)
 const Gcm = vm.runInThisContext(`${scripts[0]}; Gcm`)
-const nonce = crypto.getRandomValues(new Uint8Array(12))
-const sealed = Gcm.seal(key, nonce, new TextEncoder().encode(values))
-const answer = await http('POST', '/signin', Buffer.from(sealed).toString('base64'))
-console.log(new TextDecoder().decode(Gcm.open(key, new Uint8Array(Buffer.from(answer, 'base64')))))
+for (const values of requests) {
+  const nonce = crypto.getRandomValues(new Uint8Array(12))
+  const sealed = Gcm.seal(key, nonce, new TextEncoder().encode(values))
+  const answer = await http('POST', '/signin', Buffer.from(sealed).toString('base64'))
+  console.log(new TextDecoder().decode(Gcm.open(key, new Uint8Array(Buffer.from(answer, 'base64')))))
+}

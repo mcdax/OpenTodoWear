@@ -1,9 +1,10 @@
-# Wristlist for OpenTodo
+# OpenTodoWear
 
-A standalone Wear OS app for the tasks on your [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server: see
-what is due, tick it off, and add tasks by voice. It needs no phone app; the watch talks to your server itself.
+Unofficial, standalone Wear OS app for the tasks on your [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server:
+see what is due, tick it off, add tasks by voice, and focus on one. It needs no phone app; the watch talks to your
+server itself, also with end-to-end encryption.
 
-**Try it:** download the APK from the [latest release](https://github.com/mcdax/wristlist/releases/latest) and see
+**Try it:** download the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest) and see
 [Install](#install).
 
 Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
@@ -11,29 +12,38 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
 <table>
 <tr><td align="center" width="33%"><img src="docs/screenshots/01-menu.png" width="170" alt="Start menu"><br><sub>Start menu</sub></td><td align="center" width="33%"><img src="docs/screenshots/02-today.png" width="170" alt="Today"><br><sub>Today</sub></td><td align="center" width="33%"><img src="docs/screenshots/03-undo.png" width="170" alt="Ticked off, with undo"><br><sub>Ticked off, with undo</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Change the date"><br><sub>Change the date</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/07-upcoming.png" width="170" alt="Upcoming"><br><sub>Upcoming</sub></td><td align="center" width="33%"><img src="docs/screenshots/08-project.png" width="170" alt="Project"><br><sub>Project</sub></td><td align="center" width="33%"><img src="docs/screenshots/09-phone-sign-in.png" width="170" alt="Sign in on the phone"><br><sub>Sign in on the phone</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/10-tile-day.png" width="170" alt="Tile: day progress"><br><sub>Tile: day progress</sub></td><td align="center" width="33%"><img src="docs/screenshots/11-tile-goals.png" width="170" alt="Tile: goals"><br><sub>Tile: goals</sub></td><td align="center" width="33%"><img src="docs/screenshots/12-complications.png" width="170" alt="Complications"><br><sub>Complications</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/07-upcoming.png" width="170" alt="Upcoming"><br><sub>Upcoming</sub></td><td align="center" width="33%"><img src="docs/screenshots/08-important.png" width="170" alt="Important"><br><sub>Important</sub></td><td align="center" width="33%"><img src="docs/screenshots/09-focus.png" width="170" alt="Focus timer"><br><sub>Focus timer</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/10-tile-tasks.png" width="170" alt="Tile: next tasks, to tick off"><br><sub>Tile: next tasks, to tick off</sub></td><td align="center" width="33%"><img src="docs/screenshots/11-tile-day.png" width="170" alt="Tile: day progress"><br><sub>Tile: day progress</sub></td><td align="center" width="33%"><img src="docs/screenshots/12-tile-goals.png" width="170" alt="Tile: goals"><br><sub>Tile: goals</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/13-complications.png" width="170" alt="Complications"><br><sub>Complications</sub></td><td align="center" width="33%"><img src="docs/screenshots/14-phone-sign-in.png" width="170" alt="Sign in on the phone"><br><sub>Sign in on the phone</sub></td><td align="center" width="33%"><img src="docs/screenshots/15-unlock.png" width="170" alt="Unlock an encrypted account"><br><sub>Unlock an encrypted account</sub></td></tr>
 </table>
 
 ## Features
 
-- **Lists:** Inbox, Today with what is overdue, Upcoming, your favourites, and all projects, labels and filters.
+- **Lists:** Inbox, Today with what is overdue and today's focus, Upcoming, Important (priority 1 and 2), your
+  favourites, and all projects, labels and filters.
 - **Tick off** with the circle in front of a task. "Undo" stays for a few seconds. Repeating tasks move on to their
   next date.
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
-  so it understands the same as in the web app, in the same languages. Check and change the result before saving.
-- **Change tasks:** date and time, deadline, priority; add sub-tasks. "Tomorrow", "Next week" and "Postpone" are one tap
-  away. Name, description and project can be set while adding a task, labels by saying or typing `@label`.
+  so it understands the same as in the web app, in the same languages. (With end-to-end encryption the watch reads it
+  itself, in English and German.) Check and change the result before saving.
+- **Change tasks:** date and time, deadline, priority; add sub-tasks; put a task into today's focus; delete it.
+  "Tomorrow", "Next week" and "Postpone" are one tap away. Name, description and project can be set while adding a
+  task, labels by saying or typing `@label`.
+- **Focus timer:** pomodoro or stopwatch for a task, with breaks. The session belongs to your account: start it on
+  the watch and stop it in the web app, or the other way round. The watch vibrates when a phase is over, and the time
+  is logged on the task.
+- **End-to-end encryption:** enter your passphrase once, on the phone or on the watch. The watch then encrypts and
+  decrypts itself; the server never sees the passphrase or your texts. (Shared projects are not encrypted in OpenTodo.)
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
-- **Two tiles:** progress of the day, and daily and weekly goal.
+- **Three tiles:** the next tasks, to tick off right there; progress of the day; daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
 - **Sign in on the phone:** scan the code on the watch and type the password on the phone. The page comes from the
   watch itself, no other server is involved. Two-factor codes and API tokens work too.
 - English and German; five accent colours; no analytics, no tracking.
 
 Not possible on the watch: comments, reminders, assigning tasks, and creating projects or filters. If you say a
-reminder or time spent while adding a task, the whole sentence is kept in its description. If your
-account uses end-to-end encryption, the app says so: it cannot read encrypted texts.
+reminder or time spent while adding a task, the whole sentence is kept in its description; in an encrypted account
+those words stay in the name. An encrypted account is unlocked with its passphrase, not with the recovery key.
 
 ## Install
 
@@ -44,7 +54,7 @@ You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.2
    "ADB debugging" and "Wireless debugging".
 2. Pair a computer with [adb](https://developer.android.com/tools/adb) with it: `adb pair <address>` and
    `adb connect <address>`, both shown under "Wireless debugging".
-3. `adb install wristlist-<version>.apk`
+3. `adb install opentodowear-<version>.apk`
 
 Updates install over it the same way and keep everything.
 
@@ -66,7 +76,8 @@ Release builds are signed with the key named in `local.properties` (`signing.sto
   request ([Tests](.github/workflows/tests.yml)). Pull requests that only change documentation need no tests.
 - **Emulator tests:** a maintainer comments `/test` on a pull request. The app then runs on Wear OS 7, 5, 4 and 3, on
   Android 11 without Wear OS and on a round display, against a throwaway OpenTodo server: signing in from the phone,
-  ticking off, undo, repeating tasks, adding, changing, filters, offline use, signing out. The full run is required
+  ticking off, undo, repeating tasks, adding, changing, deleting, filters, the focus timer, offline use, an encrypted
+  account, signing out. The full run is required
   before merging; `/test wear-os-7` runs one job as a quick check.
 - **Screenshots:** `/screens` posts before/after collages of every screen in [`ci/screens.json`](ci/screens.json) on
   several watch sizes; `/screens lists` takes one group. Adding a screen is one entry in that file.

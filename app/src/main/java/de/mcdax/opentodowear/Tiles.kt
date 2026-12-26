@@ -1,0 +1,363 @@
+package de.mcdax.opentodowear
+
+import android.content.Context
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.concurrent.futures.CallbackToFutureAdapter
+import androidx.wear.protolayout.ActionBuilders
+import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
+import androidx.wear.protolayout.DimensionBuilders.ContainerDimension
+import androidx.wear.protolayout.DimensionBuilders.dp
+import androidx.wear.protolayout.DimensionBuilders.expand
+import androidx.wear.protolayout.DimensionBuilders.weight
+import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
+import androidx.wear.protolayout.ModifiersBuilders.Clickable
+import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
+import androidx.wear.protolayout.ResourceBuilders.ImageResource
+import androidx.wear.protolayout.ResourceBuilders.Resources
+import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.expression.VersionBuilders.VersionInfo
+import androidx.wear.protolayout.material3.ColorScheme
+import androidx.wear.protolayout.material3.MaterialScope
+import androidx.wear.protolayout.material3.ProgressIndicatorColors
+import androidx.wear.protolayout.material3.Typography
+import androidx.wear.protolayout.material3.circularProgressIndicator
+import androidx.wear.protolayout.material3.icon
+import androidx.wear.protolayout.material3.iconEdgeButton
+import androidx.wear.protolayout.material3.materialScope
+import androidx.wear.protolayout.material3.primaryLayout
+import androidx.wear.protolayout.material3.text
+import androidx.wear.protolayout.material3.textEdgeButton
+import androidx.wear.protolayout.modifiers.LayoutModifier
+import androidx.wear.protolayout.modifiers.background
+import androidx.wear.protolayout.modifiers.clickable
+import androidx.wear.protolayout.modifiers.clip
+import androidx.wear.protolayout.modifiers.contentDescription
+import androidx.wear.protolayout.modifiers.toProtoLayoutModifiers
+import androidx.wear.protolayout.types.LayoutColor
+import androidx.wear.protolayout.types.argb
+import androidx.wear.protolayout.types.layoutString
+import androidx.wear.tiles.RequestBuilders.ResourcesRequest
+import androidx.wear.tiles.RequestBuilders.TileRequest
+import androidx.wear.tiles.TileBuilders.Tile
+import androidx.wear.tiles.TileService
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/** How long a tile may show old numbers if nothing asks for an update; the app asks after every change. */
+private const val FRESH_MS = 30 * 60_000L
+
+/** Raise it whenever [images] changes, otherwise the watch keeps the old ones. */
+private const val IMAGES_VERSION = "2"
+private const val ADD_ICON = "add"
+private const val UNDO_ICON = "undo"
+private const val CIRCLE = "circle"
+private val images = mapOf(ADD_ICON to R.drawable.ic_add, UNDO_ICON to R.drawable.ic_undo, CIRCLE to R.drawable.ic_circle)
+
+/** Screens lower than this get the low layouts. */
+private const val SMALL_DP = 210
+private const val BAR_DP = 6f
+
+/**
+ * How large a ring is on a screen of [screenDp]; [half] if it shares the row with something else. Tile renderers
+ * before 1.403 (Wear OS 5 and older) cannot fit a ring to its space and would draw it smaller than its numbers.
+ */
+internal fun ringSize(renderer: VersionInfo, screenDp: Int, half: Boolean): ContainerDimension =
+    if (renderer.major > 1 || renderer.major == 1 && renderer.minor >= 403) expand() else dp(screenDp * if (half) 0.4f else 0.5f)
+
+abstract class WristTile : TileService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    internal abstract fun MaterialScope.main(progress: Progress): LayoutElement
+
+    /** Something on the tile itself was tapped, not a link into the app. */
+    internal open suspend fun tapped(repo: Repository, id: String) = Unit
+
+    /** A task ticked off on this tile can still be taken back. */
+    internal open val offersUndo = false
+
+    override fun onDestroy() {
+        super.onDestroy()
+        scope.cancel()
+    }
+
+    override fun onTileRequest(requestParams: TileRequest): ListenableFuture<Tile> = CallbackToFutureAdapter.getFuture { completer ->
+        scope.launch {
+            try {
+                completer.set(tile(requestParams))
+            } catch (e: Exception) {
+                log("Tile failed", e)
+                completer.setException(e)
+            }
+        }
+        "tile"
+    }
+
+    // Named images instead of ProtoLayoutScope: older system versions show nothing for images from there.
+    override fun onTileResourcesRequest(requestParams: ResourcesRequest): ListenableFuture<Resources> = CallbackToFutureAdapter.getFuture { completer ->
+        val resources = Resources.Builder().setVersion(IMAGES_VERSION)
+        for ((name, id) in images) {
+            resources.addIdToImageMapping(name, ImageResource.Builder().setAndroidResourceByResId(AndroidImageResourceByResId.Builder().setResourceId(id).build()).build())
+        }
+        completer.set(resources.build())
+        "images"
+    }
+
+    private suspend fun tile(request: TileRequest): Tile {
+        val device: DeviceParameters = request.deviceConfiguration
+        val repo = Session.get(this).repository()?.also { it.load() }
+        val tap = request.currentState.lastClickableId
+        if (repo != null && Taps.isNew(this, tap)) tapped(repo, tap)
+        val progress = repo?.progress()
+        val undo = repo?.state?.value?.undo?.takeIf { offersUndo }
+        // The app's own accent, not the watch face's colours: it is the same list in the app and here.
+        val colors = tileColors(wristColors(SettingsStore.get(this).flow.value.accent))
+        val layout = materialScope(this, device, allowDynamicTheme = false, defaultColorScheme = colors) {
+            if (repo == null || progress == null) closed(R.string.tile_signed_out, R.string.sign_in)
+            else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock) else primaryLayout(
+                titleSlot = { text(leftToday(progress).layoutString, maxLines = 1) },
+                mainSlot = { main(progress) },
+                bottomSlot = {
+                    if (undo != null) iconEdgeButton(
+                        onClick = tap(TasksTile.undoId(undo.opIds.last())),
+                        modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
+                        iconContent = { icon(UNDO_ICON) },
+                    ) else iconEdgeButton(
+                        onClick = open(add = true),
+                        modifier = LayoutModifier.contentDescription(getString(R.string.add_task)),
+                        iconContent = { icon(ADD_ICON) },
+                    )
+                },
+                onClick = open(ListKind.TODAY),
+            )
+        }
+        val fresh = if (undo != null) Session.get(this).undoMs() + 1_000 else FRESH_MS
+        return Tile.Builder().setResourcesVersion(IMAGES_VERSION).setFreshnessIntervalMillis(fresh).setTileTimeline(Timeline.fromLayoutElement(layout)).build()
+    }
+
+    private fun leftToday(progress: Progress): String =
+        if (progress.leftToday == 0) getString(R.string.all_done) else resources.getQuantityString(R.plurals.left_today, progress.leftToday, progress.leftToday)
+
+    /** Nothing to show before the user has done something in the app. */
+    private fun MaterialScope.closed(why: Int, what: Int) = primaryLayout(
+        titleSlot = { text(getString(R.string.app_name).layoutString) },
+        mainSlot = { text(getString(why).layoutString, typography = Typography.BODY_LARGE, color = colorScheme.onSurface, maxLines = 4) },
+        bottomSlot = { textEdgeButton(onClick = open()) { text(getString(what).layoutString) } },
+    )
+
+    /** Comes back to this tile as [tapped]. */
+    internal fun tap(what: String): Clickable =
+        Clickable.Builder().setId(Taps.id(what)).setOnClick(ActionBuilders.LoadAction.Builder().build()).build()
+
+    internal fun open(list: ListKind? = null, add: Boolean = false, task: String? = null): Clickable {
+        val activity = ActionBuilders.AndroidActivity.Builder().setPackageName(packageName).setClassName(MainActivity::class.java.name)
+        if (list != null) activity.addKeyToExtraMapping(MainActivity.EXTRA_LIST, ActionBuilders.stringExtra(list.name))
+        if (add) activity.addKeyToExtraMapping(MainActivity.EXTRA_ADD, ActionBuilders.stringExtra("1"))
+        if (task != null) activity.addKeyToExtraMapping(MainActivity.EXTRA_TASK, ActionBuilders.stringExtra(task))
+        val launch = ActionBuilders.LaunchAction.Builder().setAndroidActivity(activity.build()).build()
+        return Clickable.Builder().setId(if (add) "add" else task ?: list?.name ?: "open").setOnClick(launch).build()
+    }
+
+    /** On the smallest watches the space between title and button is too low for numbers inside a ring. */
+    internal val MaterialScope.small get() = deviceConfiguration.screenHeightDp < SMALL_DP
+
+    internal fun MaterialScope.ring(value: Int, goal: Int, stroke: Float, description: String, half: Boolean) = circularProgressIndicator(
+        staticProgress = share(value, goal),
+        modifier = LayoutModifier.contentDescription(description),
+        strokeWidth = stroke,
+        colors = ProgressIndicatorColors(colorScheme.primary, colorScheme.surfaceContainerHigh),
+        size = ringSize(deviceConfiguration.rendererSchemaVersion, deviceConfiguration.screenHeightDp, half),
+    )
+
+    /** [value] with [below] under it. */
+    internal fun MaterialScope.numbers(value: Int, below: String, large: Boolean): LayoutElement = LayoutElementBuilders.Column.Builder()
+        .addContent(text(value.toString().layoutString, typography = if (large) Typography.NUMERAL_MEDIUM else Typography.NUMERAL_SMALL, color = colorScheme.onSurface))
+        .addContent(text(below.layoutString, typography = if (large) Typography.BODY_MEDIUM else Typography.BODY_SMALL, color = colorScheme.onSurfaceVariant, maxLines = 1))
+        .build()
+
+    /** A ring that fills up, with the numbers inside. */
+    internal fun MaterialScope.numbersInRing(value: Int, goal: Int, below: String, large: Boolean, description: String): LayoutElement =
+        fill().addContent(ring(value, goal, if (large) 8f else 6f, description, half = !large)).addContent(numbers(value, below, large)).build()
+
+    /** The low form of [numbersInRing]: numbers, a bar that fills up, a label. */
+    internal fun MaterialScope.bar(value: Int, goal: Int, label: String, description: String): LayoutElement {
+        fun line(part: Float, color: LayoutColor) = LayoutElementBuilders.Box.Builder().setWidth(weight(part)).setHeight(dp(BAR_DP))
+            .setModifiers(LayoutModifier.background(color).clip(BAR_DP / 2).toProtoLayoutModifiers())
+            .build()
+        val done = share(value, goal)
+        val bar = LayoutElementBuilders.Row.Builder().setWidth(expand())
+        if (done > 0f) bar.addContent(line(done, colorScheme.primary))
+        if (done > 0f && done < 1f) bar.addContent(space(2f))
+        if (done < 1f) bar.addContent(line(1f - done, colorScheme.surfaceContainerHigh))
+        return LayoutElementBuilders.Column.Builder()
+            .setWidth(expand())
+            .setModifiers(LayoutModifier.contentDescription(description).toProtoLayoutModifiers())
+            .addContent(text("$value/$goal".layoutString, typography = Typography.TITLE_LARGE, color = colorScheme.onSurface, maxLines = 1))
+            .addContent(space(3f))
+            .addContent(bar.build())
+            .addContent(space(3f))
+            .addContent(text(label.layoutString, typography = Typography.BODY_SMALL, color = colorScheme.onSurfaceVariant, maxLines = 1))
+            .build()
+    }
+
+    /** Two halves next to each other. */
+    internal fun sideBySide(gap: Float, left: LayoutElement, right: LayoutElement): LayoutElement = LayoutElementBuilders.Row.Builder()
+        .setWidth(expand())
+        .setHeight(expand())
+        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+        .addContent(fill(weight(1f)).addContent(left).build())
+        .addContent(space(gap))
+        .addContent(fill(weight(1f)).addContent(right).build())
+        .build()
+
+    private fun fill(width: ContainerDimension = expand()) = LayoutElementBuilders.Box.Builder().setWidth(width).setHeight(expand())
+
+    internal fun space(size: Float) = LayoutElementBuilders.Spacer.Builder().setWidth(dp(size)).setHeight(dp(size)).build()
+
+    private fun share(value: Int, goal: Int) = if (goal <= 0) 1f else (value.toFloat() / goal).coerceIn(0f, 1f)
+}
+
+/**
+ * Taps that a tile handles itself. The system repeats the id of the last tap whenever it likes, also after a restart,
+ * so every layout has ids of its own and each of them counts once: a repeating task must not be ticked off twice.
+ */
+internal object Taps {
+    private const val USED = "used"
+
+    fun id(what: String) = "$PREFIX${System.currentTimeMillis()}|$what"
+
+    /** What was tapped, or null if [id] is a link into the app. */
+    fun what(id: String): String? = id.takeIf { it.startsWith(PREFIX) }?.substringAfter('|')?.substringAfter('|')
+
+    @Synchronized
+    fun isNew(context: Context, id: String): Boolean {
+        if (madeAt(id) == null) return false
+        val prefs = context.getSharedPreferences("taps", Context.MODE_PRIVATE)
+        val used = use(id, prefs.getStringSet(USED, null).orEmpty(), System.currentTimeMillis()) ?: return false
+        return prefs.edit().putStringSet(USED, used).commit()
+    }
+
+    /** [used] with [id] in it and without what is too old to come again; null if the tap does not count. */
+    fun use(id: String, used: Set<String>, now: Long): Set<String>? {
+        fun current(id: String) = madeAt(id)?.let { now - it <= MAX_AGE_MS } == true
+        return if (id in used || !current(id)) null else used.filterTo(HashSet(), ::current).apply { add(id) }
+    }
+
+    private fun madeAt(id: String): Long? = id.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.substringBefore('|')?.toLongOrNull()
+
+    private const val PREFIX = "tap|"
+
+    /** Older layouts are redrawn long before; whatever still comes from one is not a tap of now. */
+    private const val MAX_AGE_MS = 24 * 60 * 60_000L
+}
+
+/** The first tasks of today; the circle in front of each ticks it off. */
+class TasksTile : WristTile() {
+    override val offersUndo = true
+
+    override suspend fun tapped(repo: Repository, id: String) {
+        val what = Taps.what(id) ?: return
+        repo.saved {
+            val undo = undoOf(what)
+            if (undo != null) repo.undo(undo) else done(what)?.let { (task, date) -> repo.completeOn(task, date) }
+        }
+    }
+
+    override fun MaterialScope.main(progress: Progress): LayoutElement {
+        // One less with a large font: a title that is cut off after a word does not say what the circle ticks off.
+        val rows = (if (small) 2 else TILE_TASKS) - (if (deviceConfiguration.fontScale > 1.1f) 1 else 0)
+        val tasks = progress.upNext.take(rows)
+        if (tasks.isEmpty()) return text(getString(R.string.empty_today).layoutString, typography = Typography.BODY_LARGE, maxLines = 3)
+        val column = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHeight(expand())
+        tasks.forEachIndexed { i, task ->
+            if (i > 0) column.addContent(space(3f))
+            column.addContent(row(task, lines = if (tasks.size == 1) 3 else 2))
+        }
+        return column.build()
+    }
+
+    private fun MaterialScope.row(task: Task, lines: Int): LayoutElement {
+        val color = priorityColor(task.priority)?.toArgb()?.argb ?: colorScheme.onSurfaceVariant
+        val circle = LayoutElementBuilders.Box.Builder().setWidth(dp(CIRCLE_DP)).setHeight(expand())
+            .setModifiers(LayoutModifier.contentDescription(getString(R.string.complete_task, task.title)).clickable(tap(doneId(task))).toProtoLayoutModifiers())
+            .addContent(icon(CIRCLE, width = dp(22f), height = dp(22f), tintColor = color))
+            .build()
+        val title = LayoutElementBuilders.Box.Builder().setWidth(weight(1f)).setHeight(expand())
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_START)
+            .setModifiers(LayoutModifier.clickable(open(task = task.id)).toProtoLayoutModifiers())
+            .addContent(text(task.title.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onSurface, maxLines = lines, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
+            .build()
+        return LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+            .setModifiers(LayoutModifier.background(colorScheme.surfaceContainer).clip(20f).toProtoLayoutModifiers())
+            .addContent(circle).addContent(title).addContent(space(10f))
+            .build()
+    }
+
+    companion object {
+        private const val UNDO = "undo:"
+        private const val CIRCLE_DP = 42f
+
+        /** Names the change: the button may still be there when "Undo" already means the next one. */
+        internal fun undoId(opId: String) = UNDO + opId
+
+        internal fun undoOf(id: String): String? = id.takeIf { it.startsWith(UNDO) }?.removePrefix(UNDO)
+
+        /** Names the date as well: the tile may be older than a change made elsewhere. */
+        internal fun doneId(task: Task) = "${task.due?.date.orEmpty()}|${task.id}"
+
+        /** The task and date behind [doneId]. */
+        internal fun done(id: String): Pair<String, String?>? =
+            if ('|' in id) id.substringAfter('|') to id.substringBefore('|').ifEmpty { null } else null
+    }
+}
+
+/** Done of everything planned for today. */
+class DayTile : WristTile() {
+    override fun MaterialScope.main(progress: Progress): LayoutElement {
+        val done = progress.doneToday
+        val total = progress.totalToday
+        val description = getString(R.string.done_of_today, done, total)
+        val of = getString(R.string.of, total)
+        return if (small) sideBySide(4f, ring(done, total, 7f, description, half = true), numbers(done, of, large = false))
+        else numbersInRing(done, total, of, large = true, description)
+    }
+}
+
+/** Daily and weekly goal side by side, and what is left today. */
+class GoalsTile : WristTile() {
+    override fun MaterialScope.main(progress: Progress): LayoutElement {
+        val settings = SettingsStore.get(this@GoalsTile).flow.value
+        val day = getString(R.string.daily_goal_of, progress.doneToday, settings.dailyGoal)
+        val week = getString(R.string.weekly_goal_of, progress.doneWeek, settings.weeklyGoal)
+        return if (small) sideBySide(
+            14f,
+            bar(progress.doneToday, settings.dailyGoal, getString(R.string.day), day),
+            bar(progress.doneWeek, settings.weeklyGoal, getString(R.string.week), week),
+        ) else sideBySide(
+            6f,
+            numbersInRing(progress.doneToday, settings.dailyGoal, getString(R.string.day_of, settings.dailyGoal), false, day),
+            numbersInRing(progress.doneWeek, settings.weeklyGoal, getString(R.string.week_of, settings.weeklyGoal), false, week),
+        )
+    }
+}
+
+private fun tileColors(c: androidx.wear.compose.material3.ColorScheme): ColorScheme {
+    fun Color.layout() = toArgb().argb
+    return ColorScheme(
+        primary = c.primary.layout(), primaryDim = c.primaryDim.layout(), primaryContainer = c.primaryContainer.layout(),
+        onPrimary = c.onPrimary.layout(), onPrimaryContainer = c.onPrimaryContainer.layout(),
+        secondary = c.secondary.layout(), secondaryDim = c.secondaryDim.layout(), secondaryContainer = c.secondaryContainer.layout(),
+        onSecondary = c.onSecondary.layout(), onSecondaryContainer = c.onSecondaryContainer.layout(),
+        tertiary = c.tertiary.layout(), tertiaryDim = c.tertiaryDim.layout(), tertiaryContainer = c.tertiaryContainer.layout(),
+        onTertiary = c.onTertiary.layout(), onTertiaryContainer = c.onTertiaryContainer.layout(),
+        surfaceContainerLow = c.surfaceContainerLow.layout(), surfaceContainer = c.surfaceContainer.layout(), surfaceContainerHigh = c.surfaceContainerHigh.layout(),
+        onSurface = c.onSurface.layout(), onSurfaceVariant = c.onSurfaceVariant.layout(), outline = c.outline.layout(), outlineVariant = c.outlineVariant.layout(),
+        background = c.background.layout(), onBackground = c.onBackground.layout(),
+    )
+}

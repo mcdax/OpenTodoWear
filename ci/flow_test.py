@@ -54,6 +54,21 @@ def tap(pattern):
     tap_text(pattern, size())
 
 
+def code_address():
+    """Address of the page behind the code on screen; the debug build logs it."""
+    found = re.findall(r"sign-in page: (\S+)", sh(f"logcat -d -s {screens.LOG}"))
+    return found[-1] if found else None
+
+
+def phone(url, *requests):
+    """The watch's answers to what is typed on the phone, one after the other (ci/phone.mjs)."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone.mjs")
+    node = subprocess.run(["node", script, SERIAL, url, *map(json.dumps, requests)], capture_output=True, text=True, timeout=120)
+    if node.returncode:
+        raise RuntimeError(node.stderr.strip()[-600:])
+    return [json.loads(line) for line in node.stdout.splitlines()]
+
+
 def tasks():
     """All tasks of the demo account on the server by title, completed ones included. A completed date of a repeating
     task is a task of its own with the same title: the open one counts."""
@@ -92,24 +107,15 @@ def today(days=0):
 @step
 def phone_sign_in():
     """The code's address serves the page; a wrong password is reported, the right one signs the watch in."""
-    def address():
-        found = re.findall(r"sign-in page: (\S+)", sh(f"logcat -d -s {screens.LOG}"))
-        return found[-1] if found else None
-
     def send(password):
-        values = {"server": screens.device_url(SERVER), "email": EMAIL, "password": password}
-        node = subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone.mjs"), SERIAL, url,
-                               json.dumps(values)], capture_output=True, text=True, timeout=120)
-        if node.returncode:
-            raise RuntimeError(node.stderr.strip()[-600:])
-        return json.loads(node.stdout)
+        return phone(url, {"server": screens.device_url(SERVER), "email": EMAIL, "password": password})[0]
 
     screens.connect()
     sh("logcat -c")
     open_app()
     shown("^Sign in on phone$", 60)  # the very first start takes a while
     tap("^Sign in on phone$")
-    url = wait_for("address of the page", address, 60)
+    url = wait_for("address of the page", code_address, 60)
     shown("^Scan with phone$")
     answer = send("wrong")
     if answer["state"] != "error" or "wrong" not in answer.get("message", ""):
@@ -193,8 +199,55 @@ def has_swipe():
 
 
 @step
+def delete_task():
+    """"Undo" brings a deleted task back; without it, it is gone from the server too."""
+    api.call("POST", "/tasks", {"title": "Old note"})
+    for undo in (True, False):
+        open_app("--es list INBOX")
+        tap("^Old note$")
+        tap("^Delete$")
+        x1, y1, x2, y2 = shown("^Bring back “Old note”$")
+        if undo:
+            sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+            shown("^Old note$")
+        time.sleep(UNDO_SECONDS + 3)
+        if ("Old note" in tasks()) != undo:
+            raise RuntimeError("deleted in spite of the undo" if undo else "still on the server")
+
+
+@step
+def focus_timer():
+    """A focus session started on the watch is the account's, so the other apps show it too; stopping it logs the time."""
+    def phase():
+        runs = [json.loads(op["value"] or "{}") for op in changes() if (op["entity"], op["field"]) == ("user_prefs", "focus_run")]
+        return bool(runs) and runs[-1].get("taskId") == task and runs[-1]["phase"]
+
+    def changes():
+        ops, cursor = [], 0
+        while True:
+            page = api.call("POST", "/sync", {"device": "flow-test", "cursor": cursor, "ops": []})
+            ops += page["ops"]
+            cursor = page["cursor"]
+            if not page["hasMore"]:
+                return ops
+
+    task = tasks()["Pick up the parcel"]["id"]
+    if int(sh("getprop ro.build.version.sdk")) >= 33:  # else the system asks for it over the running session
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    open_app(f"--es route startfocus/{task}")
+    tap("^Pomodoro$")
+    shown("^Take a break$", 30)
+    wait_for("the session on the server", lambda: phase() == "work", 30)
+    x1, y1, x2, y2 = shown("^Stop$")
+    sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+    wait_for("the end of the session on the server", lambda: phase() == "done", 30)
+    if api.call("GET", "/time-entries/running")["entry"]:
+        raise RuntimeError("the time is still running")
+
+
+@step
 def filter_opens():
-    """A filter that is not a favourite is evaluated by the server when it is opened."""
+    """A filter that is not a favourite is opened from the list of filters."""
     open_app("--es route browse/FILTERS")
     tap("^Errands$")
     shown("^Pick up the parcel$", 30)
@@ -246,10 +299,52 @@ def access_removed():
     """A token removed on the server: the watch says so at the top of the menu, where it is seen without scrolling."""
     screens.sign_in(SERVER)
     for token in api.call("GET", "/tokens")["tokens"]:
-        if token["name"].startswith("Wristlist"):
+        if token["name"].startswith("OpenTodoWear"):
             api.call("DELETE", f"/tokens/{token['id']}", {})  # a write with the session cookie needs a JSON body
     open_app()
     shown("^Sign in again$", 30)
+
+
+@step
+def encrypted_account():
+    """An end-to-end encrypted account (ci/seed_encrypted.mjs): unlocked with the passphrase, by phone; the lists and a
+    filter work, and a new task reaches the server sealed."""
+    account = {"server": screens.device_url(SERVER), "email": "vault@example.com", "password": PASSWORD}
+    vault = Api(SERVER)
+    vault.call("POST", "/auth/login", {"email": account["email"], "password": PASSWORD})
+
+    def titles():
+        return [t["title"] for t in vault.call("GET", "/tasks")["tasks"]]
+
+    def code(button):
+        sh("logcat -c")
+        tap(button)
+        return wait_for("address of the page", code_address, 60)
+
+    sh(f"pm clear {PKG}")
+    open_app()
+    states = [a["state"] for a in phone(code("^Sign in on phone$"), account, {"skip": True})]
+    if states != ["passphrase", "done"]:
+        raise RuntimeError(f"answers to signing in without the passphrase: {states}")
+    tap("^Unlock$")
+    answers = phone(code("^Enter on phone$"), {"passphrase": "grüne Birnen"}, {"passphrase": "grüne Äpfel im Winter"})
+    if [a["state"] for a in answers] != ["passphrase", "done"] or "wrong" not in answers[0].get("message", ""):
+        raise RuntimeError(f"answers to a wrong and the right passphrase: {answers}")
+    shown("^Inbox$", 30)
+    open_app("--es list TODAY")
+    shown("^Call the lawyer$", 30)
+    open_app("--es route browse/FILTERS")
+    tap("^Errands$")
+    shown("^Pick up the test results$")
+    before = titles()
+    open_app("--es add 1 --es line 'Buy flowers tomorrow 6pm #Home'")
+    shown("^Buy flowers$", 30)
+    tap("^Save$")
+    wait_for("the new task on the server", lambda: len(titles()) == len(before) + 1, 30)
+    if any(not t.startswith("enc:") for t in titles()):
+        raise RuntimeError(f"readable on the server: {titles()}")
+    open_app("--es list UPCOMING")
+    shown("^Buy flowers$")
 
 
 def clickable_right():

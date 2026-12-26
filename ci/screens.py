@@ -47,15 +47,15 @@ from screens_config import CONFIG, DEVICES, displays, slug  # noqa: E402
 from seed_server import EMAIL, PASSWORD  # noqa: E402
 
 SERIAL = None  # set by main() or by a script that imports this one (ci/round_test.py)
-PKG = "de.mcdax.wristlist"
-LOG = "Wristlist"  # log tag of the app
+PKG = "de.mcdax.opentodowear"
+LOG = "OpenTodoWear"  # log tag of the app
 LISTS = None  # the demo account's lists as the app stored them, set by install()
 # The screen counts as ready once it has not changed for this long (seconds) after the start. A screen still changing
 # after START_MAX seconds fails the attempt.
 SETTLE = 1.2
 START_MAX = 8.0
 # What a screenshot depends on besides the APK, the screen and the display (see shot_key).
-SCRIPTS = ("screens.py", "screens_config.py", "seed_server.py", "demo_server.sh", "emulator_clock.sh", "create_avd.sh",
+SCRIPTS = ("screens.py", "screens_config.py", "seed_server.py", "seed_encrypted.mjs", "demo_server.sh", "emulator_clock.sh", "create_avd.sh",
            "boot_emulator.sh", "screens_env.sh")
 
 
