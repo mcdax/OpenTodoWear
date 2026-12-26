@@ -15,7 +15,7 @@ import java.util.Locale
 /*
  * Which task belongs in which list, computed on the watch so that every list also works offline. The rules are
  * those of OpenTodo's own apps (docs/today-and-upcoming.md there). Saved filters are the exception: the server
- * evaluates them, the watch only remembers the result.
+ * evaluates them, the watch only remembers the result; for encrypted accounts Filter.kt does it.
  */
 
 internal const val SOMEDAY = "someday"

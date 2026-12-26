@@ -24,8 +24,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // Raise versionCode for every release.
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     // Release key, from local.properties (signing.storeFile, signing.storePassword, signing.keyAlias,

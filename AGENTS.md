@@ -40,7 +40,9 @@ You cannot run the emulator tests by pushing: a maintainer comments `/test` on t
 - What a list contains and in which order is decided in `TaskLogic.kt`, without Android classes. The server's own rules
   (see the OpenTodo documentation) are the reference.
 - Tiles and complications show stored data and never wait for the network.
-- The password is used once to create an API token and is never stored; the token is encrypted with a Keystore key.
+- The password is used once to create an API token, the passphrase once to unwrap the account key; neither is ever
+  stored. Token and account key are encrypted with a Keystore key.
+- Nothing of an encrypted account may reach the server readable: without the key the app sends nothing.
 - Everything a user can read is in `strings.xml`.
 - On round displays nothing may be cut off at the sides, at any scroll position (`ci/round_test.py`).
 - Test hooks belong into the debug build only: behind `BuildConfig.DEBUG`, and `ci/release_check.py` looks for them.
@@ -68,5 +70,6 @@ When reviewing, flag:
 - File or network access on the main thread.
 - User-visible text hard-coded in Kotlin or missing from a `values*/strings.xml`.
 - A behaviour change without a test, or a test that was weakened, skipped or deleted.
-- Passwords, tokens or the key of the phone sign-in in logs of the release build.
+- Passwords, passphrases, tokens, account keys or the key of the phone sign-in in logs of the release build.
+- Texts of an encrypted account that are sent without being sealed.
 - Credentials or contents of `local.properties`.

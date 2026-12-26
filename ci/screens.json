@@ -79,6 +79,13 @@
       "expect": "^Add task$"
     },
     {
+      "name": "important",
+      "group": "lists",
+      "steps": [],
+      "extras": "--es list IMPORTANT",
+      "expect": "^Important$"
+    },
+    {
       "name": "inbox",
       "group": "lists",
       "steps": [],
@@ -173,6 +180,13 @@
       "expect": "^Priority 1$"
     },
     {
+      "name": "start focus",
+      "group": "task",
+      "steps": [],
+      "extras": "--es route startfocus/{task:Finish the slides for Monday's review}",
+      "expect": "^Start focus$"
+    },
+    {
       "name": "new task",
       "group": "add",
       "steps": [],
@@ -203,6 +217,13 @@
       ],
       "extras": "--es route settings",
       "expect": "^Sign out$"
+    },
+    {
+      "name": "unlock",
+      "group": "setup",
+      "steps": [],
+      "extras": "--es route unlock",
+      "expect": "^Unlock$"
     },
     {
       "name": "sign out",

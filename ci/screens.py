@@ -55,7 +55,7 @@ LISTS = None  # the demo account's lists as the app stored them, set by install(
 SETTLE = 1.2
 START_MAX = 8.0
 # What a screenshot depends on besides the APK, the screen and the display (see shot_key).
-SCRIPTS = ("screens.py", "screens_config.py", "seed_server.py", "demo_server.sh", "emulator_clock.sh", "create_avd.sh",
+SCRIPTS = ("screens.py", "screens_config.py", "seed_server.py", "seed_encrypted.mjs", "demo_server.sh", "emulator_clock.sh", "create_avd.sh",
            "boot_emulator.sh", "screens_env.sh")
 
 
