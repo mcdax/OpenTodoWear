@@ -240,9 +240,9 @@ def wait_for(what, check, timeout=60):
 
 
 def stored_lists():
-    """What the app stored after its last sync (files/snapshot.json), or None."""
+    """What the app stored after its last sync (files/accounts/<key>/snapshot.json), or None."""
     try:
-        return json.loads(sh(f"run-as {PKG} cat files/snapshot.json"))
+        return json.loads(sh(f"run-as {PKG} sh -c 'cat files/accounts/*/snapshot.json'"))
     except (RuntimeError, ValueError):
         return None
 
