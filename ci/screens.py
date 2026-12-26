@@ -249,8 +249,16 @@ def stored_lists():
 
 
 def connect():
-    """Emulators do not always join their virtual Wi-Fi by themselves (Wear OS 6 and later)."""
-    sh("svc wifi enable; cmd wifi connect-network AndroidWifi open >/dev/null 2>&1; true")
+    """Emulators do not always join their virtual Wi-Fi by themselves (Wear OS 5 and later): asks until they have."""
+    for attempt in range(6):
+        if attempt and attempt % 2 == 0:  # asking alone did not help
+            sh("svc wifi disable; sleep 3")
+        sh("svc wifi enable; cmd wifi connect-network AndroidWifi open >/dev/null 2>&1; true")
+        for _ in range(8):
+            if sh("ping -c 1 -W 1 10.0.2.2 >/dev/null 2>&1 && echo up; true").strip():
+                return
+            time.sleep(1)
+    print("the emulator has no network", flush=True)
 
 
 def sign_in(server):

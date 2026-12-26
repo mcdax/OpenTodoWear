@@ -107,6 +107,7 @@ def phone_sign_in():
     screens.connect()
     sh("logcat -c")
     open_app()
+    shown("^Sign in on phone$", 60)  # the very first start takes a while
     tap("^Sign in on phone$")
     url = wait_for("address of the page", address, 60)
     shown("^Scan with phone$")
