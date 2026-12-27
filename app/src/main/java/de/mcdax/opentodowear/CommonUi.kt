@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
@@ -124,7 +126,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         }
     }
 
-    /** [selected]: for one of several choices, whether it is the current one. */
+    /** [selected]: for one of several choices, whether it is the current one. [lower]: moves the whole button down. */
     fun button(
         label: String,
         key: Any = label,
@@ -135,11 +137,12 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         colors: (@Composable () -> ButtonColors)? = null,
         enabled: Boolean = true,
         selected: Boolean? = null,
+        lower: Dp = 0.dp,
         onClick: () -> Unit,
     ) = entry(key) { modifier, transformation ->
         Button(
             onClick = onClick,
-            modifier = if (selected == null) modifier else modifier.semantics { this.selected = selected },
+            modifier = Modifier.offset(y = lower).then(if (selected == null) modifier else modifier.semantics { this.selected = selected }),
             enabled = enabled,
             colors = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else ButtonDefaults.filledTonalButtonColors(),
             transformation = transformation,

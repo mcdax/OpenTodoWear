@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
@@ -161,6 +162,7 @@ internal fun SignInScreen(session: Session) {
             button(emailTitle, icon = R.drawable.ic_mail, value = email.ifEmpty { none }, enabled = !busy) { emailInput.type(emailTitle) }
             button(passwordTitle, icon = R.drawable.ic_key, value = if (password.isEmpty()) none else "••••••••", enabled = !busy) { passwordInput.type(passwordTitle) }
         }
-        button(switch, key = "switch", colors = { ButtonDefaults.childButtonColors() }, enabled = !busy) { withToken = !withToken; error = null }
+        // Without a surface of its own, and further from the edge button than from the row above: 7 dp lower is the middle.
+        button(switch, key = "switch", colors = { ButtonDefaults.childButtonColors() }, enabled = !busy, lower = 7.dp) { withToken = !withToken; error = null }
     }
 }

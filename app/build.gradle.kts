@@ -45,8 +45,8 @@ android {
     buildTypes {
         release {
             // R8 removes unused code and optimizes; on a weak watch the biggest lever for startup and jank.
-            // It also translates the profiles in src/main/baselineProfiles to the names it assigns: baseline-prof.txt
-            // tells Android what to compile at installation, startup-prof.txt tells R8 what the start needs first.
+            // It also translates src/main/baselineProfiles/baseline-prof.txt, which tells Android what to compile at
+            // installation, to the names it assigns.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screens  # noqa: E402
@@ -215,6 +216,18 @@ def in_thirty_minutes():
     put_off("Call the garage", 30)
 
 
+def stored(option, value):
+    """Waits until a setting is in the app's file. Android writes it shortly after the tap, and open_app() kills the app."""
+    entry = f'name="{option}" value="{value}"'
+    wait_for(f"{entry} in the settings", lambda: entry in sh(f"run-as {PKG} cat shared_prefs/settings.xml 2>/dev/null || true"), 15)
+
+
+def content_top():
+    """Where the app begins on screen: 0 on Wear OS, below the status bar on plain Android."""
+    content = next(n for n in ET.fromstring(screens.ui_dump()).iter("node") if n.get("resource-id") == "android:id/content")
+    return int(re.findall(r"\d+", content.get("bounds"))[1])
+
+
 def put_off(title, minutes):
     """Uses the quick choice on the date page; the server must have the time so many minutes from now."""
     expected = dt.datetime.fromisoformat(sh("date +%FT%T").strip()) + dt.timedelta(minutes=minutes)
@@ -278,9 +291,14 @@ def focus_timer():
     shown("^Take a break$", 30)
     wait_for("the session on the server", lambda: phase() == "work", 30)
     # The task stays readable on a small watch with a large font: at full height above the buttons.
-    screens.set_display({"name": "small, large font", "size": 384, "density": 320, "font": 1.3})
+    small = {"name": "small, large font", "width": 384, "height": 384, "density": 320, "font": 1.3}
+    screens.set_display(small)
     try:
         open_app("--es focus 1")
+        shown("^Take a break$")
+        if bar := content_top():  # no watch has a status bar: the app gets the whole 384 px as there
+            screens.set_display({**small, "height": 384 + bar})
+            open_app("--es focus 1")
         button, title = shown("^Take a break$"), shown("^Pick up the parcel$")
         if title[3] > button[1] or title[3] - title[1] < 12 * 1.3 * 2:
             raise RuntimeError(f"the task {title} is cut off by the buttons at {button}")
@@ -307,15 +325,16 @@ def filter_opens():
 @step
 def layout_options():
     """The start page and the short menu and task page can be switched off, and that survives a restart."""
-    def switch(*options):
+    def switch(on):
         open_app("--es route settings")
         tap("^Layout and shortcuts$")
-        for option in options:
-            tap(f"^{option}$")
+        for label, option in options.items():
+            tap(f"^{label}$")
+            stored(option, str(on).lower())
 
     api.call("POST", "/tasks", {"title": "Sort the photos"})
-    options = ("Start on Today", "Group more lists", "Simplify task details")
-    switch(*options)
+    options = {"Start on Today": "startToday", "Group more lists": "compactMenu", "Simplify task details": "compactTask"}
+    switch(False)
     try:
         open_app()
         shown("^Inbox$")
@@ -329,7 +348,7 @@ def layout_options():
         sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
         shown("^Sort the photos$")
     finally:
-        switch(*options)
+        switch(True)
     open_app()
     shown("^Menu$")
 
@@ -342,6 +361,7 @@ def behaviour_options():
         tap("^Times and privacy$")
         tap("^Put off by$")
         tap(f"^{minutes} minutes$")
+        stored("putOffMinutes", minutes)
 
     choose(60)
     try:
@@ -394,6 +414,29 @@ def sign_out():
     wait_for("token still on the server", lambda: len(api.call("GET", "/tokens")["tokens"]) == tokens - 1, 20)
     if screens.stored_lists():
         raise RuntimeError("the lists are still stored on the watch")
+    token_choice_centred()
+
+
+def token_choice_centred():
+    """"Use an API token" has no surface of its own, so it has to stand in the middle between the row above and the
+    edge button."""
+    tap("^Sign in on watch$")
+    shown("^Password$")
+    screens.scroll_to_end(size())
+    screens.settled_bounds("^Use an API token$")
+    nodes = [(n.get("text"), n.get("clickable") == "true", tuple(map(int, re.findall(r"\d+", n.get("bounds")))))
+             for n in ET.fromstring(screens.ui_dump()).iter("node")]
+
+    def button(label):
+        """Bounds of the button around the last text [label]: "Sign in" is also the title of the page."""
+        x1, y1, x2, y2 = [b for text, _, b in nodes if text == label][-1]
+        return next(b for _, clickable, b in nodes if clickable and b[0] <= x1 and b[1] <= y1 and b[2] >= x2 and b[3] >= y2)
+
+    dp = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
+    _, top, _, bottom = [b for text, _, b in nodes if text == "Use an API token"][-1]
+    off = ((top + bottom) - (button("Password")[3] + button("Sign in")[1])) / 2 / dp
+    if abs(off) > 3:
+        raise RuntimeError(f"'Use an API token' is {abs(off):.1f} dp too {'low' if off > 0 else 'high'}")
 
 
 @step
