@@ -43,7 +43,6 @@ SCREENS = [
     {"name": "sign in", "signed_out": True, "steps": [["tap_text", "^Sign in on watch$"]], "shows": r"^Server$"},
     {"name": "start", "steps": [], "shows": r"^Menu$"},
     {"name": "menu", "extras": "--es route menu", "steps": [], "shows": r"^Inbox$"},
-    {"name": "more lists", "extras": "--es route more", "steps": [], "shows": r"^Upcoming$"},
     {"name": "today", "extras": "--es list TODAY", "steps": [], "shows": r"^Today$"},
     {"name": "inbox", "extras": "--es list INBOX", "steps": [], "shows": r"^Inbox$"},
     {"name": "upcoming", "extras": "--es list UPCOMING", "steps": [], "shows": r"^Upcoming$"},

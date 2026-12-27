@@ -38,7 +38,7 @@ never reach another one.
 | | `PhoneSignIn.kt` | Small HTTP server for the phone's browser, the encryption, the page (`assets/signin.html`). |
 | | `QrCode.kt` | QR code encoder. |
 | Screens | `MainActivity.kt`, `App.kt` | Start, extras of the debug build, navigation. |
-| | `Lists.kt` | Menu, task lists, "More", undo. |
+| | `Lists.kt` | Menu, task lists, undo. |
 | | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt`, `ReminderEditor.kt` | One task, adding a task, and the pages for date, priority, project, labels and reminders. |
 | | `CommentsScreen.kt` | The comments of a task. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |

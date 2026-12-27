@@ -206,7 +206,6 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             onFocus = { nav.navigate(Routes.FOCUS) },
             onSignIn = { nav.navigate("signin") },
             onUnlock = { nav.navigate(Routes.UNLOCK) },
-            onMore = if (settings.compactMenu) ({ nav.navigate("more") }) else null,
         )
     }
     SwipeDismissableNavHost(nav, startDestination = Routes.HOME) {
@@ -219,9 +218,6 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             } else Menu()
         }
         composable(Routes.MENU) { Menu() }
-        composable("more") {
-            MoreListsScreen(repo, current.value, ::open) { nav.navigate(Routes.browse(it)) }
-        }
         composable("browse/{what}") { entry ->
             BrowseScreen(repo, current.value, Browse.valueOf(entry.arguments?.getString("what") ?: Browse.PROJECTS.name), ::open)
         }

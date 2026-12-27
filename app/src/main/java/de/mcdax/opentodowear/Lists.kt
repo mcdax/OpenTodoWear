@@ -114,7 +114,7 @@ private fun PageScope.listEntry(ref: ListRef, data: Snapshot, clock: Clock, text
 
 enum class Browse { PROJECTS, LABELS, FILTERS }
 
-/** Start: add a task, the fixed lists, the favourites, and the way to everything else. */
+/** Start: add a task, the fixed lists, the way to projects, labels and filters, and the favourites. */
 @Composable
 internal fun HomeScreen(
     repo: Repository,
@@ -127,16 +127,15 @@ internal fun HomeScreen(
     onFocus: () -> Unit,
     onSignIn: () -> Unit,
     onUnlock: () -> Unit,
-    onMore: (() -> Unit)? = null,
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val data = state.data
     val favourites = remember(data) { favourites(data) }
     val important = ListRef(ListKind.IMPORTANT)
+    val upcoming = ListRef(ListKind.UPCOMING)
     val add = stringResource(R.string.add_task)
     val favouritesTitle = stringResource(R.string.favourites)
-    val more = stringResource(R.string.more)
     val projects = stringResource(R.string.projects)
     val labels = stringResource(R.string.labels)
     val filters = stringResource(R.string.filters)
@@ -179,24 +178,18 @@ internal fun HomeScreen(
             listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
             listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
             if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)
+            button(texts.title(upcoming, data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) { onList(upcoming) }
         }
         // Below the lists used most: coming and going, it must not move them.
         if (status != null) note(status, "status")
-        if (!state.locked && onMore != null) {
-            button(more, key = "more", icon = R.drawable.ic_more, onClick = onMore)
-        }
-        if (!state.locked && onMore == null) {
+        if (!state.locked) {
+            if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
+            if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
+            if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
             if (favourites.isNotEmpty()) {
                 heading(favouritesTitle, "favourites")
                 favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
             }
-            heading(more, "more")
-            button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) {
-                onList(ListRef(ListKind.UPCOMING))
-            }
-            if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
-            if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
-            if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
         }
         button(settings, "settings", R.drawable.ic_tune, onClick = onSettings)
     }
@@ -208,33 +201,6 @@ internal fun HomeScreen(
         confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { goOn = false; repo.launch { repo.goOnUnencrypted() } }) },
         dismissButton = { AlertDialogDefaults.DismissButton(onClick = { goOn = false }) },
     )
-}
-
-@Composable
-internal fun MoreListsScreen(repo: Repository, state: AppState, onList: (ListRef) -> Unit, onBrowse: (Browse) -> Unit) {
-    val data = state.data
-    val texts = rememberTexts()
-    val clock = rememberClock(repo, state)
-    val favourites = remember(data) { favourites(data) }
-    val more = stringResource(R.string.more)
-    val favouritesTitle = stringResource(R.string.favourites)
-    val projects = stringResource(R.string.projects)
-    val labels = stringResource(R.string.labels)
-    val filters = stringResource(R.string.filters)
-    val upcoming = ListRef(ListKind.UPCOMING)
-    Page {
-        title(more)
-        if (!state.locked) {
-            button(texts.title(upcoming, data), icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) { onList(upcoming) }
-            if (data.projects.any { !it.archived }) button(projects, icon = R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
-            if (data.labels.isNotEmpty()) button(labels, icon = R.drawable.ic_label) { onBrowse(Browse.LABELS) }
-            if (data.views.any { it.kind != DASHBOARD }) button(filters, icon = R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
-            if (favourites.isNotEmpty()) {
-                heading(favouritesTitle, "favourites")
-                favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
-            }
-        }
-    }
 }
 
 /** What the user should know about the connection, or null if everything is up to date. */

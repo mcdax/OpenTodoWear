@@ -218,7 +218,6 @@
     <string name="menu">Menü</string>
     <string name="display_options">Ansicht und Kurzbefehle</string>
     <string name="start_today">In Heute starten</string>
-    <string name="compact_menu">Weitere Listen bündeln</string>
     <string name="compact_task">Aufgabenansicht vereinfachen</string>
     <string name="tile_times">Uhrzeit auf der Kachel zeigen</string>
     <string name="tile_add_today">Kachel legt für heute an</string>

@@ -542,7 +542,7 @@ def filter_opens():
 
 @step
 def layout_options():
-    """The start page and the short menu and task page can be switched off, and that survives a restart."""
+    """The start page and the short task page can be switched off, and that survives a restart. The menu hides nothing."""
     def switch(on):
         open_app("--es route settings")
         tap("^Layout and shortcuts$")
@@ -551,13 +551,16 @@ def layout_options():
             stored(option, str(on).lower())
 
     api.call("POST", "/tasks", {"title": "Sort the photos"})
-    options = {"Start on Today": "startToday", "Group more lists": "compactMenu", "Simplify task details": "compactTask"}
+    options = {"Start on Today": "startToday", "Simplify task details": "compactTask"}
     switch(False)
     try:
         open_app()
         shown("^Inbox$")
         if screens.node_bounds("^Menu$"):
             raise RuntimeError("the app still starts with Today")
+        shown("^Upcoming$")
+        if screens.node_bounds("^More$"):
+            raise RuntimeError("the menu still hides lists behind More")
         tap("^Projects$")
         open_app("--es list INBOX")
         tap("^Sort the photos$")

@@ -62,13 +62,6 @@
       "expect": "^Settings$"
     },
     {
-      "name": "more lists",
-      "group": "lists",
-      "steps": [],
-      "extras": "--es route more",
-      "expect": "^Upcoming$"
-    },
-    {
       "name": "today",
       "group": "lists",
       "steps": [],

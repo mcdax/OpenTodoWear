@@ -222,7 +222,6 @@ data class Settings(
     val weeklyGoal: Int = 25,
     val backgroundSync: Boolean = true,
     val startToday: Boolean = true,
-    val compactMenu: Boolean = true,
     val compactTask: Boolean = true,
     val tileTimes: Boolean = true,
     val tileAddToday: Boolean = true,
@@ -243,7 +242,6 @@ class SettingsStore private constructor(context: Context) {
             weeklyGoal = prefs.getInt("weeklyGoal", 25),
             backgroundSync = prefs.getBoolean("backgroundSync", true),
             startToday = prefs.getBoolean("startToday", true),
-            compactMenu = prefs.getBoolean("compactMenu", true),
             compactTask = prefs.getBoolean("compactTask", true),
             tileTimes = prefs.getBoolean("tileTimes", true),
             tileAddToday = prefs.getBoolean("tileAddToday", true),
@@ -271,7 +269,6 @@ class SettingsStore private constructor(context: Context) {
             .putInt("weeklyGoal", s.weeklyGoal)
             .putBoolean("backgroundSync", s.backgroundSync)
             .putBoolean("startToday", s.startToday)
-            .putBoolean("compactMenu", s.compactMenu)
             .putBoolean("compactTask", s.compactTask)
             .putBoolean("tileTimes", s.tileTimes)
             .putBoolean("tileAddToday", s.tileAddToday)
