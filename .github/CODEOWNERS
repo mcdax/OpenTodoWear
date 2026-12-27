@@ -1,4 +1,10 @@
 # These see passwords: the maintainer reviews every change.
-/app/src/main/assets/signin.html @mcdax
+/app/src/main/assets/signin/ @mcdax
+/app/src/main/java/de/mcdax/opentodowear/Dialogue.kt @mcdax
+/app/src/main/java/de/mcdax/opentodowear/PhoneController.kt @mcdax
+/app/src/main/java/de/mcdax/opentodowear/PhoneServer.kt @mcdax
 /app/src/main/java/de/mcdax/opentodowear/PhoneSignIn.kt @mcdax
+/app/src/main/java/de/mcdax/opentodowear/RelayLink.kt @mcdax
 /app/src/main/java/de/mcdax/opentodowear/SignIn.kt @mcdax
+/relay/ @mcdax
+/signin-page/ @mcdax

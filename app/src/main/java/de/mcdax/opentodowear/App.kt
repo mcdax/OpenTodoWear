@@ -124,7 +124,7 @@ private fun SignInNav(session: Session) {
     SwipeDismissableNavHost(nav, startDestination = "welcome") {
         composable("welcome") { WelcomeScreen(onPhone = { nav.navigate("phone") }, onWatch = { nav.navigate("watch") }) }
         composable("watch") { SignInScreen(session) }
-        composable("phone") { PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("watch") }) }
+        composable("phone") { PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("watch") }, onDone = {}) }
     }
 }
 
@@ -266,10 +266,10 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             UnlockScreen(repo, onPhone = { nav.navigate("unlockphone") }, onDone = { nav.popBackStack(Routes.HOME, inclusive = false) })
         }
         composable("unlockphone") {
-            val task = remember {
-                session.account?.let { PhoneTask.Unlock(session, repo, it) { nav.popBackStack(Routes.HOME, inclusive = false) } }
-            }
-            if (task != null) PhoneScreen(task, onWatch = { nav.popBackStack(Routes.UNLOCK, inclusive = false) })
+            val task = remember { session.account?.let { PhoneTask.Unlock(session, repo, it) } }
+            if (task != null) PhoneScreen(
+                task, onWatch = { nav.popBackStack(Routes.UNLOCK, inclusive = false) }, onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
+            )
         }
         // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.
         composable("signin") {
@@ -277,7 +277,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         }
         composable("signinwatch") { SignInScreen(session) }
         composable("signinphone") {
-            PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("signinwatch") })
+            PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("signinwatch") }, onDone = {})
         }
     }
 }

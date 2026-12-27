@@ -1,5 +1,5 @@
 {
-  "_comment": "Screens for the /screens PR collages. Each screen starts the app fresh with the demo account's lists (ci/screens.py) and runs its steps. extras are added to the am start command: hooks of the debug build that open a page (list with id, task, add with line, route) or change something (accent); {task:<title>}, {project:<name>}, {label:<name>} and {view:<name>} stand for ids of the demo account (ci/seed_server.py). signed_out shows the app before signing in. tap_text taps the first node whose text or content description matches the regex (scrolling if needed). to_end scrolls to the end of the page. expect is a regex that must match a text on screen before the screenshot is taken (otherwise the attempt fails). Screens of one group that start alike and whose steps continue those of another screen are taken in one sequence from a single start. Vertical swipes are slow (1.5 s) so lists stop exactly where the finger does, without fling; that keeps scrolled screens identical between runs. displays are the round Wear OS watch sizes (size = width = height in px). rect_displays are displays without a round shape; each names its emulator (ci/screens_config.py: square = square Wear OS watch, tall = upright Android watch without Wear OS) and its screens are taken on runners of their own (ci/screens_plan.py). The code of 'Sign in on phone' is random and needs Wi-Fi, so it is only in ci/flow_test.py. Coordinates are fractions of the display's width and height. Groups run in parallel; '/screens lists task' or '/screens today' takes only those groups or screens; 'fresh' (e.g. '/screens fresh lists') takes every 'before' screenshot anew instead of reusing the warm-up's.",
+  "_comment": "Screens for the /screens PR collages. Each screen starts the app fresh with the demo account's lists (ci/screens.py) and runs its steps. extras are added to the am start command: hooks of the debug build that open a page (list with id, task, add with line, route) or change something (accent); {task:<title>}, {project:<name>}, {label:<name>} and {view:<name>} stand for ids of the demo account (ci/seed_server.py). signed_out shows the app before signing in. tap_text taps the first node whose text or content description matches the regex (scrolling if needed). to_end scrolls to the end of the page. expect is a regex that must match a text on screen before the screenshot is taken (otherwise the attempt fails). Screens of one group that start alike and whose steps continue those of another screen are taken in one sequence from a single start. Vertical swipes are slow (1.5 s) so lists stop exactly where the finger does, without fling; that keeps scrolled screens identical between runs. displays are the round Wear OS watch sizes (size = width = height in px). rect_displays are displays without a round shape; each names its emulator (ci/screens_config.py: square = square Wear OS watch, tall = upright Android watch without Wear OS) and its screens are taken on runners of their own (ci/screens_plan.py). The code of 'Sign in on phone' is random, so it is only in ci/flow_test.py and ci/round_test.py; 'phone unreachable' names a relay that does not exist. Coordinates are fractions of the display's width and height. Groups run in parallel; '/screens lists task' or '/screens today' takes only those groups or screens; 'fresh' (e.g. '/screens fresh lists') takes every 'before' screenshot anew instead of reusing the warm-up's.",
   "displays": [
     {
       "name": "227 dp",
@@ -361,6 +361,16 @@
       "group": "setup",
       "steps": [],
       "expect": "^Sign in on phone$",
+      "signed_out": true
+    },
+    {
+      "name": "phone unreachable",
+      "group": "setup",
+      "extras": "--es relay http://localhost:9",
+      "steps": [
+        ["tap_text", "^Sign in on phone$"]
+      ],
+      "expect": "^The sign-in service cannot be reached",
       "signed_out": true
     },
     {

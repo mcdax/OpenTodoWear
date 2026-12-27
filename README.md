@@ -42,8 +42,9 @@ Not affiliated with OpenTodo, Todoist or Google.
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
 - **Three tiles:** the next tasks, to tick off right there; progress of the day; daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
-- **Sign in on the phone:** scan the code on the watch and type the password on the phone. The page comes from the
-  watch itself, no other server is involved. Two-factor codes and API tokens work too.
+- **Sign in on the phone:** scan the code on the watch and type the password on the phone. It works on any network,
+  through a relay that cannot read what it passes on, or without any other server if both are in the same Wi-Fi.
+  Two-factor codes and API tokens work too.
 - English and German; five accent colours; no analytics, no tracking.
 
 Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say

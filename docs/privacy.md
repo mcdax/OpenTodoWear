@@ -10,7 +10,8 @@ your data. Last updated: 27 December 2026.
 ## Summary
 
 The developer of the app does not collect any of your data and cannot read any of it. The app has no analytics, no
-advertising, no crash reporting and no tracking. It connects only to the server you enter.
+advertising, no crash reporting and no tracking. It connects only to the server you enter and, only while you sign in
+on your phone, to a relay that passes on what it cannot read.
 
 ## What the app stores on your watch
 
@@ -44,11 +45,21 @@ or in a VPN.
 
 ## Signing in on the phone
 
-The code on the watch opens a page that comes directly from the watch, over your Wi-Fi. No other server is involved.
-The page encrypts what you type, including the passphrase of an encrypted account, with a key that is only in the
-code. This protects against someone listening in on the Wi-Fi. It does not protect against someone who can change the
-traffic in it: use this only in a Wi-Fi you trust, or type on the watch. The watch serves the page only while the code
-is on screen, for five minutes at most.
+The code on the watch opens a page on your phone. What you type there, including the passphrase of an encrypted
+account, is encrypted on the phone with a key that is only in the code, and decrypted on the watch. A code works for ten
+minutes at most. Before the watch signs in, it shows the account and the server and asks you. There are two ways:
+
+- **Over the internet** (the usual one): the page comes from `signin.opentodowear.mcdax.de`, and the encrypted messages
+  go through a relay, `relay02.opentodowear.mcdax.de`. The developer runs both. The relay gets the messages, the times and
+  the IP addresses of the watch and the phone. It cannot decrypt the messages, keeps them in memory for ten minutes at
+  most, and writes no log of requests. The host of the page sees the IP address of the phone, not what is in the code.
+  Whoever controls that host could serve a different page; its files can be compared with the
+  [published source](https://github.com/mcdax/OpenTodoWear/tree/main/signin-page).
+- **In the same Wi-Fi**: the page comes directly from the watch, and no other server is involved. The encryption protects
+  against someone listening in on the Wi-Fi. It does not protect against someone who can change the traffic in it, so use
+  this only in a Wi-Fi you trust.
+
+If you want neither, type on the watch.
 
 ## Voice input
 

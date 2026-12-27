@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """End-to-end test: drives the debug build on an emulator from outside and checks the result on the server.
 
-Usage: flow_test.py <adb serial> <apk> <server> [step names, comma-separated]
-<server> is the freshly seeded OpenTodo server (ci/demo_server.sh) as this machine sees it, e.g.
-http://localhost:8080. Needs Node for the sign-in from the phone (ci/phone.mjs). Every step prints ok or FAIL; a
+Usage: flow_test.py <adb serial> <apk> <server> <relay> [step names, comma-separated]
+<server> is the freshly seeded OpenTodo server (ci/demo_server.sh) and <relay> the one for the sign-in from the phone
+(ci/demo_relay.sh) as this machine sees them, e.g. http://localhost:8080 and http://localhost:8787. ci/phone.mjs plays
+the phone and needs Node, Chrome and the packages of signin-page (npm ci). Every step prints ok or FAIL; a
 failed step leaves flow-fail-<step>.png and does not stop the others. With step names only those run, signed in
 through the debug build's extras.
 Checks use the UI tree (uiautomator dump) and the server's API, never screenshots.
@@ -12,6 +13,7 @@ import datetime as dt
 import json
 import os
 import re
+import select
 import subprocess
 import sys
 import time
@@ -23,8 +25,8 @@ import screens  # noqa: E402
 from screens import PKG, sh, start_app, tap_text, wait_for  # noqa: E402
 from seed_server import EMAIL, PASSWORD, Api  # noqa: E402
 
-SERIAL, APK, SERVER = sys.argv[1:4]
-ONLY = set(filter(None, sys.argv[4].split(","))) if len(sys.argv) > 4 else set()
+SERIAL, APK, SERVER, RELAY = sys.argv[1:5]
+ONLY = set(filter(None, sys.argv[5].split(","))) if len(sys.argv) > 5 else set()
 STEPS = []
 UNDO_SECONDS = 7  # UNDO_MS in Repository.kt: a task ticked off is sent only after this
 
@@ -81,19 +83,51 @@ def all_on_page(*entries):
         raise RuntimeError(f"expected {list(entries)} without More, on the page: {texts}")
 
 
-def code_address():
-    """Address of the page behind the code on screen; the debug build logs it."""
-    found = re.findall(r"sign-in page: (\S+)", sh(f"logcat -d -s {screens.LOG}"))
-    return found[-1] if found else None
+class Phone:
+    """The phone: the address in the code on screen, opened in a browser (ci/phone.mjs). It is over with the with block."""
+
+    def __init__(self):
+        # The debug build keeps the address for us; nobody here can scan the code.
+        self.url = wait_for("address in the code", lambda: sh(f"run-as {PKG} cat files/phone-code 2>/dev/null || true").strip(), 40)
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone.mjs")
+        self.node = subprocess.Popen(["node", script, SERIAL, self.url, RELAY], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def __enter__(self):
+        self.expect("account|locked", "")
+        return self
+
+    def __exit__(self, *_):
+        self.node.stdin.close()
+        try:
+            self.node.wait(20)
+        except subprocess.TimeoutExpired:
+            self.node.kill()
+
+    def do(self, **what):
+        """Fills in and sends the page, or see ci/phone.mjs. Does not wait for what comes of it."""
+        self.node.stdin.write(json.dumps(what) + "\n")
+        self.node.stdin.flush()
+
+    def expect(self, form, says):
+        """Waits for the page: which part of the form it shows (None: it is over), and what it says."""
+        if not select.select([self.node.stdout], [], [], 90)[0]:
+            raise RuntimeError(f"nothing from the phone, expected {form} {says!r}")
+        page = json.loads(self.node.stdout.readline() or '{"form": "crashed", "says": "see above"}')
+        if not re.fullmatch(form or "None", str(page["form"])) or not re.search(says, page["says"]):
+            raise RuntimeError(f"expected {form} {says!r}, the phone shows {page}")
 
 
-def phone(url, *requests):
-    """The watch's answers to what is typed on the phone, one after the other (ci/phone.mjs)."""
-    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "phone.mjs")
-    node = subprocess.run(["node", script, SERIAL, url, *map(json.dumps, requests)], capture_output=True, text=True, timeout=120)
-    if node.returncode:
-        raise RuntimeError(node.stderr.strip()[-600:])
-    return [json.loads(line) for line in node.stdout.splitlines()]
+def with_relay(url=None):
+    """Extra of the debug build: the relay for the phone, by default the one of this test."""
+    return f"--es relay {screens.device_url(url or RELAY)}"
+
+
+def account(email=EMAIL, password=PASSWORD):
+    return {"server": screens.device_url(SERVER), "email": email, "password": password}
+
+
+def watch_tokens(server):
+    return [t for t in server.call("GET", "/tokens")["tokens"] if t["name"].startswith("OpenTodoWear")]
 
 
 def tasks():
@@ -124,18 +158,23 @@ def covered():
     return f"{PKG}/.MainActivity" in sh("dumpsys activity activities | grep 'Hist ' || true")
 
 
-def first_start():
+def first_start(extras):
     """The very first start takes a while, and the system may still get in front of it."""
     def ready():
         if screens.node_bounds("^Sign in on phone$"):
             return True
         if covered():
             print("     a screen of the system hides the app: brought back to the front", flush=True)
-            open_app()
+            open_app(extras)
         return False
 
-    open_app()
+    open_app(extras)
     wait_for("start page", ready, 60)
+
+
+def forget():
+    """Like freshly installed, but without the question about notifications in front of what the step is about."""
+    sh(f"pm clear {PKG}; pm grant {PKG} android.permission.POST_NOTIFICATIONS 2>/dev/null || true")
 
 
 def network(on):
@@ -155,24 +194,30 @@ def today(days=0):
 
 @step
 def phone_sign_in():
-    """The code's address serves the page; a wrong password is reported, the right one signs the watch in."""
-    def send(password):
-        return phone(url, {"server": screens.device_url(SERVER), "email": EMAIL, "password": password})[0]
-
+    """Over the internet: the app may be left while the phone is busy, the watch asks before it signs in anywhere, a wrong
+    password is reported on the phone, and the right one signs in without a second question."""
     screens.connect()
-    sh("logcat -c")
-    first_start()
-    shown("^Sign in on phone$")
+    before = len(watch_tokens(api))
+    first_start(with_relay())
     tap("^Sign in on phone$")
-    url = wait_for("address of the page", code_address, 60)
-    shown("^Scan with phone$")
-    answer = send("wrong")
-    if answer["state"] != "error" or "wrong" not in answer.get("message", ""):
-        raise RuntimeError(f"answer to a wrong password: {answer}")
-    answer = send(PASSWORD)
-    if answer["state"] != "done":
-        raise RuntimeError(f"answer to the right password: {answer}")
+    shown("^Scan with phone$", 30)
+    shown("^Works on any network$")
+    with Phone() as phone:
+        sh("input keyevent HOME")
+        time.sleep(6)  # longer than the watch stays connected without a screen
+        phone.do(**account(password="wrong"))
+        time.sleep(3)
+        start_app("")
+        shown(r"^Sign in\?$", 30)
+        shown(f"^{re.escape(EMAIL)} on ")
+        tap("^Sign in$")
+        phone.expect("account", "wrong")
+        shown("^Continue on phone$")
+        phone.do(**account())
+        phone.expect(None, "^Done")
     shown("^Today$", 30)
+    if len(watch_tokens(api)) != before + 1:
+        raise RuntimeError(f"{before} tokens before, now: {watch_tokens(api)}")
 
 
 @step
@@ -688,40 +733,88 @@ def access_removed():
     for token in api.call("GET", "/tokens")["tokens"]:
         if token["name"].startswith("OpenTodoWear"):
             api.call("DELETE", f"/tokens/{token['id']}", {})  # a write with the session cookie needs a JSON body
-    open_app()
+    open_app(with_relay())
     shown("^Sign in again$", 30)
-    sh("logcat -c")
     tap("^Sign in again$")
     tap("^Sign in on phone$")
-    wait_for("address of the page", code_address, 60)
-    shown("^Scan with phone$")
+    shown("^Scan with phone$", 30)
+
+
+@step
+def phone_on_wifi():
+    """Without the relay the watch offers the way over the Wi-Fi. Whoever says no on the watch is not signed in; with a new
+    code it works, also when the phone loads the page anew."""
+    def wifi_code():
+        tap("^Sign in on phone$")
+        shown("^The sign-in service cannot be reached", 30)
+        tap("^Show Wi-Fi code$")
+        shown("^The phone must be on the same Wi-Fi$", 40)
+
+    forget()
+    before = len(watch_tokens(api))
+    open_app(with_relay("http://localhost:9"))
+    wifi_code()
+    with Phone() as phone:
+        phone.do(**account())
+        shown(r"^Sign in\?$", 30)
+        tap("^Don't sign in$")
+        phone.expect(None, "^Not signed in")
+    shown("^New code$")
+    if len(watch_tokens(api)) != before:
+        raise RuntimeError("signed in although the watch said no")
+    open_app(with_relay("http://localhost:9"))
+    wifi_code()
+    with Phone() as phone:
+        phone.do(reload=True)
+        phone.expect("account", "")
+        phone.do(**account())
+        shown(r"^Sign in\?$", 30)
+        tap("^Sign in$")
+        phone.expect(None, "^Done")
+    shown("^Today$", 30)
+
+
+@step
+def phone_other_way():
+    """The code page has the other way below the code, and back."""
+    forget()
+    open_app(with_relay())
+    tap("^Sign in on phone$")
+    shown("^Works on any network$", 30)
+    tap("^On the same Wi-Fi$")
+    shown("^The phone must be on the same Wi-Fi$", 40)
+    tap("^Over the internet$")
+    shown("^Works on any network$", 30)
 
 
 @step
 def encrypted_account():
     """An end-to-end encrypted account (ci/seed_encrypted.mjs): unlocked with the passphrase, by phone; the lists and a
     filter work, and a new task reaches the server sealed."""
-    account = {"server": screens.device_url(SERVER), "email": "vault@example.com", "password": PASSWORD}
+    email = "vault@example.com"
     vault = Api(SERVER)
-    vault.call("POST", "/auth/login", {"email": account["email"], "password": PASSWORD})
+    vault.call("POST", "/auth/login", {"email": email, "password": PASSWORD})
 
     def titles():
         return [t["title"] for t in vault.call("GET", "/tasks")["tasks"]]
 
-    def code(button):
-        sh("logcat -c")
-        tap(button)
-        return wait_for("address of the page", code_address, 60)
-
-    sh(f"pm clear {PKG}")
-    open_app()
-    states = [a["state"] for a in phone(code("^Sign in on phone$"), account, {"skip": True})]
-    if states != ["passphrase", "done"]:
-        raise RuntimeError(f"answers to signing in without the passphrase: {states}")
+    forget()
+    open_app(with_relay())
+    tap("^Sign in on phone$")
+    with Phone() as phone:
+        phone.do(**account(email))
+        shown(r"^Sign in\?$", 30)
+        tap("^Sign in$")
+        phone.expect("locked", "")
+        phone.do(press="switch")  # Later
+        phone.expect(None, "^Done")
     tap("^Unlock$")
-    answers = phone(code("^Enter on phone$"), {"passphrase": "grüne Birnen"}, {"passphrase": "grüne Äpfel im Winter"})
-    if [a["state"] for a in answers] != ["passphrase", "done"] or "wrong" not in answers[0].get("message", ""):
-        raise RuntimeError(f"answers to a wrong and the right passphrase: {answers}")
+    tap("^Enter on phone$")
+    with Phone() as phone:
+        phone.do(passphrase="grüne Birnen")
+        phone.expect("locked", "wrong")
+        phone.do(passphrase="grüne Äpfel im Winter")
+        phone.expect(None, "^Done")
     shown("^Today$", 30)
     open_app("--es list TODAY")
     shown("^Call the lawyer$", 30)

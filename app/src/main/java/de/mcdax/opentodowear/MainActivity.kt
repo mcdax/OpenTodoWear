@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +9,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -105,12 +107,24 @@ internal object SyncOff {
     @Volatile var on = false
 }
 
+/** Debug build only: "Sign in on phone" with a relay of the tests, and the address in the code for a test that has no camera. */
+internal object DebugRelay {
+    @Volatile var relays: List<Relay>? = null
+
+    /** Into a file only the app can read, because the address holds the key; never into the log. */
+    fun show(context: Context, url: String?) {
+        val file = File(context.filesDir, "phone-code")
+        if (url == null) file.delete() else file.writeText(url)
+    }
+}
+
 /** Debug build only: lets emulator tests sign in and choose settings without typing. */
 internal object DebugExtras {
     fun apply(activity: MainActivity, intent: Intent) {
         val session = Session.get(activity)
         intent.getStringExtra("clock")?.let { FixedTime.time = LocalTime.parse(it) }
         if (intent.getStringExtra("nosync") != null) SyncOff.on = true
+        intent.getStringExtra("relay")?.let { DebugRelay.relays = listOf(Relay('b', it)) }
         intent.getStringExtra("accent")?.let { name -> session.settings.update { it.copy(accent = Accent.valueOf(name)) } }
         // Only the app itself can press a button of its notification without knowing where the system shows it.
         intent.getStringExtra("press")?.let { label ->

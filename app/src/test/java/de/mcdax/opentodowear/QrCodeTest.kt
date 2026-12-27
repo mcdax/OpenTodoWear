@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -9,9 +10,10 @@ import kotlin.math.hypot
 
 class QrCodeTest {
     @Test
-    fun `the longest address of a watch gives 29 modules`() {
-        val key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(16) { (it * 7).toByte() })
-        assertEquals(29, qrMatrix("http://192.168.178.123:65535/#$key").size)
+    fun `the longest addresses give 33 modules in the Wi-Fi and 37 over the internet`() = runTest {
+        val dialogue = Dialogue(backgroundScope, RelayToken().sid, { 0 }) { PageAnswer("done") }
+        assertEquals(33, qrMatrix("http://192.168.178.123:65535/#" + codeFragment(dialogue, null, unlock = true, language = "de")).size)
+        for (relay in RELAYS) assertEquals(37, qrMatrix("$SIGN_IN_PAGE#" + codeFragment(dialogue, relay, unlock = true, language = "de")).size)
     }
 
     @Test
@@ -50,7 +52,7 @@ class QrCodeTest {
     @Test
     fun `fits every display`() {
         for ((w, h, round) in listOf(Triple(192, 192, true), Triple(227, 227, true), Triple(192, 192, false), Triple(201, 238, false))) {
-            for (modules in listOf(29, 33)) for (font in listOf(1f, 1.3f)) check(layout(w, h, round, modules, font), w, h, round, modules, font)
+            for (modules in listOf(29, 33, 37)) for (font in listOf(1f, 1.3f)) check(layout(w, h, round, modules, font), w, h, round, modules, font)
         }
     }
 

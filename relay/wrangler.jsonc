@@ -1,6 +1,5 @@
-// Sign-in relay for OpenTodoWear (see README.md). Deployed from main by the "Deploy relay" workflow after the
-// maintainer's approval (.github/workflows/deploy-relay.yml), or by hand with `npx wrangler deploy` as a fallback.
-// The address and the names are fixed here; never override them at deploy time (README.md, "Names").
+// Sign-in relay for OpenTodoWear (see README.md). Deployed by hand with `npx wrangler deploy`.
+// The address and the names are fixed here; never override them at deploy time (README.md, "Addresses").
 // No account id and no secrets in this file.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",

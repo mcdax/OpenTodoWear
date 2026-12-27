@@ -1,0 +1,222 @@
+package de.mcdax.opentodowear
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetAddress
+
+/** How phone and watch reach each other. */
+internal enum class Way { INTERNET, WIFI }
+
+internal enum class Stop { NO_RELAY, NO_WIFI, EXPIRED, DENIED, TAKEN, FAILED }
+
+internal sealed interface PhoneState {
+    data class Connecting(val way: Way) : PhoneState
+    data class Code(val url: String, val way: Way) : PhoneState
+
+    /** The phone has begun: the code is used up, everything else happens there. */
+    data object OnPhone : PhoneState
+    data class Stopped(val why: Stop) : PhoneState
+    data object Done : PhoneState
+}
+
+/** Asked on the watch while the phone waits. */
+internal class Question(val who: Who) {
+    val answer = CompletableDeferred<Boolean>()
+}
+
+/**
+ * "Sign in on phone" from the code to the end. Runs in [scope] and not in the screen, so that a turned wrist or a changed
+ * setting does not end it. Every attempt has a code, keys and a conversation of its own.
+ *
+ * [signIn] makes the part that acts on what the phone sends. [wifi] finds the watch's address in the Wi-Fi and holds the
+ * network while its block runs. [now] goes on while the watch sleeps.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class PhoneController(
+    private val scope: CoroutineScope,
+    private val relays: List<Relay>,
+    private val page: String,
+    private val unlock: Boolean,
+    private val language: String,
+    private val now: () -> Long,
+    private val signIn: (confirm: suspend (Who) -> Boolean) -> PageSignIn,
+    private val wifi: suspend (suspend (InetAddress?) -> Unit) -> Unit,
+    private val file: (String) -> ByteArray,
+    private val times: Times = Times(),
+) {
+    /** [reach]: until the relays count as gone. [pause]: a wrist lowered for a moment. [leave]: a screen built anew. [deliver]: the last answer. */
+    class Times(val reach: Long = 8_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000)
+
+    private val current = MutableStateFlow<PhoneState>(PhoneState.Connecting(Way.INTERNET))
+    private val asked = MutableStateFlow<Question?>(null)
+    private val visible = MutableStateFlow(true)
+    private var attempt: Attempt? = null
+    private var pausing: Job? = null
+    private var leaving: Job? = null
+
+    val state: StateFlow<PhoneState> = current
+    val question: StateFlow<Question?> = asked
+
+    /** A new code; the one before is no longer valid. */
+    @Synchronized fun start(way: Way) {
+        attempt?.stop()
+        asked.value = null
+        current.value = PhoneState.Connecting(way)
+        attempt = Attempt(way).also { it.job = scope.launch { it.run() } }
+    }
+
+    /** The screen is there, for the first time or again. */
+    @Synchronized fun enter() {
+        leaving?.cancel()
+        if (attempt == null) start(Way.INTERNET)
+    }
+
+    /** The screen is gone; if it does not come back in a moment, so is the code. */
+    @Synchronized fun leave() {
+        leaving?.cancel()
+        leaving = scope.launch {
+            delay(times.leave)
+            close()
+        }
+    }
+
+    @Synchronized fun show(on: Boolean) {
+        pausing?.cancel()
+        if (on) visible.value = true else pausing = scope.launch {
+            delay(times.pause)
+            visible.value = false
+        }
+    }
+
+    @Synchronized fun close() {
+        attempt?.stop()
+        attempt = null
+        asked.value = null
+    }
+
+    private inner class Attempt(private val way: Way) {
+        lateinit var job: Job
+
+        /** Nothing is left to do but to hand over the last answer; that goes on without a screen. */
+        @Volatile private var over = false
+
+        fun stop() {
+            if (!over) job.cancel()
+        }
+
+        private fun ifCurrent(block: () -> Unit) = synchronized(this@PhoneController) { if (attempt === this) block() }
+        private fun show(state: PhoneState) = ifCurrent { current.value = state }
+
+        suspend fun run() {
+            try {
+                visible.first { it }
+                when (way) {
+                    Way.INTERNET -> internet()
+                    Way.WIFI -> wifi { if (it == null) show(PhoneState.Stopped(Stop.NO_WIFI)) else local(it) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The Wi-Fi may be gone again before its address could be used.
+                log("No code for the phone", e)
+                show(PhoneState.Stopped(if (way == Way.WIFI) Stop.NO_WIFI else Stop.NO_RELAY))
+            }
+        }
+
+        private suspend fun confirm(who: Who): Boolean {
+            val question = Question(who)
+            ifCurrent { asked.value = question }
+            try {
+                return question.answer.await()
+            } finally {
+                ifCurrent { if (asked.value === question) asked.value = null }
+            }
+        }
+
+        private suspend fun internet() {
+            for (relay in relays) {
+                val token = RelayToken()
+                val steps = signIn(::confirm)
+                val dialogue = Dialogue(scope, token.sid, now, respond = steps::answer)
+                val link = RelayLink(relay, token, dialogue, visible)
+                // Not a part of this coroutine: it still says goodbye when this one is cancelled.
+                val running = scope.launch { link.run() }
+                try {
+                    val reached = withTimeoutOrNull(times.reach / relays.size) {
+                        select { link.ready.onAwait { true }; running.onJoin { false } }
+                    }
+                    if (reached == true) return converse(dialogue, running, page + "#" + codeFragment(dialogue, relay, unlock, language))
+                } finally {
+                    link.cancel()
+                    dialogue.close()
+                    steps.close()
+                    running.cancel()
+                }
+            }
+            show(PhoneState.Stopped(Stop.NO_RELAY))
+        }
+
+        private suspend fun local(address: InetAddress) {
+            val steps = signIn(::confirm)
+            val dialogue = Dialogue(scope, LOCAL_SID, now, respond = steps::answer)
+            val server = withContext(Dispatchers.IO) { PhoneServer(address, dialogue, file) }
+            val running = scope.launch { server.serve() }
+            try {
+                converse(dialogue, running, server.url + "#" + codeFragment(dialogue, null, unlock, language))
+            } finally {
+                dialogue.close()
+                steps.close()
+                server.close()
+                running.cancel()
+            }
+        }
+
+        /** Shows the code and follows the conversation to its end. [carrier] brings the messages. */
+        private suspend fun converse(dialogue: Dialogue, carrier: Job, url: String) = coroutineScope {
+            show(PhoneState.Code(url, way))
+            val begun = launch {
+                dialogue.started.await()
+                show(PhoneState.OnPhone)
+            }
+            var end: PhoneState? = null
+            while (end == null) end = select {
+                dialogue.ended.onAwait { ended(it) }
+                carrier.onJoin { PhoneState.Stopped(if (dialogue.expired) Stop.EXPIRED else Stop.FAILED) }
+                // Looked at now and then instead of waited for: a delay stands still while the watch sleeps.
+                onTimeout(1_000) { if (dialogue.expired) PhoneState.Stopped(Stop.EXPIRED) else null }
+            }
+            begun.cancel()
+            over = dialogue.ended.isCompleted
+            ifCurrent { asked.value = null }
+            show(end)
+            if (over) withTimeoutOrNull(times.deliver) {
+                dialogue.delivered.await()
+                // In case the phone did not get it and asks again; the relay keeps it for that.
+                if (way == Way.WIFI) delay(3_000)
+            }
+        }
+
+        private fun ended(answer: PageAnswer): PhoneState = when (answer.state) {
+            "done" -> PhoneState.Done
+            // "watch": the question about unsent changes lies above this; if it is answered with no, nothing has changed.
+            "denied", "watch" -> PhoneState.Stopped(Stop.DENIED)
+            "taken" -> PhoneState.Stopped(Stop.TAKEN)
+            // No round left.
+            else -> PhoneState.Stopped(Stop.EXPIRED)
+        }
+    }
+}

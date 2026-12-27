@@ -38,8 +38,14 @@ DISPLAYS = [
     {"name": "227 dp", "size": 454, "density": 320, "font": 1.0},
 ]
 TASK = "--es task {task:Finish the slides for Monday's review}"
+# "Sign in on phone" then offers its other way at once, and the test needs no relay.
+NO_RELAY = "--es relay http://localhost:9"
 SCREENS = [
     {"name": "welcome", "signed_out": True, "steps": [], "shows": r"^Sign in on phone$"},
+    {"name": "phone unreachable", "signed_out": True, "extras": NO_RELAY, "steps": [["tap_text", "^Sign in on phone$"]],
+     "shows": r"^The sign-in service cannot be reached"},
+    {"name": "phone code", "signed_out": True, "extras": NO_RELAY,
+     "steps": [["tap_text", "^Sign in on phone$"], ["tap_text", "^Show Wi-Fi code$"]], "shows": r"^Scan with phone$"},
     {"name": "sign in", "signed_out": True, "steps": [["tap_text", "^Sign in on watch$"]], "shows": r"^Server$"},
     {"name": "start", "steps": [], "shows": r"^Menu$"},
     {"name": "menu", "extras": "--es route menu", "steps": [], "shows": r"^Inbox$"},

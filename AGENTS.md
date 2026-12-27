@@ -12,7 +12,8 @@ OpenTodoWear is a standalone Wear OS app for OpenTodo: Kotlin, Compose for Wear 
 ./gradlew testDebugUnitTest --tests "*.RepositoryTest"   # one test class
 ./gradlew assembleDebug                                  # debug build
 ./gradlew lintDebug                                      # Android lint; errors fail the `tests` check
-node ci/page_test.mjs                                    # the page of the phone sign-in
+(cd signin-page && npm ci --ignore-scripts && npm test)  # the page of the phone sign-in, in Chrome
+(cd relay && npm ci && npm test)                         # the relay of the phone sign-in
 ```
 
 Run the unit tests before every push. Also run `assembleDebug` when you change resources or build files.

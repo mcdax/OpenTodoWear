@@ -6,22 +6,32 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -30,6 +40,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,28 +50,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
+import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
+import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.InetAddress
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 private const val WIFI_WAIT_MS = 20_000L
-
-/** A code left on the screen should not work for ever. */
-private const val CODE_VALID_MS = 5 * 60_000L
 
 /** What the phone is asked for, and what happens with it. */
 internal sealed interface PhoneTask {
@@ -69,98 +78,144 @@ internal sealed interface PhoneTask {
     data class SignIn(override val session: Session) : PhoneTask
 
     /** Only the passphrase of [account]. */
-    data class Unlock(override val session: Session, val repo: Repository, val account: Account, val onDone: () -> Unit) : PhoneTask
+    data class Unlock(override val session: Session, val repo: Repository, val account: Account) : PhoneTask
 }
 
-/** Shows a QR code that opens the page on the phone, and finishes by itself once the phone has sent what is needed. */
-@Composable
-internal fun PhoneScreen(task: PhoneTask, onWatch: () -> Unit) {
-    val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    val texts = rememberTexts()
-    var attempt by remember { mutableIntStateOf(0) }
-    var url by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf<Int?>(null) }
+/** Keeps the conversation with the phone while the screen is built anew, and ends it when the user goes back. */
+internal class PhoneModel(task: PhoneTask) : ViewModel() {
+    private val session = task.session
+    private val context = session.context
+    private val texts = Texts(context)
 
-    // The page is only served while the code is on screen; coming back shows a new one.
-    LaunchedEffect(attempt, owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            failed = null
-            try {
-                withWifi(context) { address ->
-                    failed = if (address == null) R.string.phone_no_wifi else {
-                        servePage(context, task, address, texts) { url = it }
-                        R.string.phone_expired
-                    }
+    val controller = PhoneController(
+        session.scope, DebugRelay.relays ?: RELAYS, SIGN_IN_PAGE,
+        unlock = task is PhoneTask.Unlock,
+        language = context.getString(R.string.page_language),
+        now = SystemClock::elapsedRealtime,
+        signIn = { confirm ->
+            when (task) {
+                is PhoneTask.SignIn -> PageSignIn(texts::error, null, confirm, session::unused) { account, key ->
+                    session.start(account, key)
+                    session.switching.value?.account?.token == account.token
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: NotStored) {
-                failed = R.string.not_saved
-            } catch (e: Exception) {
-                // The Wi-Fi may be gone again before its address could be used.
-                log("Page not served", e)
-                failed = R.string.phone_no_wifi
+                is PhoneTask.Unlock -> PageSignIn(texts::error, task.account, confirm) { _, key ->
+                    task.repo.unlock(key)
+                    false
+                }
             }
+        },
+        wifi = { block -> withWifi(context, block) },
+        file = { name -> context.assets.open("signin/$name").use { it.readBytes() } },
+    )
+
+    override fun onCleared() = controller.close()
+}
+
+/** Shows a QR code that opens the page on the phone, and follows what happens there. [onDone]: nothing is left to do. */
+@Composable
+internal fun PhoneScreen(task: PhoneTask, onWatch: () -> Unit, onDone: () -> Unit) {
+    val model = viewModel { PhoneModel(task) }.controller
+    val owner = LocalLifecycleOwner.current
+    val state by model.state.collectAsState()
+    val question by model.question.collectAsState()
+    DisposableEffect(model, owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) model.show(true) else if (event == Lifecycle.Event.ON_STOP) model.show(false)
+        }
+        model.enter()
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            model.leave()
         }
     }
-
-    val current = url
-    if (current != null) CodePage(current) else {
-        val wait = stringResource(R.string.phone_wait)
-        val problem = failed?.let { stringResource(it) }
-        val title = stringResource(if (task is PhoneTask.Unlock) R.string.unlock else R.string.sign_in_phone)
-        val again = stringResource(R.string.try_again)
-        val watch = stringResource(if (task is PhoneTask.Unlock) R.string.unlock_watch else R.string.sign_in_watch)
-        Page {
-            title(title)
-            note(problem ?: wait, "state", live = true)
-            if (problem != null) {
-                button(again, icon = R.drawable.ic_sync) { attempt++ }
-                button(watch, icon = R.drawable.ic_keyboard, onClick = onWatch)
-            }
-        }
+    val current = state
+    val asked = question
+    if (BuildConfig.DEBUG) {
+        val context = LocalContext.current
+        LaunchedEffect(current) { DebugRelay.show(context, (current as? PhoneState.Code)?.url) }
+    }
+    LaunchedEffect(current) { if (current == PhoneState.Done) onDone() }
+    if (asked != null || current is PhoneState.Code || current == PhoneState.OnPhone) KeepScreenOn()
+    val unlock = task is PhoneTask.Unlock
+    when {
+        asked != null -> QuestionPage(asked)
+        current is PhoneState.Code -> key(current) { CodePage(current) { model.start(if (current.way == Way.WIFI) Way.INTERNET else Way.WIFI) } }
+        else -> StatePage(current, unlock, onWatch, model::start)
     }
 }
 
-/** Shows a code with [onUrl] until the phone has finished with it or it has expired. */
-@OptIn(ExperimentalCoroutinesApi::class)
-private suspend fun servePage(context: Context, task: PhoneTask, address: InetAddress, texts: Texts, onUrl: (String?) -> Unit) = coroutineScope {
-    val finished = CompletableDeferred<Pair<Account, AccountKey?>>()
-    var used = false
-    val unlock = task as? PhoneTask.Unlock
-    val session = task.session
-    // Finished on the phone just as this screen was left.
-    fun late(account: Account, key: AccountKey?) {
-        if (unlock == null) session.unused(account) else unlock.repo.launch { unlock.repo.unlock(key) }
+/** The app is still the one that decides; the phone cannot answer this. */
+@Composable
+private fun QuestionPage(question: Question) {
+    val title = stringResource(R.string.phone_question)
+    val who = stringResource(R.string.phone_question_who, question.who.name, question.who.server)
+    val yes = stringResource(R.string.sign_in)
+    val no = stringResource(R.string.phone_question_no)
+    // Whoever is about to touch the screen for something else must not say yes by accident.
+    var ready by remember(question) { mutableStateOf(false) }
+    LaunchedEffect(question) {
+        delay(500)
+        ready = true
     }
-    val signIn = PageSignIn(texts::error, unlock?.account, session::unused) { account, key ->
-        if (!finished.complete(account to key)) late(account, key)
+    Page {
+        title(title)
+        note(who, "who", live = true)
+        button(yes, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { if (ready) question.answer.complete(true) }
+        button(no, icon = R.drawable.ic_clear) { if (ready) question.answer.complete(false) }
     }
-    val page = withContext(Dispatchers.IO) { page(context, unlock != null).encodeToByteArray() }
-    val server = withContext(Dispatchers.IO) { SignInServer(address, page, signIn::answer) }
-    val job = launch { server.serve() }
-    if (BuildConfig.DEBUG) android.util.Log.i(LOG, "sign-in page: ${server.url}")
-    onUrl(server.url)
-    try {
-        val (account, key) = withTimeoutOrNull(CODE_VALID_MS) { finished.await() } ?: return@coroutineScope
-        used = true
-        // The phone was told that it is done: not to be stopped any more.
-        withContext(NonCancellable) {
-            // The page still has to get its answer before this screen and the server disappear.
-            delay(700)
-            if (unlock == null) session.start(account, key) else {
-                unlock.repo.unlock(key)
-                unlock.onDone()
+}
+
+@Composable
+private fun StatePage(state: PhoneState, unlock: Boolean, onWatch: () -> Unit, start: (Way) -> Unit) {
+    val title = stringResource(if (state == PhoneState.OnPhone) R.string.phone_continue else if (unlock) R.string.unlock else R.string.sign_in_phone)
+    val stopped = (state as? PhoneState.Stopped)?.why
+    val text = stringResource(
+        when (state) {
+            is PhoneState.Connecting -> if (state.way == Way.WIFI) R.string.phone_wait else R.string.phone_connecting
+            is PhoneState.Stopped -> when (state.why) {
+                Stop.NO_RELAY -> R.string.phone_no_relay
+                Stop.NO_WIFI -> R.string.phone_no_wifi
+                Stop.EXPIRED -> R.string.phone_expired
+                Stop.DENIED -> R.string.phone_denied
+                Stop.TAKEN -> R.string.phone_taken
+                Stop.FAILED -> R.string.phone_failed
             }
+            PhoneState.Done -> R.string.phone_done
+            else -> R.string.phone_continue_why
+        },
+    )
+    val again = stringResource(R.string.try_again)
+    val new = stringResource(R.string.phone_new_code)
+    val wifi = stringResource(R.string.phone_show_wifi)
+    val trusted = stringResource(R.string.phone_trusted)
+    val internet = stringResource(R.string.phone_over_internet)
+    val watch = stringResource(if (unlock) R.string.unlock_watch else R.string.sign_in_watch)
+    Page {
+        title(title)
+        note(text, "state", live = true)
+        when (stopped) {
+            null -> if (state == PhoneState.OnPhone) button(new, icon = R.drawable.ic_sync) { start(Way.INTERNET) }
+            Stop.NO_RELAY -> {
+                button(again, icon = R.drawable.ic_sync) { start(Way.INTERNET) }
+                button(wifi, icon = R.drawable.ic_phone, value = trusted) { start(Way.WIFI) }
+            }
+            Stop.NO_WIFI -> {
+                button(again, icon = R.drawable.ic_sync) { start(Way.WIFI) }
+                button(internet, icon = R.drawable.ic_phone) { start(Way.INTERNET) }
+            }
+            else -> button(new, icon = R.drawable.ic_sync) { start(Way.INTERNET) }
         }
-    } finally {
-        onUrl(null)
-        job.cancel()
-        server.close()
-        signIn.close()
-        finished.cancel()
-        if (!used && !finished.isCancelled) finished.getCompleted().let { (account, key) -> late(account, key) }
+        if (stopped != null) button(watch, icon = R.drawable.ic_keyboard, onClick = onWatch)
+    }
+}
+
+@Composable
+private fun KeepScreenOn() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
     }
 }
 
@@ -168,7 +223,7 @@ private suspend fun servePage(context: Context, task: PhoneTask, address: InetAd
  * Asks for Wi-Fi, which a watch next to its phone usually keeps switched off, and holds it while [block] runs.
  * [block] gets the watch's address there, or null.
  */
-private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines.CoroutineScope.(InetAddress?) -> Unit) = coroutineScope {
+private suspend fun withWifi(context: Context, block: suspend (InetAddress?) -> Unit) {
     val manager = context.getSystemService(ConnectivityManager::class.java)
     val found = CompletableDeferred<InetAddress>()
     val callback = object : ConnectivityManager.NetworkCallback() {
@@ -187,65 +242,73 @@ private suspend fun withWifi(context: Context, block: suspend kotlinx.coroutines
     }
 }
 
-private fun page(context: Context, unlock: Boolean): String {
-    val names = mapOf(
-        "page_title" to if (unlock) R.string.page_unlock_title else R.string.page_title,
-        "page_intro" to if (unlock) R.string.page_unlock else R.string.page_intro, "page_done" to R.string.page_done,
-        "page_lost" to R.string.page_lost, "page_key" to R.string.page_key, "server" to R.string.server,
-        "server_example" to R.string.server_example, "email" to R.string.email, "password" to R.string.password,
-        "api_token" to R.string.api_token, "code_why" to R.string.code_why, "sign_in" to R.string.sign_in,
-        "signing_in" to R.string.signing_in, "use_token" to R.string.use_token, "use_password" to R.string.use_password,
-        "page_unlock" to R.string.page_unlock, "passphrase" to R.string.passphrase, "unlock" to R.string.unlock,
-        "unlocking" to R.string.unlocking, "later" to R.string.later,
-    ).mapValues { context.getString(it.value) } + ("step" to if (unlock) "passphrase" else "account")
-    val html = context.assets.open("signin.html").use { it.readBytes().decodeToString() }
-    return fillPage(html, names, context.resources.configuration.locales[0].language)
-}
+/** The arrow that shows that the page goes on. */
+private val CUE = 14.dp
 
 @Composable
-private fun CodePage(url: String) {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
-    val matrix = remember(url) { qrMatrix(url) }
+private fun CodePage(code: PhoneState.Code, onOther: () -> Unit) {
+    val matrix = remember(code.url) { qrMatrix(code.url) }
+    val local = code.way == Way.WIFI
     val round = LocalConfiguration.current.isScreenRound
     val density = LocalDensity.current
     val title = stringResource(R.string.phone_scan)
-    val status = stringResource(R.string.phone_wifi)
+    val status = stringResource(if (local) R.string.phone_wifi else R.string.phone_any_network)
+    val other = stringResource(if (local) R.string.phone_over_internet else R.string.phone_on_wifi)
     val titleStyle = MaterialTheme.typography.titleSmall
     val statusStyle = MaterialTheme.typography.bodyExtraSmall
     val measurer = rememberTextMeasurer()
     val titleSize = remember(title, titleStyle) { measurer.measure(title, titleStyle, maxLines = 1).size }
-    val statusHeight = remember(status, statusStyle) { measurer.measure(status, statusStyle, maxLines = 1).size.height * 2 }
+    val statusHeight = remember(status, statusStyle) { measurer.measure(status, statusStyle, maxLines = 1).size.height * if (local) 2 else 1 }
+    val scroll = rememberScrollState()
+    val focus = remember { FocusRequester() }
     // The clock would sit on the title.
-    ScreenScaffold(timeText = {}) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+    ScreenScaffold(scrollState = scroll, timeText = {}) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().requestFocusOnHierarchyActive()
+                .rotaryScrollable(RotaryScrollableDefaults.behavior(scroll), focus),
+        ) {
+            val screen = maxHeight
+
             val layout = with(density) {
                 qrLayout(
                     constraints.maxWidth, constraints.maxHeight, round, matrix.size,
-                    titleHeight = titleSize.height, titleMinWidth = titleSize.width, statusHeight = statusHeight,
+                    titleHeight = titleSize.height, titleMinWidth = titleSize.width, statusHeight = statusHeight + CUE.roundToPx(),
                     gap = 5.dp.roundToPx(), margin = 4.dp.roundToPx(),
                 )
             }
-            fun Modifier.top(top: Int) = align(Alignment.TopCenter).offset { IntOffset(0, top) }
-            if (layout.titleTop != null) {
-                Text(title, Modifier.top(layout.titleTop).width(with(density) { layout.titleWidth.toDp() }), style = titleStyle, textAlign = TextAlign.Center, maxLines = 1)
-            }
-            Canvas(Modifier.top(layout.codeTop).size(with(density) { layout.side.toDp() }).semantics { contentDescription = title }) {
-                val m = layout.module
-                drawRoundRect(Color.White, size = Size(layout.side.toFloat(), layout.side.toFloat()), cornerRadius = CornerRadius(2f * m))
-                for (y in 0 until matrix.size) for (x in 0 until matrix.size) {
-                    if (matrix.dark(x, y)) {
-                        drawRect(Color.Black, Offset(((x + QR_QUIET_ZONE) * m).toFloat(), ((y + QR_QUIET_ZONE) * m).toFloat()), Size(m.toFloat(), m.toFloat()))
+            Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+                // As large as the display, so that the code is as easy to scan as if nothing came below it.
+                Box(Modifier.fillMaxWidth().height(screen)) {
+                    fun Modifier.top(top: Int) = align(Alignment.TopCenter).offset { IntOffset(0, top) }
+                    if (layout.titleTop != null) {
+                        Text(title, Modifier.top(layout.titleTop).width(with(density) { layout.titleWidth.toDp() }), style = titleStyle, textAlign = TextAlign.Center, maxLines = 1)
                     }
+                    Canvas(Modifier.top(layout.codeTop).size(with(density) { layout.side.toDp() }).semantics { contentDescription = title }) {
+                        val m = layout.module
+                        drawRoundRect(Color.White, size = Size(layout.side.toFloat(), layout.side.toFloat()), cornerRadius = CornerRadius(2f * m))
+                        for (y in 0 until matrix.size) for (x in 0 until matrix.size) {
+                            if (matrix.dark(x, y)) {
+                                drawRect(Color.Black, Offset(((x + QR_QUIET_ZONE) * m).toFloat(), ((y + QR_QUIET_ZONE) * m).toFloat()), Size(m.toFloat(), m.toFloat()))
+                            }
+                        }
+                    }
+                    Text(
+                        status, Modifier.top(layout.statusTop).width(with(density) { layout.statusWidth.toDp() }),
+                        style = statusStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    // There is more below.
+                    Icon(
+                        painterResource(R.drawable.ic_expand), contentDescription = null,
+                        Modifier.top(layout.statusTop + statusHeight).size(CUE), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+                Button(
+                    onClick = onOther, modifier = Modifier.fillMaxWidth(0.86f),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { Icon(painterResource(R.drawable.ic_phone), contentDescription = null, Modifier.size(ButtonDefaults.IconSize)) },
+                ) { Text(other, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                Spacer(Modifier.height(screen * 0.3f))
             }
-            Text(
-                status, Modifier.top(layout.statusTop).width(with(density) { layout.statusWidth.toDp() }),
-                style = statusStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

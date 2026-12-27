@@ -35,7 +35,10 @@ never reach another one.
 | Encryption | `Crypto.kt` | OpenTodo's end-to-end encryption: passphrase → account key, sealing and opening a field. Plain Kotlin. |
 | | `Encrypted.kt` | An encrypted account: unlocking it, opening what the server sent, sealing what is sent. |
 | Sign-in | `SignIn.kt` | Password → API token, with two-factor code; why it failed. |
-| | `PhoneSignIn.kt` | Small HTTP server for the phone's browser, the encryption, the page (`assets/signin.html`). |
+| | `PhoneSignIn.kt` | Acts on what the phone sends: signs in or unlocks, asks on the watch before it does. |
+| | `Dialogue.kt` | The conversation with the phone: sealed questions and answers in rounds ([protocol](relay/PROTOCOL.md)). The same for both ways. |
+| | `RelayLink.kt`, `PhoneServer.kt` | The two ways: a relay on the internet, or a small HTTP server on the watch for the same Wi-Fi. |
+| | `PhoneController.kt` | "Sign in on phone" from the code to the end, independent of the screen. |
 | | `QrCode.kt` | QR code encoder. |
 | Screens | `MainActivity.kt`, `App.kt` | Start, extras of the debug build, navigation. |
 | | `Lists.kt` | Menu, task lists, undo. |
@@ -87,6 +90,19 @@ encrypted, until the user confirms it on the watch.
 The format the watch writes (`enc:v1:`) does not tell the age of a field: a server could hand out an earlier version of
 the same field without the watch noticing. The newer `enc:v2:`, which the watch only reads, has a time stamp in it.
 
+## Signing in on the phone
+
+The code on the watch opens a page on the phone; the two exchange sealed questions and answers in rounds, by
+[relay/PROTOCOL.md](relay/PROTOCOL.md). Over the internet the messages go through a relay (`relay/`), in the same Wi-Fi
+straight to the watch. If the relay cannot be reached, the watch offers the Wi-Fi; it never changes over by itself.
+
+The page is in `app/src/main/assets/signin/`, once for both ways: the watch serves it from there in the Wi-Fi, and
+`signin-page/` hosts the same files for the internet. A change to it or to the protocol has to keep working with versions
+of the app that are already installed.
+
+Before the first request to a server the watch asks whether to sign in there as this account; somebody else could have
+photographed the code.
+
 ## Focus timer
 
 A session is one preference of the account (`focus_run`) and a time entry, both in the change log, so every app of the
@@ -113,11 +129,10 @@ Unit tests cover the logic. `ci/` has the emulator tests:
 | File | Purpose |
 |---|---|
 | `demo_server.sh`, `seed_server.py`, `seed_encrypted.mjs` | A throwaway OpenTodo server with a demo account and an encrypted one. |
-| `flow_test.py`, `phone.mjs` | End-to-end test: operates the app, checks the result on the server. `phone.mjs` plays the phone. |
+| `flow_test.py`, `phone.mjs`, `demo_relay.sh` | End-to-end test: operates the app, checks the result on the server. `phone.mjs` plays the phone: the real page in Chrome, through a relay of its own. |
 | `round_test.py` | Nothing is cut off at the round edge and long pages have a scroll indicator. |
 | `screens.json`, `screens.py` | The screens of `/screens` and how to reach them. |
 | `screens_*.py`, `collage.py` | Selection, checks, collages and the comment of `/screens`. |
 | `create_avd.sh`, `boot_emulator.sh`, `emulator_clock.sh`, `avd_plan.py`, `warm_up_run.py` | Emulators and their caches. |
 | `release_check.py` | The release build contains none of the test hooks. |
 | `profile_check.py` | The release build tells Android what to compile ahead of time. |
-| `page_test.mjs` | The encryption of the sign-in page. |

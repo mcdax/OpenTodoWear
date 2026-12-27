@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index.js";
+import { sidForToken } from "../src/protocol.js";
 import { ORIGIN, answer, ask, call, envelope, newSession, watch } from "./helpers.js";
 
 /** @param {Response} res */
@@ -23,6 +24,11 @@ function expectNoCors(res) {
 }
 
 describe("routing", () => {
+  it("makes the same session id from a token as the watch", async () => {
+    // Also in DialogueTest.kt of the app.
+    expect(await sidForToken(Uint8Array.from({ length: 32 }, (_, i) => i))).toBe("u4hJ0zeMg-kae25YVnyqPg");
+  });
+
   it("answers health with ok", async () => {
     const res = await call("/v1/health");
     expect(res.status).toBe(200);

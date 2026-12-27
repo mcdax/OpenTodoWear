@@ -1,55 +1,114 @@
-// Plays the phone for "Sign in on phone": loads the page the watch serves, checks it and sends the account through
-// the page's own encryption. The connection goes through adb (nc on the watch), since the emulator's Wi-Fi cannot be
-// reached from outside.
+// Plays the phone for "Sign in on phone": opens the address from the code in Chromium and fills in the page.
 //
-// Usage: node ci/phone.mjs <adb serial> <address from the code> '<{"server":...,"email":...,"password":...}>' ['<{"passphrase":...}>']
-// Prints the watch's answer, e.g. {"state":"done"}.
+// Usage: node ci/phone.mjs <adb serial> <address from the code> [<relay as this machine sees it>]
+// Needs signin-page/node_modules (npm ci) and Chrome or Chromium (CHROME if it is somewhere unusual).
+// Reads one JSON object per line, what to do on the page:
+//   {"server": …, "email": …, "password": …}, {"passphrase": …}: fill in these fields and send the form
+//   {"press": "switch"}: the button below the form ("Use an API token", "Later")
+//   {"reload": true}
+// and prints what the page says then, first of all after it was opened: {"form": "account"|"mfa"|"locked"|null, "says": …}
+//
+// On the same Wi-Fi the watch serves the page. The connection goes through adb (nc on the watch), since the emulator's
+// Wi-Fi cannot be reached from outside. Over the internet the page comes from this checkout and the relay is the one given.
 import { spawn } from 'node:child_process'
-import vm from 'node:vm'
+import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { createInterface } from 'node:readline'
+import { chromium } from '../signin-page/node_modules/playwright-core/index.mjs'
+import { RELAYS } from '../app/src/main/assets/signin/phone.js'
 
-const [serial, address, ...requests] = process.argv.slice(2)
+const [serial, address, relay] = process.argv.slice(2)
 const url = new URL(address)
-const key = new Uint8Array(Buffer.from(url.hash.slice(1), 'base64url'))
+const local = url.protocol === 'http:'
+const problems = []
 
-// nc's input stays open until the whole answer is there: on Android 11 nc quits as soon as its input ends and cuts the
-// answer off.
-function http(method, path, body = '') {
-  return new Promise((resolve, reject) => {
-    const nc = spawn('adb', ['-s', serial, 'shell', '-T', `nc ${url.hostname} ${url.port}`])
-    let answer = Buffer.alloc(0)
-    let errors = ''
-    const finish = (error, text) => {
-      clearTimeout(timer)
-      nc.kill()
-      error ? reject(new Error(`${method} ${path}: ${error}`)) : resolve(text)
-    }
-    const timer = setTimeout(() => finish(`no full answer after 60 s, ${answer.length} bytes`), 60_000)
-    nc.on('error', e => finish(e.message))
-    nc.stderr.on('data', data => { errors += data })
-    nc.stdin.on('error', () => {}) // "close" below reports it
-    nc.stdout.on('data', data => {
-      answer = Buffer.concat([answer, data])
-      const end = answer.indexOf('\r\n\r\n')
-      if (end < 0) return
-      const head = answer.subarray(0, end).toString()
-      const status = Number(head.split(' ')[1])
-      if (status !== 200) return finish(`status ${status}`)
-      const length = Number(/^content-length: *(\d+)/im.exec(head)[1])
-      if (answer.length >= end + 4 + length) finish(null, answer.subarray(end + 4, end + 4 + length).toString())
-    })
-    nc.on('close', () => finish(`cut off after ${answer.length} bytes ${errors.trim()}`))
-    nc.stdin.write(`${method} ${path} HTTP/1.1\r\nHost: ${url.host}\r\nContent-Length: ${body.length}\r\n\r\n${body}`)
-  })
+/** Whether [answer] is a whole HTTP answer. */
+function whole(answer) {
+  const end = answer.indexOf('\r\n\r\n')
+  if (end < 0) return false
+  const length = /^content-length: *(\d+)/im.exec(answer.subarray(0, end).toString())
+  return answer.length >= end + 4 + Number(length?.[1] ?? 0)
 }
 
-const page = await http('GET', '/')
-if (/\{\{\w+\}\}/.test(page)) throw new Error('the page has unfilled texts')
-const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])
-for (const s of scripts) new vm.Script(s)
-const Gcm = vm.runInThisContext(`${scripts[0]}; Gcm`)
-for (const values of requests) {
-  const nonce = crypto.getRandomValues(new Uint8Array(12))
-  const sealed = Gcm.seal(key, nonce, new TextEncoder().encode(values))
-  const answer = await http('POST', '/signin', Buffer.from(sealed).toString('base64'))
-  console.log(new TextDecoder().decode(Gcm.open(key, new Uint8Array(Buffer.from(answer, 'base64')))))
+/** A port of this machine that leads to the watch. */
+function bridge() {
+  const server = createServer(client => {
+    // nc's input stays open until the whole answer is there: on Android 11 nc quits as soon as its input ends and cuts
+    // the answer off.
+    const nc = spawn('adb', ['-s', serial, 'shell', '-T', `nc ${url.hostname} ${url.port}`])
+    let answer = Buffer.alloc(0)
+    const close = () => { nc.kill(); client.end() }
+    client.on('data', data => nc.stdin.write(data))
+    client.on('close', () => nc.kill())
+    client.on('error', () => nc.kill())
+    nc.stdin.on('error', () => {})
+    nc.on('error', close)
+    nc.on('close', close)
+    nc.stdout.on('data', data => {
+      answer = Buffer.concat([answer, data])
+      client.write(data)
+      if (whole(answer)) close()
+    })
+  })
+  return new Promise(done => server.listen(0, '127.0.0.1', () => done(server)))
+}
+
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8' }
+
+/** The page's own host and the relay named in the code, neither of which the tests may depend on. */
+async function hosted(route) {
+  const request = route.request()
+  const target = new URL(request.url())
+  if (target.origin === RELAYS.b) return route.fulfill({ response: await route.fetch({ url: relay + target.pathname }) })
+  if (target.origin !== url.origin) {
+    problems.push(`the page asked for ${target.origin}`)
+    return route.abort()
+  }
+  const name = target.pathname.slice(1) || 'index.html'
+  const body = await readFile(new URL(`../app/src/main/assets/signin/${name}`, import.meta.url))
+  return route.fulfill({ body, contentType: TYPES[name.split('.').pop()] })
+}
+
+const server = local ? await bridge() : null
+const browser = await chromium.launch({
+  executablePath: [process.env.CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && existsSync(p)),
+  args: local ? [`--host-resolver-rules=MAP ${url.host} 127.0.0.1:${server.address().port}`] : [],
+})
+try {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(60_000)
+  page.on('pageerror', e => problems.push(e.message))
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(m.text()) })
+  if (!local) await page.route('**/*', hosted)
+
+  async function report() {
+    // Either the form can be used, or it is gone for good.
+    await page.waitForFunction(() => {
+      const [form, fields, intro] = ['form', 'fields', 'intro'].map(id => document.getElementById(id))
+      return intro?.textContent && (form.hidden || !fields.disabled)
+    })
+    const state = await page.evaluate(() => {
+      const on = id => !document.getElementById(id).hidden
+      return { form: on('form') ? ['account', 'mfa', 'locked'].find(on) : null, says: document.getElementById(on('message') ? 'message' : 'intro').textContent }
+    })
+    if (problems.length) throw new Error(problems.join('; '))
+    console.log(JSON.stringify(state))
+  }
+
+  await page.goto(address)
+  await report()
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { press, reload, ...values } = JSON.parse(line)
+    if (reload) await page.reload()
+    else if (press) await page.locator(`#${press}`).click()
+    else {
+      for (const [id, value] of Object.entries(values)) await page.locator(`#${id}`).fill(value)
+      await page.locator('#go').click()
+    }
+    await report()
+  }
+} finally {
+  await browser.close()
+  server?.close()
 }
