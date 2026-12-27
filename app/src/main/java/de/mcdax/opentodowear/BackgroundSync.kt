@@ -106,6 +106,7 @@ class ScheduleReceiver : BroadcastReceiver() {
             try {
                 val repo = session.repository() ?: return@launch
                 repo.load()
+                repo.settleZone()
                 // How far the clock is from the server's has changed with it, or what 9 o'clock means.
                 if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) repo.syncSoon()
                 FocusAlarm.update(context, repo)

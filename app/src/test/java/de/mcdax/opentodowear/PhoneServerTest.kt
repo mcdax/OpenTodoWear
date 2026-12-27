@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -125,6 +126,14 @@ class PhoneServerTest {
         assertTrue("one too many", connect().ended())
         assertTrue(silent.all { it.ended() })
         assertEquals("page", other.page())
+    }
+
+    @Test
+    fun `the seventeenth does not wait for the others`() = impatient(limitMs = 60_000) { _, connect ->
+        val silent = List(16) { connect() }
+        assertTrue(connect().ended())
+        silent.first().soTimeout = 200
+        assertFalse("the first ones keep their time", silent.first().ended())
     }
 
     @Test

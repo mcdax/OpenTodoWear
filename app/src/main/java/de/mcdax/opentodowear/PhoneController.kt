@@ -179,15 +179,18 @@ internal class PhoneController(
 
         private suspend fun local(address: InetAddress) {
             val (dialogue, steps) = conversation(LOCAL_SID)
-            val server = withContext(Dispatchers.IO) { PhoneServer(address, dialogue, file = file) }
-            val running = scope.launch { server.serve() }
+            // Kept from within: the result of what was cancelled meanwhile is thrown away, and its port would stay open.
+            var opened: PhoneServer? = null
+            var running: Job? = null
             try {
+                val server = withContext(Dispatchers.IO) { PhoneServer(address, dialogue, file = file).also { opened = it } }
+                running = scope.launch { server.serve() }
                 converse(dialogue, running, server.url + "#" + codeFragment(dialogue, null, unlock, language))
             } finally {
                 dialogue.close()
                 steps.close()
-                server.close()
-                running.cancel()
+                opened?.close()
+                running?.cancel()
             }
         }
 

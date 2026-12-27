@@ -47,7 +47,7 @@ let hints = []
 let over = false
 
 const conversation = code && !late && new Conversation(code, {
-  saved, visible, onChange: () => store.write({ fragment, step, ...conversation.state }),
+  saved, visible, onChange: () => Date.now() < conversation.until && store.write({ fragment, step, ...conversation.state }),
 })
 
 function message(text) {
@@ -83,8 +83,9 @@ function end(text) {
 function expire() {
   if (over || Date.now() < conversation.until) return
   // While an answer is awaited, that is where it is said how it ended.
-  if ($('fields').disabled) $('form').reset()
-  else end(texts.expired)
+  if (!$('fields').disabled) return end(texts.expired)
+  store.clear()
+  $('form').reset()
 }
 
 function wait(on) {

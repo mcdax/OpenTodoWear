@@ -255,7 +255,7 @@ sealed interface Op {
 
     /**
      * A new task as one line the server still has to read ("Dentist tomorrow 3pm"), written while offline. The day and
-     * time it was written count, not those of sending. [task] holds the fields the list it was added to asks for.
+     * time it was written count, in the [zone] it was written in, not those of sending. [task] holds the fields the list it was added to asks for.
      */
     @Serializable
     @SerialName("line")
@@ -266,6 +266,7 @@ sealed interface Op {
         val today: String,
         val now: String,
         val task: Task,
+        val zone: String = "",
     ) : Op
 
     /** Changed fields; those named in [fields] are taken from [task]. [before]: the description that was changed. */
@@ -288,7 +289,13 @@ sealed interface Op {
     /** Moves a repeating task on to its next date without doing it on [date]. */
     @Serializable
     @SerialName("skip")
-    data class Skip(override val opId: String, val taskId: String, val date: String) : Op
+    data class Skip(
+        override val opId: String,
+        val taskId: String,
+        val date: String,
+        override val notBefore: Long = 0,
+        override val group: String = "",
+    ) : Op
 
     /** Moves a task to the trash. */
     @Serializable

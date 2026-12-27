@@ -103,10 +103,10 @@ jobs:
           sid=$(head -c 16 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
           normal=0
           for try in $(seq 1500); do
-            code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code} %header{retry-after}' "$RELAY/v1/sessions/$sid/rounds/1" -H "Origin: $PAGE") || true
+            code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code} %header{retry-after} %header{x-relay-limit}' "$RELAY/v1/sessions/$sid/rounds/1" -H "Origin: $PAGE") || true
             case $code in
-              "404 ") normal=1 ;;
-              "429 60")
+              "404  ") normal=1 ;;
+              "429 60 1")
                 [ $normal = 1 ] || { echo "::error::limited before the first normal answer"; exit 1; }
                 echo "ok: limited after $try requests"; exit 0 ;;
               *) echo "::error::answer $code to request $try"; exit 1 ;;

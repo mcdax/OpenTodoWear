@@ -112,6 +112,21 @@ test('forgets what was entered when the code expires', async t => {
   assert.equal(await page.evaluate(() => sessionStorage.length), 0)
 })
 
+test('keeps nothing of an old code while it still waits for an answer', async t => {
+  let answer
+  const { page } = await open(t, () => new Promise(done => { answer = done }))
+  await page.clock.install()
+  await page.reload()
+  await account(page)
+  await see(page, en.confirm)
+  assert.equal(await page.evaluate(() => sessionStorage.length), 1)
+  await page.clock.fastForward(601_000)
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+  answer({ state: 'code' })
+  await see(page, en.expired)
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+})
+
 test('notices after a sleep that the code has expired', async t => {
   const { page } = await open(t, () => ({ state: 'done' }))
   await page.locator('#password').fill('secret')

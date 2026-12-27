@@ -1,6 +1,7 @@
 package de.mcdax.opentodowear
 
 import android.os.Build
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -93,11 +94,13 @@ private suspend fun newToken(server: HttpUrl, email: String, cookie: String, cre
             val name = buildJsonObject { put("name", "OpenTodoWear (${Build.MODEL ?: "watch"})") }
             val answer = request(server, "POST", "tokens", name, auth).body as? JsonObject
             val secret = answer?.text("secret") ?: throw NotOpenTodo()
-            val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
+            // Without its id nobody could end this access any more.
+            val id = (answer["token"] as? JsonObject)?.text("id")?.ifEmpty { null } ?: throw NotOpenTodo()
             val api = Api(server, secret)
             try {
-                if (id.isNotEmpty()) try {
-                    created(Account(server, email, secret, id, userId = ""))
+                try {
+                    // Writes to the disk.
+                    withContext(Dispatchers.IO) { created(Account(server, email, secret, id, userId = "")) }
                 } catch (e: Exception) {
                     throw NotStored(e)
                 }
@@ -106,7 +109,7 @@ private suspend fun newToken(server: HttpUrl, email: String, cookie: String, cre
                 caller.ensureActive()
                 Account(server, email, secret, id, me.id)
             } catch (e: Exception) {
-                if (id.isNotEmpty()) runCatching { api.deleteToken(id) }
+                runCatching { api.deleteToken(id) }
                 throw e
             }
         } finally {

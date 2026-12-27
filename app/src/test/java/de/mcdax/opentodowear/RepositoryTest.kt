@@ -167,9 +167,27 @@ class RepositoryTest {
         assertTrue(repo.sync())
         assertEquals("2026-03-12", repo.state.value.data.tasks.first { it.id == "r" }.due?.date)
         repo.skip("r")
+        testScheduler.advanceTimeBy(UNDO_MS)
         repo.sync()
         assertEquals("2026-03-13", repo.state.value.data.tasks.first { it.id == "r" }.due?.date)
         assertEquals("skip r 2026-03-12", server.calls.last())
+    }
+
+    @Test
+    fun `skipping a date can be taken back`() = runTest {
+        val server = Server(listOf(Task("r", title = "R", due = Due(today), recurrence = "every day"), Task("s", title = "S", parentId = "r")))
+        val repo = repository(server)
+        repo.sync()
+        repo.skip("r")
+        assertEquals("only this one goes", listOf("S"), repo.titles)
+        repo.sync()
+        assertEquals("not while it can be taken back", emptyList<String>(), server.calls)
+        assertEquals("R", repo.state.value.undo?.title)
+        repo.undo()
+        testScheduler.advanceTimeBy(UNDO_MS)
+        repo.sync()
+        assertEquals(emptyList<String>(), server.calls)
+        assertEquals(today, repo.state.value.data.tasks.first { it.id == "r" }.due?.date)
     }
 
     @Test
@@ -1055,6 +1073,47 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a reminder the server took only a part of is not mixed up by a later date`() = runTest {
+        // One that goes along with the date, and a moment of its own that stays.
+        for ((new, field, expected) in listOf(
+            Triple(Reminder(offset = -60), "offset_minutes", at("13:00")),
+            Triple(Reminder(kind = ABSOLUTE, fireAt = at("11:45")), "kind", at("11:45")),
+        )) {
+            val server = Server(listOf(meeting)).apply {
+                reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+                time = { start + currentTime }
+            }
+            val repo = repository(server, scope = nothingInBackground)
+            repo.sync()
+            repeat(2) { server.answers += { ops -> Written(ops.filter { it.field == field }.associate { it.id to "limit_storage" }) } }
+            repo.changeReminder("m", "r", new)
+            repo.sync()
+            repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+            // The date goes out while the rest of the reminder still waits.
+            repo.sync()
+            assertEquals("14:00", server.tasks.single().due?.time)
+            repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
+            assertEquals(new.kind to expected, server.reminders.single().run { kind to fireAt })
+            assertEquals(field, expected, repo.state.value.data.reminders.single().fireAt)
+            assertEquals(0, repo.state.value.pending)
+        }
+    }
+
+    @Test
+    fun `a line written before a journey means the time of the place it was written in`() = runTest {
+        val server = Server().apply { fail = IOException("offline") }
+        var place = zone
+        val store = MemoryStore()
+        repository(server, store, nothingInBackground) { place }.addLine("Call tomorrow remind me at 9", Task(""))
+        place = ZoneId.of("America/New_York")
+        server.fail = null
+        val spoken = AppJson.parseToJsonElement("""{"kind":"absolute","date":"2026-03-12","time":"09:00"}""")
+        server.parsed = Parsed("Call", ParsedFields(due = Due("2026-03-12"), reminders = listOf(spoken)))
+        repository(server, store, nothingInBackground) { place }.sync()
+        assertEquals(listOf<Long?>(at("09:00", "2026-03-12")), server.reminders.map { it.fireAt })
+    }
+
+    @Test
     fun `reminds at the time of the place the watch has come to`() = runTest {
         val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
         var place = zone
@@ -1070,6 +1129,25 @@ class RepositoryTest {
         val sent = server.written.size
         repo.sync()
         assertEquals("once", sent, server.written.size)
+    }
+
+    @Test
+    fun `and also while there is no connection`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        var place = zone
+        val store = MemoryStore()
+        repository(server, store, nothingInBackground) { place }.sync()
+        place = ZoneId.of("Europe/London")
+        server.fail = IOException("offline")
+        val repo = repository(server, store, nothingInBackground) { place }
+        repo.settleZone()
+        assertEquals(at("12:30"), repo.rings().next)
+        repo.settleZone()
+        assertEquals("once", 1, store.ops.size)
+        server.fail = null
+        repeat(2) { repo.sync() }
+        assertEquals(at("12:30"), server.reminders.single().fireAt)
+        assertEquals("once", server.written.map { it.field }.distinct(), server.written.map { it.field })
     }
 
     @Test
@@ -1384,6 +1462,17 @@ class RepositoryTest {
         val theirs = before.toMutableList().apply { this[15_000] = "theirs"; add("below") }
         val both = theirs.toMutableList().apply { this[9_000] = "mine" }
         assertEquals(both, mergeText(before.joinToString("\n"), mine.joinToString("\n"), theirs.joinToString("\n")).lines())
+        // Changes far apart on both sides, so that no short middle is left.
+        fun changed(name: String, vararg at: Int) = before.toMutableList().apply { for (i in at) this[i] = "$name $i" }
+        val far = changed("mine", 1_000, 12_000).apply { add(5_000, "mine, new") }
+        val away = changed("theirs", 3_000, 18_000).apply { removeAt(8_000) }
+        val all = before.toMutableList().apply {
+            for (i in listOf(1_000, 12_000)) this[i] = "mine $i"
+            for (i in listOf(3_000, 18_000)) this[i] = "theirs $i"
+            removeAt(8_000)
+            add(5_000, "mine, new")
+        }
+        assertEquals(all, mergeText(before.joinToString("\n"), far.joinToString("\n"), away.joinToString("\n")).lines())
         val new = List(20_000) { "new $it" }
         val merged = mergeText(before.joinToString("\n"), mine.joinToString("\n"), new.joinToString("\n")).lines().toSet()
         assertTrue("nothing of either is lost", "mine" in merged && merged.containsAll(new))

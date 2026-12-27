@@ -158,7 +158,7 @@ means.
 ## 8. Rate limits
 
 Per client address (IPv6: per /64) and minute: 12 connections of a watch, 12 questions, 120 looks for an answer. More
-gives `429` with `Retry-After: 60`. A self-hosted relay leaves this to the proxy in front of it
+gives `429` with `Retry-After: 60` and `X-Relay-Limit: 1`, by which the check after a deploy knows the relay's own limit. A self-hosted relay leaves this to the proxy in front of it
 ([`selfhost/README.md`](selfhost/README.md)).
 
 ## 9. What this protects against

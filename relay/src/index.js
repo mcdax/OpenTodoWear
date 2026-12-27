@@ -132,8 +132,9 @@ function finish(response, corsOrigin) {
   return out;
 }
 
+/** The second header tells this limit from one of anything in front of the relay; the check after a deploy looks for it. */
 function tooMany() {
-  return plain(429, { "Retry-After": String(RETRY_AFTER_SECONDS) });
+  return plain(429, { "Retry-After": String(RETRY_AFTER_SECONDS), "X-Relay-Limit": "1" });
 }
 
 /**

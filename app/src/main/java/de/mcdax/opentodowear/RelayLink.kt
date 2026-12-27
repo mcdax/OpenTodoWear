@@ -35,6 +35,7 @@ internal class RelayLink(
     private val dialogue: Dialogue,
     private val wanted: StateFlow<Boolean>,
     private val firstWaitMs: Long = 1_000,
+    private val storedMs: Long = 8_000,
 ) {
     private sealed interface Event {
         class Text(val text: String) : Event
@@ -89,6 +90,7 @@ internal class RelayLink(
         })
         current = socket
         var answering: Job? = null
+        var answered = 0
         // Not in the middle of something: what the phone waits for is still sent.
         val pause = launch {
             wanted.first { !it }
@@ -106,7 +108,10 @@ internal class RelayLink(
                             open.complete(Unit)
                             words.getOrNull(2)?.toIntOrNull()?.let(dialogue::arrived)
                         }
-                        "stored" -> words.getOrNull(1)?.toIntOrNull()?.let(dialogue::arrived)
+                        "stored" -> words.getOrNull(1)?.toIntOrNull()?.let {
+                            dialogue.arrived(it)
+                            if (it == answered) answering?.cancel()
+                        }
                     }
                 }
                 is Event.Question -> {
@@ -118,9 +123,13 @@ internal class RelayLink(
                         return@coroutineScope OVER
                     }
                     answering?.cancel()
+                    answered = round
                     answering = launch {
                         val answer = dialogue.answer(round)
                         socket.send(byteArrayOf(round.toByte(), if (answer.last) 1 else 0).plus(answer.envelope).toByteString())
+                        // The relay says when it has it. If it does not, only a new connection shows what is missing.
+                        delay(storedMs)
+                        socket.cancel()
                     }
                 }
                 is Event.Closed -> return@coroutineScope when (event.code) {

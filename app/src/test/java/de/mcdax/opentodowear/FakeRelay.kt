@@ -32,6 +32,8 @@ internal class FakeRelay : AutoCloseable {
     @Volatile var silent = false
     /** The connection breaks when the next answer comes in; true: the relay has kept that answer. */
     @Volatile var breakOnAnswer: Boolean? = null
+    /** The next answer gets lost although the connection stays. */
+    @Volatile var ignoreAnswer = false
     @Volatile private var socket: WebSocket? = null
     private var question: ByteString? = null
     private var stored = 0
@@ -63,6 +65,10 @@ internal class FakeRelay : AutoCloseable {
         override fun onMessage(webSocket: WebSocket, text: String) { texts += text }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) = synchronized(this@FakeRelay) {
+            if (ignoreAnswer) {
+                ignoreAnswer = false
+                return@synchronized
+            }
             val answer = Sent(bytes[0].toInt(), bytes[1].toInt() == 1, bytes.substring(2).toByteArray())
             val broken = breakOnAnswer.also { breakOnAnswer = null }
             if (broken != false) {

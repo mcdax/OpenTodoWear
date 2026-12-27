@@ -17,6 +17,7 @@ import java.io.FileNotFoundException
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.UUID
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -115,13 +116,15 @@ internal val Account.key: String get() = accountKey(server.toString(), userId)
 /**
  * After sign-in keeps only an API token of its own, never the password. The token is stored encrypted with a key
  * from the Android Keystore; address and e-mail are not secret and are stored in plain text.
+ *
+ * Whatever reads and then writes does so alone: a sign-in, a sync and the clean-up of unused access can come together.
  */
 class AccountStore internal constructor(private val prefs: SharedPreferences, private val safe: Safe) {
     constructor(context: Context) : this(context.getSharedPreferences("account", Context.MODE_PRIVATE), KeystoreSafe())
 
     /** Name of this installation in the server's change log. */
     val device: String
-        get() = prefs.getString("device", null) ?: "opentodowear-${UUID.randomUUID()}".also { prefs.edit().putString("device", it).apply() }
+        @Synchronized get() = prefs.getString("device", null) ?: "opentodowear-${UUID.randomUUID()}".also { prefs.edit().putString("device", it).apply() }
 
     /** Address and e-mail of the last sign-in, to fill the form with. */
     val lastServer: String get() = prefs.getString("server", "").orEmpty()
@@ -131,7 +134,7 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
     val lastKey: String? get() = prefs.getString("userId", null)?.let { accountKey(lastServer, it) }
 
     /** Not for the main thread, see [save]. */
-    fun load(): Account? {
+    @Synchronized fun load(): Account? {
         val stored = prefs.getString("token", null) ?: return null
         val server = lastServer.toHttpUrlOrNull() ?: return null
         val token = try {
@@ -148,7 +151,7 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
      * Stores [account] and, if there is one, the [key] of its encryption; if that fails, everything stays as it was.
      * Reads and writes the disk and the Keystore: not for the main thread.
      */
-    fun save(account: Account, key: AccountKey? = null) {
+    @Synchronized fun save(account: Account, key: AccountKey? = null) {
         val token = safe.encrypt(account.token)
         val vault = key?.let { safe.encrypt(it.write()) }
         val other = account.key != lastKey
@@ -164,7 +167,7 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
     }
 
     /** All of [edit] or, with an exception, nothing: after a failed commit the preferences would keep the new values in memory. */
-    private fun change(edit: SharedPreferences.Editor.() -> Unit) {
+    @Synchronized private fun change(edit: SharedPreferences.Editor.() -> Unit) {
         val before = prefs.all
         if (prefs.edit().apply(edit).commit()) return
         prefs.edit().apply {
@@ -178,43 +181,51 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
      * Remembers access that a server has just given to this app. Until [save] takes it over it is of no use to anybody; if
      * the app ends in between, the next start finds it in [spares] and can end it.
      */
-    fun keepSpare(account: Account) {
+    @Synchronized fun keepSpare(account: Account) {
         val stored = safe.encrypt(account.server.toString() + "\n" + account.token)
         change { putString(SPARE + account.tokenId, stored) }
     }
 
-    fun spares(): List<Account> = prefs.all.filterKeys { it.startsWith(SPARE) }.mapNotNull { (name, stored) ->
-        val id = name.removePrefix(SPARE)
-        runCatching {
-            val (server, token) = safe.decrypt(stored as String).split("\n")
-            Account(server.toHttpUrlOrNull()!!, email = "", token, id, userId = "")
-        }.onFailure {
-            log("Unused token no longer readable", it)
-            prefs.edit().remove(name).apply()
-        }.getOrNull()
+    /** What can only not be read at the moment stays for the next start: the access is still valid. */
+    @Synchronized fun spares(): List<Account> = prefs.all.filterKeys { it.startsWith(SPARE) }.mapNotNull { (name, stored) ->
+        try {
+            val lines = safe.decrypt(stored as String).split("\n")
+            val server = lines.first().toHttpUrlOrNull()
+            require(server != null && lines.size == 2)
+            Account(server, email = "", lines[1], name.removePrefix(SPARE), userId = "")
+        } catch (e: Exception) {
+            log("Unused token not readable", e)
+            // Encrypted with a key that is gone, or not what [keepSpare] has written.
+            if (e is AEADBadTagException || e is IllegalArgumentException) prefs.edit().remove(name).apply()
+            null
+        }
     }
 
     /** The access of [account] has ended. */
-    fun forgetSpare(account: Account) = prefs.edit().remove(SPARE + account.tokenId).apply()
+    @Synchronized fun forgetSpare(account: Account) = prefs.edit().remove(SPARE + account.tokenId).apply()
 
     /** The key of an encrypted account, stored like the token. Whoever is signed in by now does not get that of [account]. */
     fun keyStorage(account: Account): KeyStorage = object : KeyStorage {
         private val mine = account.key
 
         override fun loadKey(): AccountKey? {
-            val stored = prefs.getString("vault", null)?.takeIf { lastKey == mine } ?: return null
-            return runCatching { AccountKey.read(safe.decrypt(stored)) }.onFailure { log("Key no longer readable", it) }.getOrNull()
+            synchronized(this@AccountStore) {
+                val stored = prefs.getString("vault", null)?.takeIf { lastKey == mine } ?: return null
+                return runCatching { AccountKey.read(safe.decrypt(stored)) }.onFailure { log("Key no longer readable", it) }.getOrNull()
+            }
         }
 
         override fun saveKey(key: AccountKey?) {
-            if (lastKey != mine) return
-            val vault = key?.let { safe.encrypt(it.write()) }
-            change { if (vault == null) remove("vault") else putString("vault", vault) }
+            synchronized(this@AccountStore) {
+                if (lastKey != mine) return
+                val vault = key?.let { safe.encrypt(it.write()) }
+                change { if (vault == null) remove("vault") else putString("vault", vault) }
+            }
         }
     }
 
     /** The token is of no use afterwards, even if the file itself cannot be changed. */
-    fun clear() {
+    @Synchronized fun clear() {
         val name = device
         val gone = prefs.all.keys.filterNot { it.startsWith(SPARE) }
         if (prefs.edit().apply { gone.forEach(::remove) }.putString("device", name).commit()) return
@@ -260,7 +271,9 @@ private class KeystoreSafe : Safe {
     }
 
     override fun decrypt(stored: String): String {
-        val (iv, data) = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
+        val parts = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
+        require(parts.size == 2)
+        val (iv, data) = parts
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
         return String(cipher.doFinal(data))
     }

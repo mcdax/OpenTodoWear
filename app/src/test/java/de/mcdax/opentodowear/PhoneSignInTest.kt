@@ -7,6 +7,9 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -18,6 +21,7 @@ import java.net.InetSocketAddress
 class PhoneSignInTest {
     private var secondFactor = false
     private var encrypted = false
+    private var tokenId = true
     private val calls = ArrayList<String>()
     private val bodies = ArrayList<String>()
     private val accountKey = ByteArray(32) { it.toByte() }
@@ -36,7 +40,7 @@ class PhoneSignInTest {
                     else -> 200 to "{}"
                 }
                 "auth/mfa" -> if (sent("code") == "123456") 200 to "{}" else 401 to error("mfa_code_invalid")
-                "tokens" -> 201 to """{"secret":"otd_new","token":{"id":"t1"}}"""
+                "tokens" -> 201 to if (tokenId) """{"secret":"otd_new","token":{"id":"t1"}}""" else """{"secret":"otd_new"}"""
                 "me" -> if (x.requestHeaders.getFirst("Authorization") == "Bearer wrong") 401 to error("unauthorized")
                 else 200 to """{"user":{"id":"u1","name":"Anna"},"auth":{"scope":"full"},"encryption":{"enabled":$encrypted}}"""
                 "encryption/keys" -> 200 to """{"keys":${AppJson.encodeToString(KeySet.serializer(), keySet(accountKey, "grüne Äpfel", 5))}}"""
@@ -190,6 +194,24 @@ class PhoneSignInTest {
         calls.clear()
         assertThrows(NotStored::class.java) { runBlocking { signIn(address, "a@b.example", "secret") { throw IOException("no space left") } } }
         assertTrue("$calls", "DELETE tokens/t1" in calls && "GET me" !in calls)
+    }
+
+    @Test
+    fun `access that nobody could end again is not used`() = runBlocking {
+        tokenId = false
+        var seen = false
+        assertThrows(NotOpenTodo::class.java) { runBlocking { signIn(address, "a@b.example", "secret") { seen = true } } }
+        assertFalse(seen)
+        assertTrue("$calls", "GET me" !in calls)
+    }
+
+    @Test
+    fun `new access is written down on another thread than that of the screen`() = runBlocking {
+        val here = Thread.currentThread()
+        var there: Thread? = null
+        signIn(address, "a@b.example", "secret") { there = Thread.currentThread() }
+        assertNotNull(there)
+        assertNotSame(here, there)
     }
 
     @Test

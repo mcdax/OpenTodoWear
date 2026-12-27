@@ -9,13 +9,18 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.security.ProviderException
+import javax.crypto.AEADBadTagException
+import kotlin.concurrent.thread
 
 class AccountStoreTest {
     private val prefs = FakePrefs()
     private var destroyed = false
+    private var unreadable: Exception? = null
+    private var onEncrypt = {}
     private val safe = object : Safe {
-        override fun encrypt(plain: String) = plain.reversed()
-        override fun decrypt(stored: String) = stored.reversed()
+        override fun encrypt(plain: String) = plain.reversed().also { onEncrypt() }
+        override fun decrypt(stored: String) = unreadable?.let { throw it } ?: stored.reversed()
         override fun destroy() { destroyed = true }
     }
     private val store = AccountStore(prefs, safe)
@@ -74,6 +79,35 @@ class AccountStoreTest {
         assertTrue(store.spares().isEmpty())
         full { store.keepSpare(ben) }
         assertTrue(store.spares().isEmpty())
+    }
+
+    @Test
+    fun `access that can only not be read at the moment is still ended later`() {
+        store.keepSpare(anna)
+        for (e in listOf(ProviderException("busy"), IllegalStateException())) {
+            unreadable = e
+            assertTrue(store.spares().isEmpty())
+        }
+        unreadable = null
+        assertEquals(listOf("otd_a"), store.spares().map { it.token })
+        unreadable = AEADBadTagException()
+        assertTrue(store.spares().isEmpty())
+        assertTrue("nobody can ever read it", prefs.all.isEmpty())
+    }
+
+    @Test
+    fun `whoever stores a key does so alone`() {
+        store.save(anna)
+        // Between looking who is signed in and writing the key, somebody else signs in.
+        var other: Thread? = null
+        onEncrypt = {
+            onEncrypt = {}
+            other = thread { store.save(ben) }.also { it.join(300) }
+        }
+        store.keyStorage(anna).saveKey(key)
+        other!!.join()
+        assertEquals(ben, store.load())
+        assertNull("the key of somebody else", prefs.all["vault"])
     }
 
     @Test

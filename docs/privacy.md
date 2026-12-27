@@ -30,6 +30,10 @@ This data stays on the watch. It is excluded from Android backups. Signing out d
 app's settings and revokes the token on the server if it can be reached. An API token that you entered yourself is not
 revoked: you manage it on your server. Uninstalling the app deletes everything on the watch.
 
+If a sign-in ends after your server has given out a token but before the app uses it, the app revokes that token. Until
+that has worked, it stays on the watch, encrypted, with the address of the server, and the app contacts that server again
+later to revoke it, also after signing out.
+
 ## What the app sends, and to whom
 
 The app connects to the OpenTodo server that you enter. Only when you sign in, it sends your e-mail address, password

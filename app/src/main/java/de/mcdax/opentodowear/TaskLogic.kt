@@ -383,7 +383,8 @@ internal fun Task.with(fields: Set<Field>, from: Task): Task {
     if (Field.DEADLINE in fields) t = t.copy(deadline = from.deadline)
     if (Field.PRIORITY in fields) t = t.copy(priority = from.priority)
     if (Field.TITLE in fields) t = t.copy(title = from.title)
-    if (Field.DESCRIPTION in fields) t = t.copy(description = from.description)
+    // With the version it was written for: that of the text on the server is another one if that has changed since.
+    if (Field.DESCRIPTION in fields) t = t.copy(description = from.description, bodyVersion = from.bodyVersion)
     if (Field.LABELS in fields) t = t.copy(labels = from.labels)
     if (Field.PROJECT in fields) t = t.copy(projectId = from.projectId, sectionId = from.sectionId, parentId = from.parentId)
     return t
@@ -443,7 +444,7 @@ private const val MAX_COMPARED = 1_000L * 1_000
 
 /**
  * Where each line of [old] is in [new], -1 if it is gone: as many as possible, in the same order. If too much in the
- * middle is different, that counts as gone altogether.
+ * middle is different to compare it all, lines that are there only once divide it into smaller parts.
  */
 private fun sameLines(old: List<String>, new: List<String>): IntArray {
     val start = old.zip(new).takeWhile { (x, y) -> x == y }.size
@@ -451,7 +452,7 @@ private fun sameLines(old: List<String>, new: List<String>): IntArray {
     val end = old.takeLast(rest).asReversed().zip(new.takeLast(rest).asReversed()).takeWhile { (x, y) -> x == y }.size
     val middle = old.subList(start, old.size - end)
     val other = new.subList(start, new.size - end)
-    val found = if (middle.size.toLong() * other.size > MAX_COMPARED) IntArray(middle.size) { -1 } else compare(middle, other)
+    val found = if (middle.size.toLong() * other.size > MAX_COMPARED) divide(middle, other) else compare(middle, other)
     return IntArray(old.size) {
         when {
             it < start -> it
@@ -459,6 +460,37 @@ private fun sameLines(old: List<String>, new: List<String>): IntArray {
             else -> found[it - start].let { at -> if (at < 0) at else at + start }
         }
     }
+}
+
+/** [sameLines] of the parts between the lines that both have exactly once; without any, everything counts as gone. */
+private fun divide(old: List<String>, new: List<String>): IntArray {
+    fun List<String>.single() = withIndex().groupBy({ it.value }, { it.index }).filterValues { it.size == 1 }.mapValues { it.value.single() }
+    val there = new.single()
+    val anchors = ascending(old.single().mapNotNull { (line, i) -> there[line]?.let { i to it } }.sortedBy { it.first })
+    val found = IntArray(old.size) { -1 }
+    if (anchors.isEmpty()) return found
+    var i = 0
+    var j = 0
+    for ((atOld, atNew) in anchors + (old.size to new.size)) {
+        sameLines(old.subList(i, atOld), new.subList(j, atNew)).forEachIndexed { n, at -> if (at >= 0) found[i + n] = j + at }
+        if (atOld < old.size) found[atOld] = atNew
+        i = atOld + 1
+        j = atNew + 1
+    }
+    return found
+}
+
+/** As many of [pairs], sorted by the first number, as possible, so that the second one rises too. */
+private fun ascending(pairs: List<Pair<Int, Int>>): List<Pair<Int, Int>> {
+    // Where the best row of each length ends, and what comes before each pair in its row.
+    val ends = ArrayList<Int>()
+    val before = IntArray(pairs.size) { -1 }
+    for ((n, pair) in pairs.withIndex()) {
+        val at = ends.binarySearch { pairs[it].second.compareTo(pair.second) }.inv()
+        if (at > 0) before[n] = ends[at - 1]
+        if (at == ends.size) ends += n else ends[at] = n
+    }
+    return generateSequence(ends.lastOrNull()) { before[it].takeIf { b -> b >= 0 } }.map(pairs::get).toList().asReversed()
 }
 
 private fun compare(old: List<String>, new: List<String>): IntArray {

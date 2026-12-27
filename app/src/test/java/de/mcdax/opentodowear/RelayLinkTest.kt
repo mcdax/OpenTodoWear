@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -94,6 +95,33 @@ class RelayLinkTest {
         assertEquals(PageAnswer("done"), phone.read(1, fake.answer().envelope))
         dialogue.delivered.await()
         assertEquals(listOf("last"), asked)
+    }
+
+    @Test
+    fun `an answer the relay never confirms is sent again over a new connection`() = wait {
+        fake.ignoreAnswer = true
+        val link = RelayLink(fake.relay, token, dialogue, wanted, firstWaitMs = 20, storedMs = 200)
+        val run = scope.launch { link.run() }
+        link.ready.await()
+        fake.connect()
+        ask(1, "last")
+        assertEquals("resume", fake.connect().mode)
+        assertEquals(PageAnswer("done"), phone.read(1, fake.answer().envelope))
+        run.join()
+        assertTrue(dialogue.delivered.isCompleted)
+        assertEquals(listOf("last"), asked)
+    }
+
+    @Test
+    fun `a confirmed answer leaves the connection as it is`() = wait {
+        val link = RelayLink(fake.relay, token, dialogue, wanted, firstWaitMs = 20, storedMs = 200)
+        scope.launch { link.run() }
+        link.ready.await()
+        fake.connect()
+        ask(1, "1")
+        fake.answer()
+        delay(600)
+        assertTrue(fake.connects.isEmpty())
     }
 
     @Test

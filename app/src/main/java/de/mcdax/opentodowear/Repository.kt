@@ -252,7 +252,7 @@ class Repository(
         val (today, now) = lineTime()
         val op = Op.AddLine(
             UUID.randomUUID().toString(), temp, line, today, now,
-            defaults.copy(id = temp, title = line, position = clock().toDouble(), createdAt = clock()),
+            defaults.copy(id = temp, title = line, position = clock().toDouble(), createdAt = clock()), zone().id,
         )
         change { ops = ops + op.copy(task = op.task.copy(parentId = op.task.parentId?.let(::currentId))) }
         syncSoon()
@@ -360,6 +360,20 @@ class Repository(
         if (rings().due.any { it.reminder.id == id }) write { ringAt(id, serverNow() + minutes * 60_000L) }
     }
 
+    /**
+     * Lets reminders go off at the time of the place the watch has come to, also without a connection: [pull] does the
+     * same, but may have to wait for one until it is too late.
+     */
+    suspend fun settleZone() {
+        load()
+        if (base.zone.isEmpty() || base.zone == zone().id) return
+        change(saveBase = true) {
+            val moved = overlay(base, ops, zone()).leftBehind(serverNow(), base.zone, zone())
+            base = base.copy(zone = zone().id)
+            if (moved.isNotEmpty()) stamp { for ((id, fireAt) in moved) ringAt(id, fireAt) }
+        }
+    }
+
     /** This watch has told about [rings] and does not do so again. */
     suspend fun told(rings: List<Ring>) {
         if (rings.isEmpty()) return
@@ -413,17 +427,11 @@ class Repository(
         syncSoon()
     }
 
-    /** Moves a repeating task on to its next date. */
-    suspend fun skip(taskId: String) {
-        load()
-        change {
-            val id = currentId(taskId)
-            val task = overlay(base, ops, zone()).tasks.firstOrNull { it.id == id } ?: return@change
-            val date = task.due?.date?.takeIf { task.canSkip } ?: return@change
-            ops = ops + Op.Skip(UUID.randomUUID().toString(), id, date)
+    /** Moves a repeating task on to its next date, unless it is taken back in time. */
+    suspend fun skip(taskId: String) =
+        remove(taskId, 0, deleted = false, only = { it.canSkip && it.due != null }, below = { false }) { t, until, group ->
+            Op.Skip(UUID.randomUUID().toString(), t.id, t.due!!.date, until, group)
         }
-        syncSoon()
-    }
 
     /**
      * Ticks a task off, with its open sub-tasks unless the account wants to keep those. A repeating task only
@@ -462,7 +470,7 @@ class Repository(
             val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until, group) }
             ops = ops + new
             // Its session is over with it; "Undo" brings back the task, not the timer.
-            val gone = new.mapTo(HashSet()) { (it as? Op.Complete)?.taskId ?: (it as? Op.Delete)?.taskId }
+            val gone = new.filterNot { it is Op.Skip }.mapNotNullTo(HashSet()) { it.onTask }
             stepFocus { run, now, _ ->
                 run?.takeIf { it.taskId in gone && it.phase != FocusPhase.IDLE && it.ended?.kind != EndKind.COMPLETE }
                     ?.let { if (deleted) it.stop(now) else it.complete(now) }
@@ -904,7 +912,7 @@ class Repository(
             is Op.AddLine -> {
                 // What the server read is written down: if the line were read again after a lost answer, it could mean
                 // something else by then, and the server would not recognise the task it already has.
-                val draft = draft(op.line, content.parse(op.line, op.today, op.now), op.task, zone())
+                val draft = draft(op.line, content.parse(op.line, op.today, op.now), op.task, runCatching { ZoneId.of(op.zone) }.getOrElse { zone() })
                 stillReadable()
                 val create = Op.Create(op.opId, op.tempId, draft.task, draft.newLabels)
                 change {
@@ -943,8 +951,10 @@ class Repository(
     }
 
     private suspend fun sendPatch(first: Op.Patch) {
-        // Without a version the server would take any text: one stored by an older app, or of a task just created.
-        var op = if (Field.DESCRIPTION in first.fields && first.task.bodyVersion.isEmpty()) merged(first) ?: first else first
+        // Without a version the server would take any text: one stored by an older app, or of a task just created. And what
+        // this watch cannot read may only be looked at.
+        val unsure = first.task.bodyVersion.isEmpty() || base.tasks.any { it.id == first.taskId && it.description == UNREADABLE }
+        var op = if (Field.DESCRIPTION in first.fields && unsure) merged(first) ?: first else first
         var version: String? = null
         while (version == null) try {
             version = content.patch(op.taskId, op.fields, op.task)
@@ -964,7 +974,8 @@ class Repository(
                     if (it is Op.Patch && it.taskId == op.taskId && it.task.bodyVersion == first.task.bodyVersion) it.copy(task = it.task.copy(bodyVersion = new)) else it
                 }
             }
-            if (op.movesReminders && base.reminders.any { it.taskId == op.taskId })
+            // Also those that wait here: the server may have a part of them.
+            if (op.movesReminders && (base.reminders.any { it.taskId == op.taskId } || ops.any { it is Op.Write && it.reminds(op.taskId) }))
                 base = base.copy(movedReminders = base.movedReminders + op.taskId)
         }
     }
@@ -1008,13 +1019,14 @@ class Repository(
     /**
      * The server has moved the reminders of [Snapshot.movedReminders] along with a new date. Those changed on the watch after
      * that have an older stamp and would lose, so they get a later one than anything on the server; only within [change].
+     * With new ids: the server takes no notice of one that it has seen before.
      */
     private fun restamp() {
         var ts = maxOf(serverNow(), base.lastStamp)
         ops = ops.map { op ->
             if (op !is Op.Write || base.movedReminders.none { op.reminds(it) }) return@map op
             ts = maxOf(ts + 1, op.changes.maxOf { it.ts })
-            op.copy(changes = op.changes.map { it.copy(ts = ts) })
+            op.copy(changes = op.changes.map { it.copy(id = UUID.randomUUID().toString(), ts = ts) })
         }
         base = base.copy(movedReminders = emptySet())
     }
@@ -1050,9 +1062,9 @@ class Repository(
         val refused = op.changes.filter { it.id in answer.rejected }
         if (refused.isNotEmpty()) log("Not taken: " + refused.map { "${it.entity}.${it.field} ${answer.rejected[it.id]}" })
         val (held, lost) = refused.partition { held(answer.rejected.getValue(it.id)) }
-        // The server only takes a new comment as a whole.
-        val comments = held.filter { it.entity == COMMENT }.mapTo(HashSet()) { it.entityId }
-        val later = op.changes.filter { it in held || it.entity == COMMENT && it.entityId in comments }
+        // The server only takes a new comment as a whole, and the times of a reminder belong together: a new date must find them all.
+        val whole = held.filter { it.entity == COMMENT || it.entity == REMINDER }.mapTo(HashSet()) { it.entityId }
+        val later = op.changes.filter { it in held || it.entityId in whole && it !in lost }
         val taken = op.changes - refused.toSet() - later.toSet()
         val title = if (lost.isEmpty()) null else titleOf(op, lost)
         // What was changed about a comment that will never exist goes with it.

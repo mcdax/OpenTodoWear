@@ -199,6 +199,7 @@ describe("CORS and origins", () => {
       const res = await worker.fetch(request, /** @type {any} */ (environment));
       expect(res.status).toBe(429);
       expect(res.headers.get("Retry-After")).toBe("60");
+      expect(res.headers.get("X-Relay-Limit")).toBe("1");
       expectCors(res);
     }
   });
