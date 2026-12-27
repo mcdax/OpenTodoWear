@@ -67,6 +67,16 @@ internal fun priorityColor(priority: Int): Color = when (priority) {
 internal val LateColor = Color(0xFFFF8178)
 internal val TodayColor = Color(0xFF7FD69A)
 
+internal fun dateColor(moment: Moment, clock: Clock): Color? = when {
+    overdue(moment, clock) -> LateColor
+    moment.date == clock.today -> TodayColor
+    else -> null
+}
+
+/** The lists that have no colour of their own in the account. */
+internal val InboxColor = Color(0xFF8AB8FF)
+internal val UpcomingColor = Color(0xFFC9AAFF)
+
 /** What icons and dots need at least to be seen on a button. */
 private const val MIN_CONTRAST = 3f
 private val ButtonSurface = Color(0xFF212327)

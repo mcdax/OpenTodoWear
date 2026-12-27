@@ -80,6 +80,17 @@ class QuickAddTest {
     }
 
     @Test
+    fun `says that a reminder is only text`() {
+        val line = "Call Jo remind me at 9"
+        val draft = draft(line, read(line), Task(""))
+        assertEquals(true, draft.reminderAsText)
+        assertEquals(line, draft.task.title)
+        assertEquals("not a second time", "", draft.task.description)
+        assertEquals(true, draft("x", read("Ruf Jo an erinnere mich um 9", Locale.GERMANY), Task("")).reminderAsText)
+        assertEquals(false, draft("x", read("Call Jo at 9"), Task("")).reminderAsText)
+    }
+
+    @Test
     fun `knows existing labels in any spelling and new ones by name`() {
         assertEquals(listOf(ParsedLabel("l", "gift"), ParsedLabel(null, "new")), read("Flowers @gift @new").fields.labels)
     }

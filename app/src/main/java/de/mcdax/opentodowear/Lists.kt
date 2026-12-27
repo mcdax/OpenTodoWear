@@ -92,8 +92,8 @@ private fun icon(ref: ListRef) = when (ref.kind) {
 
 private fun color(ref: ListRef, data: Snapshot): Color? = when (ref.kind) {
     ListKind.TODAY -> TodayColor
-    ListKind.INBOX -> Color(0xFF8AB8FF)
-    ListKind.UPCOMING -> Color(0xFFC9AAFF)
+    ListKind.INBOX -> InboxColor
+    ListKind.UPCOMING -> UpcomingColor
     ListKind.IMPORTANT -> priorityColor(1)
     ListKind.PROJECT -> data.projects.firstOrNull { it.id == ref.id }?.let { listColor(it.color) }
     ListKind.LABEL -> data.labels.firstOrNull { it.id == ref.id }?.let { listColor(it.color) }
@@ -127,6 +127,7 @@ internal fun HomeScreen(
     onFocus: () -> Unit,
     onSignIn: () -> Unit,
     onUnlock: () -> Unit,
+    onMore: (() -> Unit)? = null,
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
@@ -181,13 +182,16 @@ internal fun HomeScreen(
         }
         // Below the lists used most: coming and going, it must not move them.
         if (status != null) note(status, "status")
-        if (!state.locked) {
+        if (!state.locked && onMore != null) {
+            button(more, key = "more", icon = R.drawable.ic_more, onClick = onMore)
+        }
+        if (!state.locked && onMore == null) {
             if (favourites.isNotEmpty()) {
                 heading(favouritesTitle, "favourites")
                 favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
             }
             heading(more, "more")
-            button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = Color(0xFFC9AAFF)) {
+            button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) {
                 onList(ListRef(ListKind.UPCOMING))
             }
             if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
@@ -204,6 +208,33 @@ internal fun HomeScreen(
         confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { goOn = false; repo.launch { repo.goOnUnencrypted() } }) },
         dismissButton = { AlertDialogDefaults.DismissButton(onClick = { goOn = false }) },
     )
+}
+
+@Composable
+internal fun MoreListsScreen(repo: Repository, state: AppState, onList: (ListRef) -> Unit, onBrowse: (Browse) -> Unit) {
+    val data = state.data
+    val texts = rememberTexts()
+    val clock = rememberClock(repo, state)
+    val favourites = remember(data) { favourites(data) }
+    val more = stringResource(R.string.more)
+    val favouritesTitle = stringResource(R.string.favourites)
+    val projects = stringResource(R.string.projects)
+    val labels = stringResource(R.string.labels)
+    val filters = stringResource(R.string.filters)
+    val upcoming = ListRef(ListKind.UPCOMING)
+    Page {
+        title(more)
+        if (!state.locked) {
+            button(texts.title(upcoming, data), icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) { onList(upcoming) }
+            if (data.projects.any { !it.archived }) button(projects, icon = R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
+            if (data.labels.isNotEmpty()) button(labels, icon = R.drawable.ic_label) { onBrowse(Browse.LABELS) }
+            if (data.views.any { it.kind != DASHBOARD }) button(filters, icon = R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
+            if (favourites.isNotEmpty()) {
+                heading(favouritesTitle, "favourites")
+                favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
+            }
+        }
+    }
 }
 
 /** What the user should know about the connection, or null if everything is up to date. */
@@ -247,11 +278,17 @@ internal fun ListScreen(
     list: TransformingLazyColumnState,
     onTask: (String) -> Unit,
     onAdd: () -> Unit,
+    onMenu: (() -> Unit)? = null,
+    onFocus: () -> Unit = {},
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val data = state.data
     val rows = remember(data, clock, ref) { rows(ref, data, clock) }
+    val start = onMenu != null // the page the app starts with: what the menu says at its top is said here
+    val focus = rememberFocus(repo, state)
+    val timer by remember { derivedStateOf { focus.value.onHome() } }
+    val focusPrefs = remember(data.prefs) { FocusPrefs(data.prefs.focus) }
     if (ref.kind == ListKind.VIEW) {
         DisposableEffect(ref.id) {
             repo.openView = ref.id
@@ -259,15 +296,17 @@ internal fun ListScreen(
             onDispose { if (repo.openView == ref.id) repo.openView = null }
         }
     }
-    LaunchedEffect(state.restored) {
-        val id = state.restored ?: return@LaunchedEffect
-        val at = rows.indexOfFirst { it is Row.Item && it.task.id == id } + 1 // after the title
-        // Left out if it is on screen anyway. Coming back above the first visible task, it would go unnoticed.
-        if (at > 0 && list.layoutInfo.visibleItems.none { it.index == at }) list.animateScrollToItem(at)
-        repo.seenRestored()
-    }
     val problem = data.viewProblems[ref.id]?.takeIf { ref.kind == ListKind.VIEW }
     val unknown = ref.kind == ListKind.VIEW && ref.id !in data.viewTasks && problem == null || data.syncedAt == 0L && rows.isEmpty()
+    val status = statusText(state).takeIf { !unknown } // else the empty list says it
+    LaunchedEffect(state.restored) {
+        val id = state.restored ?: return@LaunchedEffect
+        val row = rows.indexOfFirst { it is Row.Item && it.task.id == id }
+        val at = row + 1 + listOf(start, start && timer, start && status != null).count { it } // after the title and what else is above
+        // Left out if it is on screen anyway. Coming back above the first visible task, it would go unnoticed.
+        if (row >= 0 && list.layoutInfo.visibleItems.none { it.index == at }) list.animateScrollToItem(at)
+        repo.seenRestored()
+    }
     // "Add task" was there before the tasks: the list would keep it in place and put them above, out of sight.
     var filled by remember { mutableStateOf(!unknown) }
     LaunchedEffect(unknown) {
@@ -284,9 +323,13 @@ internal fun ListScreen(
         else -> stringResource(R.string.empty_list)
     }
     val add = stringResource(R.string.add_task)
+    val menu = stringResource(R.string.menu)
     val accent = MaterialTheme.colorScheme.primary
     Page(list) {
         title(texts.title(ref, data))
+        if (onMenu != null) pair("shortcuts", Action(add, R.drawable.ic_add, onAdd), Action(menu, R.drawable.ic_menu, onMenu))
+        if (start && timer) focusEntry(focus, focusPrefs, onFocus)
+        if (start && status != null) note(status, "status")
         if (rows.isEmpty()) note(empty, "empty")
         rows.forEachIndexed { i, row ->
             when (row) {
@@ -296,7 +339,7 @@ internal fun ListScreen(
                 }
             }
         }
-        button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
+        if (onMenu == null) button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
     }
 }
 
@@ -402,12 +445,7 @@ private fun Details(row: Row.Item, ref: ListRef?, data: Snapshot, clock: Clock, 
         (ref?.kind == ListKind.TODAY && moment.date == clock.today) || ref?.kind == ListKind.UPCOMING -> moment.time?.let(texts::time)
         else -> texts.moment(moment, clock.today)
     }
-    val color = when {
-        moment == null -> MaterialTheme.colorScheme.onSurfaceVariant
-        overdue(moment, clock) -> LateColor
-        moment.date == clock.today -> TodayColor
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val color = moment?.let { dateColor(it, clock) } ?: MaterialTheme.colorScheme.onSurfaceVariant
     val deadline = parseDate(task.deadline)
     val project = task.projectId?.takeIf { ref?.kind != ListKind.PROJECT }?.let { id -> data.projects.firstOrNull { it.id == id } }
     val place = listOfNotNull(row.parent?.let { "↳ $it" }, project?.name).firstOrNull()

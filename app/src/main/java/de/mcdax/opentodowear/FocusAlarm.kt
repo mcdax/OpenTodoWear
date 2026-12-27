@@ -52,6 +52,14 @@ internal object FocusAlarm {
         if (view == null || !view.run.active) manager.cancel(RUNNING_ID) else show(context, RUNNING_ID, running(context, repo, view))
         // Answered, here or elsewhere.
         if (view == null || view.run.ended == null || view.run.ended.kind == EndKind.COMPLETE) manager.cancel(OVER_ID)
+        else renew(context, manager, view, repo.serverNow())
+    }
+
+    /** The task's name may have to go from a notification that is already there: switched off, or the account is locked. */
+    private fun renew(context: Context, manager: NotificationManagerCompat, view: FocusView, now: Long) {
+        val shown = manager.activeNotifications.firstOrNull { it.id == OVER_ID }?.notification ?: return
+        val text = shown.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString()
+        if (text != overText(context, view)) show(context, OVER_ID, over(context, view, now).setSilent(true).build())
     }
 
     fun cancel(context: Context) {
@@ -84,15 +92,19 @@ internal object FocusAlarm {
     private fun NotificationCompat.Builder.button(context: Context, @DrawableRes icon: Int, label: String, action: String, run: FocusRun) =
         addAction(NotificationCompat.Action.Builder(icon, label, action(context, action, run.mark)).build())
 
+    /** Left out if the settings say so. */
+    private fun title(context: Context, view: FocusView) =
+        view.task?.title.takeIf { SettingsStore.get(context).flow.value.titleInNotification }
+
     private fun running(context: Context, repo: Repository, view: FocusView): Notification {
         val run = view.run
         val builder = NotificationCompat.Builder(context, RUNNING)
             .setSmallIcon(R.drawable.ic_timer)
             .setContentTitle(context.getString(phaseName(run)))
-            .setContentText(view.task?.title)
+            .setContentText(title(context, view))
             .setContentIntent(screen(context))
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true).setOnlyAlertOnce(true).setSilent(true).setShowWhen(false)
         if (run.running) builder.button(context, R.drawable.ic_pause, context.getString(R.string.focus_hold), FocusReceiver.PAUSE, run)
         else builder.button(context, R.drawable.ic_play, context.getString(R.string.focus_resume), FocusReceiver.RESUME, run)
@@ -115,22 +127,30 @@ internal object FocusAlarm {
         val run = view.run
         val end = run.ended ?: return
         if (!view.own || end.kind == EndKind.COMPLETE || now - end.at > LATE_MS) return
-        val work = end.kind == EndKind.WORK
+        NotificationManagerCompat.from(context).cancel(OVER_ID)
+        show(context, OVER_ID, over(context, view, now).build())
+    }
+
+    /** What goes on by itself is said too. */
+    private fun overText(context: Context, view: FocusView): String? =
+        if (view.run.running) context.getString(phaseName(view.run)) else title(context, view)
+
+    private fun over(context: Context, view: FocusView, now: Long): NotificationCompat.Builder {
+        val run = view.run
+        val work = run.ended?.kind == EndKind.WORK
         val builder = NotificationCompat.Builder(context, OVER)
             .setSmallIcon(R.drawable.ic_timer)
             .setContentTitle(context.getString(if (work) R.string.focus_over else R.string.break_over))
-            // What goes on by itself is said too.
-            .setContentText(if (run.running) context.getString(phaseName(run)) else view.task?.title)
+            .setContentText(overText(context, view))
             .setContentIntent(screen(context))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
         if (!run.running && work) builder.button(context, R.drawable.ic_break, context.getString(R.string.take_break), FocusReceiver.BREAK, run)
         if (!run.running && !work && view.task != null) builder.button(context, R.drawable.ic_play, context.getString(R.string.focus_start), FocusReceiver.START, run)
         if (run.canExtend(now)) builder.button(context, R.drawable.ic_add, context.getString(R.string.more_minutes, MORE_MINUTES), FocusReceiver.MORE, run)
-        NotificationManagerCompat.from(context).cancel(OVER_ID)
-        show(context, OVER_ID, builder.build())
+        return builder
     }
 
     private fun show(context: Context, id: Int, notification: Notification) {

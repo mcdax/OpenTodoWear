@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -14,6 +15,91 @@ class TaskLogicTest {
     private val zone = ZoneId.of("Europe/Berlin")
     private val today = LocalDate.of(2026, 3, 11) // a Wednesday
     private val clock = Clock(today, today.atTime(10, 0), zone)
+
+    @Test
+    fun `dictated day preserves the existing time but an explicit time replaces it`() {
+        val tomorrow = today.plusDays(1).toString()
+        val previous = Due(today.toString(), "18:15")
+        assertEquals(Due(tomorrow, "18:15"), keepTimeOnDateOnly(Due(tomorrow), previous, zone))
+        assertEquals(Due(tomorrow, "08:00"), keepTimeOnDateOnly(Due(tomorrow, "08:00"), previous, zone))
+        assertEquals(Due(SOMEDAY), keepTimeOnDateOnly(Due(SOMEDAY), previous, zone))
+    }
+
+    @Test
+    fun `in thirty minutes crosses midnight even before account day start`() {
+        val due = dueIn(30, today.atTime(23, 45).atZone(zone))
+        assertEquals(Moment(today.plusDays(1), java.time.LocalTime.of(0, 15)), due.moment(zone))
+    }
+
+    @Test
+    fun `in thirty minutes is thirty minutes later while the clock is changed`() {
+        // On this day the hour from 2:00 comes twice.
+        val first = LocalDate.of(2026, 10, 25).atTime(1, 45).atZone(zone)
+        for (passed in 0L..150L step 15) {
+            val now = first.plusMinutes(passed)
+            val due = dueIn(30, now)
+            val stored = LocalDate.parse(due.date).atTime(java.time.LocalTime.parse(due.time)).atZone(ZoneId.of(due.tz))
+            assertEquals("$now", now.plusMinutes(30).toInstant(), stored.toInstant())
+        }
+        assertEquals(Due("2026-10-25", "03:15", "Europe/Berlin"), dueIn(30, first.plusHours(2)))
+    }
+
+    @Test
+    fun `a picked time keeps the zone of an appointment`() {
+        val day = LocalDate.of(2026, 1, 20)
+        val ten = java.time.LocalTime.of(10, 0)
+        assertEquals(Due("2026-01-20", "04:00", "America/New_York"), Due("2026-01-19", "09:00", "America/New_York").at(day, ten, zone))
+        assertEquals("the day there", Due("2026-01-19", "19:00", "America/New_York"),
+            Due("2026-01-19", "09:00", "America/New_York").at(day, java.time.LocalTime.of(1, 0), zone))
+        assertEquals(Due("2026-01-20", "10:00"), Due("2026-01-19", "09:00").at(day, ten, zone))
+        assertEquals(Due("2026-01-20", "10:00"), (null as Due?).at(day, ten, zone))
+    }
+
+    @Test
+    fun `the tile calls late what Today lists as overdue`() {
+        val yesterday = today.minusDays(1).toString()
+        val cases = mapOf(
+            Task("deadline", deadline = yesterday) to true,
+            Task("deadline today", deadline = today.toString()) to false,
+            Task("planned later", deadline = yesterday, due = Due(today.plusDays(2).toString(), "09:00")) to true,
+            Task("planned today", deadline = yesterday, due = Due(today.toString())) to false,
+            Task("yesterday", due = Due(yesterday)) to true,
+            Task("this morning", due = Due(today.toString(), "09:00")) to true,
+            Task("tonight", due = Due(today.toString(), "20:00")) to false,
+            Task("nothing") to false,
+        )
+        for ((task, late) in cases) assertEquals(task.id, late, task.late(clock))
+    }
+
+    @Test
+    fun `sending is tried again until nothing waits or only the user can help`() {
+        val waiting = AppState(pending = 1)
+        assertEquals("also right after a sync that worked: what can still be undone was not sent", true, waiting.canSendLater)
+        assertEquals(true, waiting.copy(problem = Problem.OFFLINE).canSendLater)
+        assertEquals(false, waiting.copy(pending = 0).canSendLater)
+        assertEquals(false, waiting.copy(problem = Problem.SIGNED_OUT).canSendLater)
+        assertEquals(false, waiting.copy(encryptionOff = true).canSendLater)
+        assertEquals(false, waiting.copy(data = Snapshot(encrypted = true)).canSendLater)
+    }
+
+    @Test
+    fun `sync status never claims current before first data or with pending writes`() {
+        val fresh = AppState()
+        val synced = fresh.copy(data = Snapshot(syncedAt = 1))
+        assertEquals(SyncStatus.LOADING, syncStatus(fresh))
+        assertEquals(SyncStatus.PENDING, syncStatus(synced.copy(pending = 1)))
+        assertEquals(SyncStatus.CURRENT, syncStatus(synced))
+    }
+
+    @Test
+    fun `parsed reminders are flagged in the preview and kept as text`() {
+        val line = "Call Alex, remind me at noon"
+        val parsed = Parsed("Call Alex", ParsedFields(reminders = listOf(kotlinx.serialization.json.JsonPrimitive("noon"))))
+        val preview = draft(line, parsed, Task(""))
+        assertTrue(preview.reminderAsText)
+        assertEquals(line, preview.task.description)
+        assertFalse(draft("Call Alex", Parsed("Call Alex"), Task("")).reminderAsText)
+    }
 
     private fun task(id: String, day: Int? = null, time: String? = null, priority: Int = 4, position: Double = 0.0) =
         Task(id, title = id, due = day?.let { Due(today.plusDays(it.toLong()).toString(), time) }, priority = priority, position = position)
@@ -140,6 +226,12 @@ class TaskLogicTest {
         val moved = newYork.on(LocalDate.of(2026, 1, 20), zone)
         assertEquals(Due("2026-01-19", "20:00", "America/New_York"), moved)
         assertEquals(LocalDate.of(2026, 1, 20), moved.moment(zone)?.date)
+    }
+
+    @Test
+    fun `a date is coloured by whether it is late, today or later`() {
+        val dates = listOf(Moment(today.minusDays(1), null), Moment(today, LocalTime.of(9, 0)), Moment(today, null), Moment(today.plusDays(1), null))
+        assertEquals(listOf(LateColor, LateColor, TodayColor, null), dates.map { dateColor(it, clock) })
     }
 
     @Test

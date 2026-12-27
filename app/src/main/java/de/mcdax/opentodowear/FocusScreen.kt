@@ -27,12 +27,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -43,6 +48,7 @@ import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.IconButtonColors
 import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ProgressIndicatorDefaults
@@ -60,7 +66,7 @@ internal data class FocusNow(val view: FocusView?, val now: Long)
 internal fun rememberFocus(repo: Repository, state: AppState): State<FocusNow> {
     fun look() = FocusNow(repo.focusView(), repo.serverNow())
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return produceState(remember { look() }, state.data.focusRun, state.data.prefs, state.data.tasks) {
+    return produceState(remember { look() }, state.data.focusRun, state.data.prefs, state.data.tasks, state.locked) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 value = look()
@@ -143,6 +149,7 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
         repo.launch { repo.focusOn(run.mark, change) }
     }
     val color = color(run)
+    val quiet = IconButtonDefaults.filledTonalIconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
     ScreenScaffold {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val planned = run.plannedMs
@@ -157,8 +164,9 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
             }
             val work = run.phase == FocusPhase.WORK
             val spots = focusSpots(minOf(maxWidth, maxHeight).value / 2, two = !work)
+            val above = maxHeight / 2 + (spots.sideY - spots.side / 2).dp - CLOCK - TEXT_GAP
             Box(
-                Modifier.align(Alignment.TopCenter).padding(top = CLOCK).height(maxHeight / 2 + (spots.sideY - spots.side / 2).dp - CLOCK).padding(horizontal = 24.dp),
+                Modifier.align(Alignment.TopCenter).padding(top = CLOCK).height(above).padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -167,54 +175,77 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
                         style = MaterialTheme.typography.titleSmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     val time = focusTime(run.shown(now))
-                    // From an hour on it is too long for a small watch with a large font.
-                    Text(time, style = MaterialTheme.typography.run { if (time.length > 5) numeralSmall else numeralMedium }, maxLines = 1)
+                    Text(time, style = digits(above, long = time.length > 5), maxLines = 1)
                     Text(
                         view.task?.title.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     )
                 }
             }
-            if (work) Small(R.drawable.ic_break, stringResource(R.string.take_break), Modifier.offset((-spots.sideX).dp, spots.sideY.dp).size(spots.side.dp)) {
+            if (work) Small(R.drawable.ic_break, stringResource(R.string.take_break), Modifier.offset((-spots.sideX).dp, spots.sideY.dp).size(spots.side.dp), quiet) {
                 step { r, at, p -> r.takeBreak(at, p) }
             }
             FilledIconButton(
                 onClick = { step { r, at, _ -> if (r.running) r.pause(at) else r.resume(at) } },
                 Modifier.offset(spots.mainX.dp, spots.mainY.dp).size(spots.main.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Icon(
                     painterResource(if (run.running) R.drawable.ic_pause else R.drawable.ic_play),
                     stringResource(if (run.running) R.string.focus_hold else R.string.focus_resume),
                 )
             }
-            Small(R.drawable.ic_stop, stringResource(if (work) R.string.focus_stop else R.string.break_stop), Modifier.offset(spots.sideX.dp, spots.sideY.dp).size(spots.side.dp)) {
+            Small(R.drawable.ic_stop, stringResource(if (work) R.string.focus_stop else R.string.break_stop), Modifier.offset(spots.sideX.dp, spots.sideY.dp).size(spots.side.dp), quiet) {
                 step { r, at, _ -> r.stop(at) }
             }
         }
     }
 }
 
-private val RING_EDGE = 4.dp
+/** The largest digits that leave the lines above and below them their full height within [room]. */
+@Composable
+private fun digits(room: Dp, long: Boolean): TextStyle {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val type = MaterialTheme.typography
+    return remember(measurer, density, type, room, long) {
+        // Measured, as the lines come out higher than the styles say. From an hour on the big digits are too wide.
+        fun height(style: TextStyle) = measurer.measure("0", style).size.height
+        val left = with(density) { room.roundToPx() } - height(type.titleSmall) - height(type.bodySmall)
+        val largest = if (long) type.numeralSmall else type.numeralMedium
+        val sizes = generateSequence(largest.fontSize.value) { it - 2 }.takeWhile { it >= MIN_DIGITS }
+            .map { largest.copy(fontSize = it.sp, lineHeight = it.sp) }
+        sizes.firstOrNull { height(it) <= left } ?: sizes.last()
+    }
+}
+
+private const val MIN_DIGITS = 24f
+private val RING_EDGE = 2.dp
 private val RING_WIDTH = 6.dp
+/** Between the ring and every button. */
+private val RING_GAP = 8.dp
 private val CLOCK = 26.dp
+/** Between the task and the buttons below it. */
+private val TEXT_GAP = 4.dp
 
 /** Where the buttons of the running timer sit, in dp from the middle of the screen: sizes and centres. */
 internal class FocusSpots(val main: Float, val mainX: Float, val mainY: Float, val side: Float, val sideX: Float, val sideY: Float)
 
 /** The buttons follow the ring, as a straight row of three would run into it on a small watch. A break has only [two]. */
 internal fun focusSpots(radius: Float, two: Boolean): FocusSpots {
-    val room = radius - RING_EDGE.value - RING_WIDTH.value - 3
+    val room = radius - RING_EDGE.value - RING_WIDTH.value - RING_GAP.value
     val main = if (radius < 104) 48f else 52f
     val side = if (radius < 104) 44f else 48f
-    val sideY = radius * 0.4f
+    // Higher on a small watch: the three would touch each other otherwise.
+    val sideY = radius * if (two) 0.42f else if (radius < 104) 0.33f else 0.36f
     fun reach(size: Float, y: Float) = sqrt((room - size / 2).let { it * it } - y * y)
     if (two) return FocusSpots(main, -main / 2 - 3, sideY, main, main / 2 + 3, sideY)
     return FocusSpots(main, 0f, room - main / 2, side, reach(side, sideY), sideY)
 }
 
 @Composable
-private fun Small(@DrawableRes icon: Int, label: String, modifier: Modifier, onClick: () -> Unit) =
-    FilledTonalIconButton(onClick = onClick, modifier) { Icon(painterResource(icon), label, Modifier.size(IconButtonDefaults.SmallIconSize)) }
+private fun Small(@DrawableRes icon: Int, label: String, modifier: Modifier, colors: IconButtonColors, onClick: () -> Unit) =
+    FilledTonalIconButton(onClick = onClick, modifier, colors = colors) { Icon(painterResource(icon), label, Modifier.size(IconButtonDefaults.SmallIconSize)) }
 
 @Composable
 private fun Over(repo: Repository, view: FocusView, now: Long, prefs: FocusPrefs, list: TransformingLazyColumnState, onStart: (String) -> Unit) {

@@ -81,8 +81,11 @@ class Session private constructor(val context: Context) {
     }
 
     /** How long "Undo" is offered: longer for people who told the system that they need more time. */
-    fun undoMs(): Long = context.getSystemService(AccessibilityManager::class.java)
-        ?.getRecommendedTimeoutMillis(UNDO_MS.toInt(), AccessibilityManager.FLAG_CONTENT_CONTROLS)?.toLong() ?: UNDO_MS
+    fun undoMs(): Long {
+        val chosen = settings.flow.value.undoSeconds * 1_000
+        return context.getSystemService(AccessibilityManager::class.java)
+            ?.getRecommendedTimeoutMillis(chosen, AccessibilityManager.FLAG_CONTENT_CONTROLS)?.toLong() ?: chosen.toLong()
+    }
 
     private fun storeOf(key: String) = FileStore(File(folders, key))
 
@@ -164,8 +167,14 @@ class Session private constructor(val context: Context) {
         scope.launch { revoke(account) }
     }
 
-    fun setBackgroundSync(on: Boolean) {
-        settings.update { it.copy(backgroundSync = on) }
+    fun setTitleInNotification(on: Boolean) {
+        settings.update { it.copy(titleInNotification = on) }
+        val repo = repository.value ?: return
+        scope.launch { FocusAlarm.update(context, repo) }
+    }
+
+    fun setBackgroundSync(on: Boolean, minutes: Int = settings.flow.value.syncMinutes) {
+        settings.update { it.copy(backgroundSync = on, syncMinutes = minutes) }
         scope.launch { BackgroundSync.schedule(context) }
     }
 

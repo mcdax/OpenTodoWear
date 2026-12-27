@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
@@ -94,7 +96,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     fun heading(text: String, key: Any = "heading $text", first: Boolean = false) = entry(key) { modifier, transformation ->
         Headline(
             text, modifier.fading(transformation).padding(start = 14.dp, end = 14.dp, top = if (first) 2.dp else 12.dp, bottom = 2.dp),
-            MaterialTheme.typography.titleSmall, plainTextAlign(),
+            MaterialTheme.typography.labelMedium, plainTextAlign(), MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 
@@ -124,7 +126,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         }
     }
 
-    /** [selected]: for one of several choices, whether it is the current one. */
+    /** [selected]: for one of several choices, whether it is the current one. [lower]: moves the whole button down. */
     fun button(
         label: String,
         key: Any = label,
@@ -135,13 +137,14 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         colors: (@Composable () -> ButtonColors)? = null,
         enabled: Boolean = true,
         selected: Boolean? = null,
+        lower: Dp = 0.dp,
         onClick: () -> Unit,
     ) = entry(key) { modifier, transformation ->
         Button(
             onClick = onClick,
-            modifier = if (selected == null) modifier else modifier.semantics { this.selected = selected },
+            modifier = Modifier.offset(y = lower).then(if (selected == null) modifier else modifier.semantics { this.selected = selected }),
             enabled = enabled,
-            colors = colors?.invoke() ?: ButtonDefaults.filledTonalButtonColors(),
+            colors = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else ButtonDefaults.filledTonalButtonColors(),
             transformation = transformation,
             icon = icon?.let {
                 {
@@ -163,9 +166,17 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     }
 }
 
+/** For what deletes or ends something, so that it does not look like the entries around it. */
 @Composable
-private fun Headline(text: String, modifier: Modifier, style: TextStyle, align: TextAlign) =
-    Text(text, modifier.semantics { heading() }, style = style, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+internal fun dangerColors(): ButtonColors = with(MaterialTheme.colorScheme) {
+    ButtonDefaults.filledTonalButtonColors(
+        containerColor = errorContainer, contentColor = onErrorContainer, secondaryContentColor = onErrorContainer, iconColor = onErrorContainer,
+    )
+}
+
+@Composable
+private fun Headline(text: String, modifier: Modifier, style: TextStyle, align: TextAlign, color: Color = MaterialTheme.colorScheme.onBackground) =
+    Text(text, modifier.semantics { heading() }, color = color, style = style, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
 
 /** Text without a surface: centred where the round edge would otherwise cut off its beginning. */
 @Composable

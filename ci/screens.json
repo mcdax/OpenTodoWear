@@ -40,9 +40,16 @@
   ],
   "screens": [
     {
+      "name": "start",
+      "group": "lists",
+      "steps": [],
+      "expect": "^Menu$|^Inbox$"
+    },
+    {
       "name": "menu",
       "group": "lists",
       "steps": [],
+      "extras": "--es route menu",
       "expect": "^Inbox$"
     },
     {
@@ -51,7 +58,15 @@
       "steps": [
         ["to_end"]
       ],
+      "extras": "--es route menu",
       "expect": "^Settings$"
+    },
+    {
+      "name": "more lists",
+      "group": "lists",
+      "steps": [],
+      "extras": "--es route more",
+      "expect": "^Upcoming$"
     },
     {
       "name": "today",
@@ -64,6 +79,7 @@
       "name": "today scrolled",
       "group": "lists",
       "steps": [
+        ["swipe", 0.5, 0.8, 0.5, 0.35, 1500],
         ["swipe", 0.5, 0.8, 0.5, 0.35, 1500]
       ],
       "extras": "--es list TODAY",
@@ -76,7 +92,7 @@
         ["to_end"]
       ],
       "extras": "--es list TODAY",
-      "expect": "^Add task$"
+      "expect": "^Pick up the parcel$"
     },
     {
       "name": "important",
@@ -162,6 +178,16 @@
       "expect": "^Add sub-task$"
     },
     {
+      "name": "task more",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^More$"],
+        ["to_end"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^Delete$"
+    },
+    {
       "name": "date",
       "group": "task",
       "steps": [
@@ -169,6 +195,26 @@
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
       "expect": "^Speak$|^Type$"
+    },
+    {
+      "name": "date scrolled",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^Date$"],
+        ["swipe", 0.5, 0.8, 0.5, 0.35, 1500],
+        ["swipe", 0.5, 0.8, 0.5, 0.35, 1500]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^In 30 minutes$|^Pick time$|^Tomorrow$"
+    },
+    {
+      "name": "time",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^Date$"],
+        ["tap_text", "^Pick time$"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}"
     },
     {
       "name": "priority",
@@ -184,7 +230,7 @@
       "group": "task",
       "steps": [],
       "extras": "--es route startfocus/{task:Finish the slides for Monday's review}",
-      "expect": "^Start focus$"
+      "expect": "^Start timer$"
     },
     {
       "name": "new task",
@@ -217,6 +263,34 @@
       ],
       "extras": "--es route settings",
       "expect": "^Sign out$"
+    },
+    {
+      "name": "layout",
+      "group": "setup",
+      "steps": [
+        ["tap_text", "^Layout and shortcuts$"]
+      ],
+      "extras": "--es route settings",
+      "expect": "^Start on Today$"
+    },
+    {
+      "name": "layout scrolled",
+      "group": "setup",
+      "steps": [
+        ["tap_text", "^Layout and shortcuts$"],
+        ["to_end"]
+      ],
+      "extras": "--es route settings",
+      "expect": "^Dictate from watch face$"
+    },
+    {
+      "name": "behaviour",
+      "group": "setup",
+      "steps": [
+        ["tap_text", "^Times and privacy$"]
+      ],
+      "extras": "--es route settings",
+      "expect": "^Time to undo$"
     },
     {
       "name": "unlock",

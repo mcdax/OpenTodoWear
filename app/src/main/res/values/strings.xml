@@ -33,7 +33,7 @@
     <string name="no_date_repeating">Stop repeating, no date</string>
     <string name="no_deadline">No deadline</string>
     <string name="repeats">repeats</string>
-    <string name="postpone">Postpone</string>
+    <string name="postpone">Skip this occurrence</string>
     <string name="postpone_why">Skip this date, keep repeating</string>
     <string name="speak">Speak</string>
     <string name="type">Type</string>
@@ -67,7 +67,7 @@
     <string name="less">Less</string>
     <string name="more_of">More</string>
     <string name="background_sync">Background sync</string>
-    <string name="background_sync_why">About every 30 minutes</string>
+    <string name="background_sync_why">About every %1$d minutes</string>
     <string name="sync_now">Sync now</string>
     <string name="syncing">Syncing…</string>
     <string name="up_to_date">Up to date</string>
@@ -164,14 +164,14 @@
     <string name="unreadable">Changes not readable</string>
     <string name="unreadable_why">Some changes made on the watch were not sent and cannot be read any more. Check your tasks.</string>
     <string name="important">Important</string>
-    <string name="focus_today">Today\'s focus</string>
-    <string name="focus_add">Add to today\'s focus</string>
-    <string name="focus_remove">Remove from today\'s focus</string>
-    <string name="focus_full">Today\'s focus holds %1$d tasks. Take one out first.</string>
+    <string name="focus_today">Highlighted today</string>
+    <string name="focus_add">Highlight for today</string>
+    <string name="focus_remove">Remove highlight</string>
+    <string name="focus_full">%1$d tasks are highlighted already. Remove one first.</string>
     <string name="delete">Delete</string>
     <string name="undo_delete">Bring back “%1$s”</string>
     <string name="focus">Focus</string>
-    <string name="focus_start">Start focus</string>
+    <string name="focus_start">Start timer</string>
     <string name="focus_over">Focus over</string>
     <string name="focus_over_channel">Time is up</string>
     <string name="focus_hold">Pause</string>
@@ -214,4 +214,28 @@
     <string name="filter_unknown_part">The watch does not know “%1$s” in filters</string>
     <string name="unlock_enter">Enter your passphrase</string>
     <string name="save_locked">Locked</string>
+    <string name="open_app">Open app</string>
+    <string name="menu">Menu</string>
+    <string name="display_options">Layout and shortcuts</string>
+    <string name="start_today">Start on Today</string>
+    <string name="compact_menu">Group more lists</string>
+    <string name="compact_task">Simplify task details</string>
+    <string name="tile_times">Show times on the tile</string>
+    <string name="tile_add_today">Tile adds to Today</string>
+    <string name="shortcut_speech">Dictate from watch face</string>
+    <string name="reminder_text_only">Reminder kept as text only</string>
+    <string name="tile_overdue">Overdue</string>
+    <string name="pick_time">Pick time</string>
+    <plurals name="changes_pending">
+        <item quantity="one">%d change waiting to sync</item>
+        <item quantity="other">%d changes waiting to sync</item>
+    </plurals>
+    <string name="in_minutes">In %1$d minutes</string>
+    <string name="behaviour">Times and privacy</string>
+    <string name="undo_time">Time to undo</string>
+    <string name="put_off_by">Put off by</string>
+    <string name="sync_every">Sync every</string>
+    <string name="title_in_notification">Task name in timer notification</string>
+    <string name="n_seconds">%1$d seconds</string>
+    <string name="n_minutes">%1$d minutes</string>
 </resources>

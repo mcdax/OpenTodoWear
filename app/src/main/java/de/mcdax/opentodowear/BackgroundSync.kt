@@ -20,7 +20,7 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * Syncing while the app is closed: about every half hour with a connection, once more for changes left over when the
+ * Syncing while the app is closed: every half hour or as set, with a connection, once more for changes left over when the
  * app is closed, and a redraw of tiles and complications when the day changes.
  */
 object BackgroundSync {
@@ -34,9 +34,10 @@ object BackgroundSync {
 
     suspend fun schedule(context: Context) {
         val work = WorkManager.getInstance(context)
-        if (SettingsStore.get(context).flow.value.backgroundSync) {
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES).setConstraints(online).build()
-            work.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
+        val settings = SettingsStore.get(context).flow.value
+        if (settings.backgroundSync) {
+            val request = PeriodicWorkRequestBuilder<SyncWorker>(settings.syncMinutes.toLong(), TimeUnit.MINUTES).setConstraints(online).build()
+            work.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
         } else {
             work.cancelUniqueWork(PERIODIC)
         }
@@ -86,12 +87,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             BackgroundSync.scheduleNewDay(applicationContext)
             return Result.success()
         }
-        val done = repo.sync()
+        repo.sync()
         // The periodic run comes back by itself. Unsent changes must not depend on it, it may be switched off: tried
-        // again, less and less often, until they are gone or only the user can help.
-        val state = repo.state.value
-        val again = inputData.getBoolean(BackgroundSync.KEY_SEND, false) && (!done || repo.holding) && state.pending > 0 &&
-            state.problem != Problem.SIGNED_OUT && !state.halted
+        // again, less and less often, until they are gone or only the user can help. That includes what can still be
+        // undone: the time for it may have been longer when it was changed than it is now.
+        val again = inputData.getBoolean(BackgroundSync.KEY_SEND, false) && repo.state.value.canSendLater
         return if (again) Result.retry() else Result.success()
     }
 }

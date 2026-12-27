@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -26,7 +27,7 @@ private enum class Part { LINE, NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIOR
  * connection the line is kept as it is and read when it is sent.
  */
 @Composable
-internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId: String?, testLine: String?, onDone: () -> Unit) {
+internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId: String?, testLine: String?, dictate: Boolean, onDone: () -> Unit) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val haptics = LocalHapticFeedback.current
@@ -64,7 +65,19 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
 
     val input = rememberTextInput { line = it; saved = null; offline = false }
 
+    val reminderWarning = stringResource(R.string.reminder_text_only)
     val title = stringResource(if (parentId != null) R.string.add_subtask else R.string.add_task)
+    var offeredSpeech by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Only once the account is read: before that nobody knows whether it is locked.
+    LaunchedEffect(dictate, state.loaded) {
+        if (!dictate || !state.loaded || offeredSpeech) return@LaunchedEffect
+        // Once per tap, even if it leads nowhere: the microphone must not open later by itself.
+        offeredSpeech = true
+        // A watch face may still have the shortcut from before it was switched off.
+        val wanted = SettingsStore.get(context).flow.value.shortcutSpeech
+        if (wanted && line == null && !state.halted && state.problem != Problem.SIGNED_OUT) input.speak?.invoke(title)
+    }
     val save = stringResource(R.string.save)
     val speak = stringResource(R.string.speak)
     val type = stringResource(R.string.type)
@@ -118,7 +131,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
         Page {
             title(title)
             // Not everybody wants to wait for the server; the line is complete either way.
-            saveButton("save", if (offline) offlineText else reading) { repo.addLine(text, defaults) }
+            if (offline) saveButton("save", offlineText) { repo.addLine(text, defaults) }
             button(text, key = "line", icon = R.drawable.ic_edit) { part = Part.LINE }
             if (offline) note(offlineNote, "state", live = true)
         }
@@ -138,16 +151,18 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val dates = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · ")
     Page {
         title(title)
+        if (draft.reminderAsText) note(reminderWarning, "reminder", live = true)
         saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels) }
         button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
-            date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today, iconColor = TodayColor.takeIf { task.due != null },
+            date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
+            iconColor = task.due?.moment(clock.zone)?.let { dateColor(it, clock) },
             value = dates,
         ) { part = Part.DATE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
             val p = data.projects.firstOrNull { it.id == task.projectId }
-            button(project, icon = if (p == null) R.drawable.ic_inbox else R.drawable.ic_project, iconColor = p?.let { listColor(it.color) }, value = p?.name ?: inbox) {
+            button(project, icon = if (p == null) R.drawable.ic_inbox else R.drawable.ic_project, iconColor = if (p == null) InboxColor else listColor(p.color), value = p?.name ?: inbox) {
                 part = Part.PROJECT
             }
         }

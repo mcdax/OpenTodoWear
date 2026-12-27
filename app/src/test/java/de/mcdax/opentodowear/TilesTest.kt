@@ -56,4 +56,15 @@ class TilesTest {
             assertEquals(76.8f, (ringSize(renderer(minor), 192, half = true) as DpProp).value, 0.1f)
         }
     }
+
+    @Test
+    fun `the tile lists two tasks and one where a large font leaves no room`() {
+        assertEquals(listOf(2, 2, 2, 1), listOf(tileTasks(false, 1f), tileTasks(false, 1.3f), tileTasks(true, 1f), tileTasks(true, 1.3f)))
+    }
+
+    @Test
+    fun `a tile row starts with the title so that only the time can be cut off`() {
+        assertEquals("Call the dentist · Overdue · 4:30 PM", tileLine("Call the dentist", "Overdue", "4:30 PM"))
+        assertEquals("Water the plants", tileLine("Water the plants", null, null))
+    }
 }

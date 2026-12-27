@@ -221,6 +221,16 @@ data class Settings(
     val dailyGoal: Int = 5,
     val weeklyGoal: Int = 25,
     val backgroundSync: Boolean = true,
+    val startToday: Boolean = true,
+    val compactMenu: Boolean = true,
+    val compactTask: Boolean = true,
+    val tileTimes: Boolean = true,
+    val tileAddToday: Boolean = true,
+    val shortcutSpeech: Boolean = false,
+    val undoSeconds: Int = 7,
+    val putOffMinutes: Int = 30,
+    val syncMinutes: Int = 30,
+    val titleInNotification: Boolean = true,
 )
 
 class SettingsStore private constructor(context: Context) {
@@ -231,6 +241,16 @@ class SettingsStore private constructor(context: Context) {
             dailyGoal = prefs.getInt("dailyGoal", 5),
             weeklyGoal = prefs.getInt("weeklyGoal", 25),
             backgroundSync = prefs.getBoolean("backgroundSync", true),
+            startToday = prefs.getBoolean("startToday", true),
+            compactMenu = prefs.getBoolean("compactMenu", true),
+            compactTask = prefs.getBoolean("compactTask", true),
+            tileTimes = prefs.getBoolean("tileTimes", true),
+            tileAddToday = prefs.getBoolean("tileAddToday", true),
+            shortcutSpeech = prefs.getBoolean("shortcutSpeech", false),
+            undoSeconds = prefs.getInt("undoSeconds", 7),
+            putOffMinutes = prefs.getInt("putOffMinutes", 30),
+            syncMinutes = prefs.getInt("syncMinutes", 30),
+            titleInNotification = prefs.getBoolean("titleInNotification", true),
         )
     )
     val flow: StateFlow<Settings> = state
@@ -243,6 +263,16 @@ class SettingsStore private constructor(context: Context) {
             .putInt("dailyGoal", s.dailyGoal)
             .putInt("weeklyGoal", s.weeklyGoal)
             .putBoolean("backgroundSync", s.backgroundSync)
+            .putBoolean("startToday", s.startToday)
+            .putBoolean("compactMenu", s.compactMenu)
+            .putBoolean("compactTask", s.compactTask)
+            .putBoolean("tileTimes", s.tileTimes)
+            .putBoolean("tileAddToday", s.tileAddToday)
+            .putBoolean("shortcutSpeech", s.shortcutSpeech)
+            .putInt("undoSeconds", s.undoSeconds)
+            .putInt("putOffMinutes", s.putOffMinutes)
+            .putInt("syncMinutes", s.syncMinutes)
+            .putBoolean("titleInNotification", s.titleInNotification)
             .apply()
     }
 

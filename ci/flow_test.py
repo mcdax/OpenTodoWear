@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screens  # noqa: E402
@@ -89,6 +90,28 @@ def open_app(extras=""):
     start_app(extras)
 
 
+def covered():
+    """Whether a screen of the system hides the app while it keeps running: Wear OS shows its charging screen some time
+    after the boot. An app that has crashed or closed itself has no activity left and does not count."""
+    if f'package="{PKG}"' in screens.ui_dump():
+        return False
+    return f"{PKG}/.MainActivity" in sh("dumpsys activity activities | grep 'Hist ' || true")
+
+
+def first_start():
+    """The very first start takes a while, and the system may still get in front of it."""
+    def ready():
+        if screens.node_bounds("^Sign in on phone$"):
+            return True
+        if covered():
+            print("     a screen of the system hides the app: brought back to the front", flush=True)
+            open_app()
+        return False
+
+    open_app()
+    wait_for("start page", ready, 60)
+
+
 def network(on):
     """Airplane mode: Wear OS turns Wi-Fi that was only switched off back on after a few seconds."""
     sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
@@ -112,8 +135,8 @@ def phone_sign_in():
 
     screens.connect()
     sh("logcat -c")
-    open_app()
-    shown("^Sign in on phone$", 60)  # the very first start takes a while
+    first_start()
+    shown("^Sign in on phone$")
     tap("^Sign in on phone$")
     url = wait_for("address of the page", code_address, 60)
     shown("^Scan with phone$")
@@ -123,14 +146,26 @@ def phone_sign_in():
     answer = send(PASSWORD)
     if answer["state"] != "done":
         raise RuntimeError(f"answer to the right password: {answer}")
-    shown("^Inbox$", 30)
+    shown("^Today$", 30)
+
+
+@step
+def menu():
+    """The app starts with today's tasks; the menu is one tap away and leads to the lists under "More"."""
+    open_app()
+    shown("^Overdue$")
+    tap("^Menu$")
+    shown("^Inbox$")
+    tap("^More$")
+    shown("^Upcoming$")
+    tap("^Filters$")
+    shown("^Errands$")
 
 
 @step
 def tick_off_and_undo():
     """A task ticked off leaves the list; "Undo" brings it back and the server never hears of it."""
     open_app()
-    tap("^Today$")
     shown("^Overdue$")
     tap("^Complete “Send invoice to Alex”$")
     # At once and without scrolling: the button is only there for a few seconds.
@@ -193,6 +228,38 @@ def change_task():
     shown("^Inbox$")
 
 
+@step
+def in_thirty_minutes():
+    """A task put off by half an hour has that time on the server."""
+    api.call("POST", "/tasks", {"title": "Call the garage"})
+    open_app("--es list INBOX")
+    tap("^Call the garage$")
+    tap("^Date$")
+    put_off("Call the garage", 30)
+
+
+def stored(option, value):
+    """Waits until a setting is in the app's file. Android writes it shortly after the tap, and open_app() kills the app."""
+    entry = f'name="{option}" value="{value}"'
+    wait_for(f"{entry} in the settings", lambda: entry in sh(f"run-as {PKG} cat shared_prefs/settings.xml 2>/dev/null || true"), 15)
+
+
+def content_top():
+    """Where the app begins on screen: 0 on Wear OS, below the status bar on plain Android."""
+    content = next(n for n in ET.fromstring(screens.ui_dump()).iter("node") if n.get("resource-id") == "android:id/content")
+    return int(re.findall(r"\d+", content.get("bounds"))[1])
+
+
+def put_off(title, minutes):
+    """Uses the quick choice on the date page; the server must have the time so many minutes from now."""
+    expected = dt.datetime.fromisoformat(sh("date +%FT%T").strip()) + dt.timedelta(minutes=minutes)
+    tap(f"^In {minutes} minutes$")
+    due = on_server(title, lambda t: (t.get("due") or {}).get("time"))["due"]
+    late = dt.datetime.fromisoformat(f"{due['date']}T{due['time']}") - expected
+    if abs(late) > dt.timedelta(minutes=2):
+        raise RuntimeError(f"expected about {expected}, stored {due}")
+
+
 def has_swipe():
     """Swiping back is the app's own gesture on Wear OS; plain Android has the back key instead."""
     return "android.hardware.type.watch" in sh("pm list features")
@@ -200,11 +267,18 @@ def has_swipe():
 
 @step
 def delete_task():
-    """"Undo" brings a deleted task back; without it, it is gone from the server too."""
+    """Deleting is under "More". "Undo" brings a deleted task back; without it, it is gone from the server too."""
     api.call("POST", "/tasks", {"title": "Old note"})
     for undo in (True, False):
         open_app("--es list INBOX")
         tap("^Old note$")
+        shown("^Date$")
+        # It used to be the last entry of the page.
+        screens.scroll_to_end(size())
+        shown("^More$")
+        if screens.node_bounds("^Delete$"):
+            raise RuntimeError("Delete is not under More")
+        tap("^More$")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
         if undo:
@@ -238,6 +312,23 @@ def focus_timer():
     tap("^Pomodoro$")
     shown("^Take a break$", 30)
     wait_for("the session on the server", lambda: phase() == "work", 30)
+    # The task stays readable on a small watch with a large font: at full height above the buttons.
+    small = {"name": "small, large font", "width": 384, "height": 384, "density": 320, "font": 1.3}
+    screens.set_display(small)
+    try:
+        open_app("--es focus 1")
+        shown("^Take a break$")
+        if bar := content_top():  # no watch has a status bar: the app gets the whole 384 px as there
+            screens.set_display({**small, "height": 384 + bar})
+            open_app("--es focus 1")
+        button, title = shown("^Take a break$"), shown("^Pick up the parcel$")
+        if title[3] > button[1] or title[3] - title[1] < 12 * 1.3 * 2:
+            raise RuntimeError(f"the task {title} is cut off by the buttons at {button}")
+    finally:
+        screens.reset_display()
+    open_app()
+    shown("^Today$")
+    tap("^Focus")  # the running session is on the start page and leads back to it
     x1, y1, x2, y2 = shown("^Stop$")
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
     wait_for("the end of the session on the server", lambda: phase() == "done", 30)
@@ -251,6 +342,59 @@ def filter_opens():
     open_app("--es route browse/FILTERS")
     tap("^Errands$")
     shown("^Pick up the parcel$", 30)
+
+
+@step
+def layout_options():
+    """The start page and the short menu and task page can be switched off, and that survives a restart."""
+    def switch(on):
+        open_app("--es route settings")
+        tap("^Layout and shortcuts$")
+        for label, option in options.items():
+            tap(f"^{label}$")
+            stored(option, str(on).lower())
+
+    api.call("POST", "/tasks", {"title": "Sort the photos"})
+    options = {"Start on Today": "startToday", "Group more lists": "compactMenu", "Simplify task details": "compactTask"}
+    switch(False)
+    try:
+        open_app()
+        shown("^Inbox$")
+        if screens.node_bounds("^Menu$"):
+            raise RuntimeError("the app still starts with Today")
+        tap("^Projects$")
+        open_app("--es list INBOX")
+        tap("^Sort the photos$")
+        tap("^Delete$")
+        x1, y1, x2, y2 = shown("^Bring back “Sort the photos”$")
+        sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+        shown("^Sort the photos$")
+    finally:
+        switch(True)
+    open_app()
+    shown("^Menu$")
+
+
+@step
+def behaviour_options():
+    """The minutes a task is put off by are the ones chosen in the settings."""
+    def choose(minutes):
+        open_app("--es route settings")
+        tap("^Times and privacy$")
+        tap("^Put off by$")
+        tap(f"^{minutes} minutes$")
+        stored("putOffMinutes", minutes)
+
+    choose(60)
+    try:
+        api.call("POST", "/tasks", {"title": "Call the bank"})
+        open_app("--es list INBOX")
+        tap("^Call the bank$")
+        tap("^Date$")
+        shown("^Speak$|^Type$")
+        put_off("Call the bank", 60)
+    finally:
+        choose(30)
 
 
 @step
@@ -292,17 +436,46 @@ def sign_out():
     wait_for("token still on the server", lambda: len(api.call("GET", "/tokens")["tokens"]) == tokens - 1, 20)
     if screens.stored_lists():
         raise RuntimeError("the lists are still stored on the watch")
+    token_choice_centred()
+
+
+def token_choice_centred():
+    """"Use an API token" has no surface of its own, so it has to stand in the middle between the row above and the
+    edge button."""
+    tap("^Sign in on watch$")
+    shown("^Password$")
+    screens.scroll_to_end(size())
+    screens.settled_bounds("^Use an API token$")
+    nodes = [(n.get("text"), n.get("clickable") == "true", tuple(map(int, re.findall(r"\d+", n.get("bounds")))))
+             for n in ET.fromstring(screens.ui_dump()).iter("node")]
+
+    def button(label):
+        """Bounds of the button around the last text [label]: "Sign in" is also the title of the page."""
+        x1, y1, x2, y2 = [b for text, _, b in nodes if text == label][-1]
+        return next(b for _, clickable, b in nodes if clickable and b[0] <= x1 and b[1] <= y1 and b[2] >= x2 and b[3] >= y2)
+
+    dp = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160
+    _, top, _, bottom = [b for text, _, b in nodes if text == "Use an API token"][-1]
+    off = ((top + bottom) - (button("Password")[3] + button("Sign in")[1])) / 2 / dp
+    if abs(off) > 3:
+        raise RuntimeError(f"'Use an API token' is {abs(off):.1f} dp too {'low' if off > 0 else 'high'}")
 
 
 @step
 def access_removed():
-    """A token removed on the server: the watch says so at the top of the menu, where it is seen without scrolling."""
+    """A token removed on the server: the watch says so at the top of the start page, where it is seen without scrolling,
+    and signing in again offers a code for the phone."""
     screens.sign_in(SERVER)
     for token in api.call("GET", "/tokens")["tokens"]:
         if token["name"].startswith("OpenTodoWear"):
             api.call("DELETE", f"/tokens/{token['id']}", {})  # a write with the session cookie needs a JSON body
     open_app()
     shown("^Sign in again$", 30)
+    sh("logcat -c")
+    tap("^Sign in again$")
+    tap("^Sign in on phone$")
+    wait_for("address of the page", code_address, 60)
+    shown("^Scan with phone$")
 
 
 @step
@@ -330,7 +503,7 @@ def encrypted_account():
     answers = phone(code("^Enter on phone$"), {"passphrase": "grüne Birnen"}, {"passphrase": "grüne Äpfel im Winter"})
     if [a["state"] for a in answers] != ["passphrase", "done"] or "wrong" not in answers[0].get("message", ""):
         raise RuntimeError(f"answers to a wrong and the right passphrase: {answers}")
-    shown("^Inbox$", 30)
+    shown("^Today$", 30)
     open_app("--es list TODAY")
     shown("^Call the lawyer$", 30)
     open_app("--es route browse/FILTERS")
@@ -380,7 +553,8 @@ def main():
             print(f"ok   {f.__name__} ({time.monotonic() - start:.0f} s)", flush=True)
         except Exception as e:  # noqa: BLE001 - reported, the next step starts afresh
             failed += 1
-            print(f"FAIL {f.__name__} ({time.monotonic() - start:.0f} s): {e}", flush=True)
+            front = sh("dumpsys activity activities | grep -m1 ResumedActivity || true").strip()
+            print(f"FAIL {f.__name__} ({time.monotonic() - start:.0f} s): {e}\n     in front: {front}", flush=True)
             with open(f"flow-fail-{f.__name__}.png", "wb") as image:
                 image.write(screens.screencap())
             if f is phone_sign_in:  # the others need an account

@@ -39,6 +39,10 @@ jobs:
           ./gradlew --console=plain assembleDebug
           python3 ci/release_check.py app/build/outputs/apk/debug/app-debug.apk \
             app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
+      # Rules that match nothing do not fail the build, the watch is just slow after every start.
+      - name: Release compiles the app's own code ahead of time
+        run: |
+          python3 ci/profile_check.py app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab
       - uses: actions/upload-artifact@v7
         with:
           name: opentodowear-release

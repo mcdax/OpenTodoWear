@@ -61,7 +61,7 @@ up again at a later start if it can be read then. A new task keeps the same
 Signing in as somebody else while changes are waiting asks first: the other account's folder is deleted once the new
 account is stored.
 
-Ticking off waits before it is sent, so "Undo" needs no request: seven seconds, or longer if the accessibility
+Ticking off waits before it is sent, so "Undo" needs no request: seven seconds unless set otherwise, or longer if the accessibility
 settings of the watch ask for more time.
 
 "Add task" sends the text to the server's own parser, so that dates, `#project`, `@label` and `p1` mean the same as
@@ -89,6 +89,18 @@ account shows the same one. The timer is computed from its start time; nothing r
 vibrates at the end of a phase, but only for sessions this watch changed last. The sound and alert settings of the web
 app are not used.
 
+## Baseline profile
+
+`app/src/main/baselineProfiles/baseline-prof.txt` makes Android compile the app's own code and the libraries it leans on
+most ahead of time instead of while the app is being used. The rules are written for the names before R8, which rewrites
+them. `ci/profile_check.py` checks in CI that the release contains the profile.
+
+Stores compile at installation; after installing over adb it happens later, while the watch is idle, or at once with
+these two commands (the first hands the app's profile to the system; without it, the second finds none and compiles
+nothing):
+`adb shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE de.mcdax.opentodowear/androidx.profileinstaller.ProfileInstallReceiver`
+`adb shell cmd package compile -m speed-profile -f de.mcdax.opentodowear`
+
 ## Build and test
 
 Unit tests cover the logic. `ci/` has the emulator tests:
@@ -102,4 +114,5 @@ Unit tests cover the logic. `ci/` has the emulator tests:
 | `screens_*.py`, `collage.py` | Selection, checks, collages and the comment of `/screens`. |
 | `create_avd.sh`, `boot_emulator.sh`, `emulator_clock.sh`, `avd_plan.py`, `warm_up_run.py` | Emulators and their caches. |
 | `release_check.py` | The release build contains none of the test hooks. |
+| `profile_check.py` | The release build tells Android what to compile ahead of time. |
 | `page_test.mjs` | The encryption of the sign-in page. |

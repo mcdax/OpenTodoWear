@@ -161,6 +161,22 @@ class EncryptedTest {
     }
 
     @Test
+    fun `the timer goes on without the name of its task when the key is gone`() = runTest {
+        val store = MemoryStore()
+        val repo = repository(SealedServer(), store = store)
+        repo.sync()
+        val task = repo.state.value.data.tasks.first()
+        repo.startFocus(task.id, FocusMode.COUNTDOWN, 10)
+        assertEquals(task.title, repo.focusView()!!.task!!.title)
+
+        val again = repository(SealedServer(), MemoryKeys(), store)
+        again.load()
+        assertTrue(again.state.value.locked)
+        assertEquals(task.id, again.focusView()!!.run.taskId)
+        assertNull(again.focusView()!!.task)
+    }
+
+    @Test
     fun `nothing is loaded or sent before the passphrase is there`() = runTest {
         val server = SealedServer().apply { keySet = keySet(accountKey, "grüne Äpfel", 9) }
         val keys = MemoryKeys()
@@ -284,7 +300,7 @@ class EncryptedTest {
         // Right after the task they are tried once more.
         repeat(2) { server.answers.add { ops -> Written(ops.filter { it.field in setOf("description", "deadline") }.associate { it.id to "limit_storage" }) } }
         repo.sync()
-        assertTrue("tried again by itself", repo.holding)
+        assertTrue("tried again by itself", repo.state.value.canSendLater)
         server.keySet = KeySet(createdAt = 6)
         val before = server.written.size
         repo.sync()

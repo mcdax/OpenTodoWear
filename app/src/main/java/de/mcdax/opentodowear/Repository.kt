@@ -20,7 +20,9 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.IOException
+import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
@@ -31,6 +33,19 @@ enum class Problem { OFFLINE, SERVER, SIGNED_OUT }
 
 /** A task just ticked off or [deleted], while it can still be taken back. */
 data class Undo(val opIds: List<String>, val title: String, val taskId: String, val deleted: Boolean = false)
+
+internal enum class SyncStatus { SYNCING, SIGNED_OUT, LOCKED, PENDING, OFFLINE, SERVER, LOADING, CURRENT }
+
+internal fun syncStatus(state: AppState): SyncStatus = when {
+    state.problem == Problem.SIGNED_OUT -> SyncStatus.SIGNED_OUT
+    state.halted -> SyncStatus.LOCKED
+    state.syncing -> SyncStatus.SYNCING
+    state.pending > 0 -> SyncStatus.PENDING
+    state.problem == Problem.OFFLINE -> SyncStatus.OFFLINE
+    state.problem == Problem.SERVER -> SyncStatus.SERVER
+    state.data.syncedAt == 0L -> SyncStatus.LOADING
+    else -> SyncStatus.CURRENT
+}
 
 data class AppState(
     /** What the user sees: the server's last answer with the watch's own changes on top. */
@@ -58,6 +73,9 @@ data class AppState(
 ) {
     /** An encrypted account whose passphrase the watch needs first. */
     val locked: Boolean get() = data.encrypted && !hasKey
+
+    /** Changes wait, and another try may get them to the server without the user's help. */
+    val canSendLater: Boolean get() = pending > 0 && problem != Problem.SIGNED_OUT && !halted
 
     /** Syncing leads nowhere before the user has done something. */
     val halted: Boolean get() = locked || encryptionOff
@@ -132,10 +150,10 @@ class Repository(
     private val mutable = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = mutable
 
-    /** Something was refused for now and waits for a later sync, although the last one worked. */
-    val holding: Boolean get() = heldIds.isNotEmpty()
-
     fun now(): Clock = clockAt(FixedTime.on(clock(), zone()), zone(), base.prefs.dayStart)
+
+    /** The moment itself, unlike the local time in [now] also in the hour that a clock change repeats. */
+    fun instant(): ZonedDateTime = Instant.ofEpochMilli(FixedTime.on(clock(), zone())).atZone(zone())
 
     /** Reads the files; everything else waits for it. */
     suspend fun load() = stateLock.withLock {
@@ -348,7 +366,11 @@ class Repository(
     fun serverNow(): Long = clock() + base.serverOffset
 
     /** The focus session as it is right now, on whatever device it was started. */
-    fun focusView(): FocusView? = mutable.value.data.focusView(serverNow(), device)
+    fun focusView(): FocusView? {
+        val state = mutable.value
+        val view = state.data.focusView(serverNow(), device) ?: return null
+        return if (state.locked) view.copy(task = null) else view
+    }
 
     /** Starts the timer on a task. An open-ended session that is under way goes on with it instead. */
     suspend fun startFocus(taskId: String, mode: FocusMode, minutes: Int? = null) = focus { run, now, prefs ->
@@ -1031,7 +1053,7 @@ internal fun problemOf(e: Throwable): Problem = when {
 
 /** A task about to be added, with the names of labels that do not exist yet. */
 @kotlinx.serialization.Serializable
-data class Draft(val task: Task, val newLabels: List<String> = emptyList())
+data class Draft(val task: Task, val newLabels: List<String> = emptyList(), val reminderAsText: Boolean = false)
 
 /** A new task from what the server read in [line]; [defaults] are the fields the list it was added to asks for. */
 internal fun draft(line: String, parsed: Parsed, defaults: Task): Draft {
@@ -1061,7 +1083,7 @@ internal fun draft(line: String, parsed: Parsed, defaults: Task): Draft {
         sectionId = defaults.sectionId.takeUnless { otherProject },
         labels = (defaults.labels + f.labels.mapNotNull { it.id }).distinct(),
     )
-    return Draft(task, f.labels.filter { it.id == null }.map { it.name }.distinct())
+    return Draft(task, f.labels.filter { it.id == null }.map { it.name }.distinct(), f.reminders.isNotEmpty() || f.reminderInTitle)
 }
 
 /** Fields a new task takes over from the list it is added to. */

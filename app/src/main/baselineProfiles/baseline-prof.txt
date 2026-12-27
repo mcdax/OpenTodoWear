@@ -1,0 +1,17 @@
+# Baseline profile: what Android compiles ahead of time when it installs the app.
+#
+# Everything else is interpreted after a start and compiled while the user is already scrolling, which is slow on a
+# watch. The libraries ship their own profiles, but those cover only what their authors measured. So the rules here take
+# in all of the app's own code and those libraries that draw, navigate and read the stored tasks as a whole.
+#
+# H = hot, P = after the start, L alone = the class itself; `**` matches every class and method. R8 renames the rules
+# along with the code. ci/profile_check.py checks that they made it into the release.
+HPLde/mcdax/opentodowear/**->**(**)**
+Lde/mcdax/opentodowear/**;
+HPLandroidx/collection/**->**(**)**
+HPLandroidx/compose/runtime/**->**(**)**
+HPLandroidx/navigation/**->**(**)**
+HPLandroidx/navigationevent/**->**(**)**
+HPLandroidx/wear/compose/**->**(**)**
+HPLkotlinx/coroutines/**->**(**)**
+HPLkotlinx/serialization/**->**(**)**

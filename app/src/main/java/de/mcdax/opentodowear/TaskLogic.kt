@@ -61,12 +61,14 @@ internal fun Due.moment(zone: ZoneId): Moment? {
 }
 
 /** This date on another [day] of the watch's calendar; its time stays the same instant of the day in its own zone. */
-internal fun Due.on(day: LocalDate, zone: ZoneId): Due {
-    val from = tz?.let { runCatching { ZoneId.of(it) }.getOrNull() }
-    val at = moment(zone)?.time
-    if (from == null || at == null) return copy(date = day.toString())
-    val there = ZonedDateTime.of(day, at, zone).withZoneSameInstant(from)
-    return copy(date = there.toLocalDate().toString(), time = there.toLocalTime().toString())
+internal fun Due.on(day: LocalDate, zone: ZoneId): Due = moment(zone)?.time?.let { at(day, it, zone) } ?: copy(date = day.toString())
+
+/** [day] and [time] as read off the watch. An appointment fixed to a time zone stays in it, so it moves for nobody else. */
+internal fun Due?.at(day: LocalDate, time: LocalTime, zone: ZoneId): Due {
+    val tz = this?.takeIf { it.time != null }?.tz
+    val from = tz?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: return Due(day.toString(), time.toString(), tz)
+    val there = ZonedDateTime.of(day, time, zone).withZoneSameInstant(from)
+    return Due(there.toLocalDate().toString(), there.toLocalTime().toString(), tz)
 }
 
 /**
@@ -263,6 +265,14 @@ internal fun overdue(moment: Moment, clock: Clock): Boolean =
     moment.date < clock.today ||
         (moment.date == clock.now.toLocalDate() && moment.time != null && moment.time < clock.now.toLocalTime())
 
+/** Too late in the sense of "Today", where a plan for today counts more than a deadline that has passed. */
+internal fun Task.late(clock: Clock): Boolean {
+    val planned = planned(clock)
+    if (planned != null && overdue(planned, clock)) return true
+    val deadline = parseDate(deadline) ?: return false
+    return deadline < clock.today && planned?.date != clock.today
+}
+
 /** Projects in tree order with their depth, archived ones and everything below them left out. */
 internal fun projectTree(projects: List<Project>): List<Pair<Project, Int>> {
     val archived = projects.filter { it.archived }.mapTo(HashSet()) { it.id }
@@ -306,7 +316,7 @@ internal fun favourites(s: Snapshot): List<ListRef> {
 internal const val DASHBOARD = "dashboard"
 
 /** Tasks on a tile. */
-internal const val TILE_TASKS = 3
+internal const val TILE_TASKS = 2
 
 /** What the tiles and complications show. */
 data class Progress(
@@ -436,4 +446,19 @@ internal fun plainText(markdown: String): String = markdown.trim().lines().joinT
         .replace(Regex("!?\\[([^\\]]*)]\\([^)]*\\)"), "$1")
         .replace(Regex("(\\*\\*|__|~~|`)(?=\\S)(.+?)(?<=\\S)\\1"), "$2")
         .replace(Regex("(?<![*\\w])\\*(?=\\S)([^*]+?)(?<=\\S)\\*(?![*\\w])"), "$1")
+}
+
+
+/** A dictated date without a time moves an existing appointment without changing its local time. */
+internal fun keepTimeOnDateOnly(parsed: Due, previous: Due?, zone: ZoneId): Due =
+    if (parsed.time != null || previous == null) parsed
+    else parseDate(parsed.date)?.let { previous.on(it, zone) } ?: parsed
+
+
+/** Add elapsed time, not wall-clock time, so moving across midnight or a clock change still works. */
+internal fun dueIn(minutes: Int, now: ZonedDateTime): Due {
+    val local = now.plusMinutes(minutes.toLong())
+    // In the second of two equal hours the local time alone would mean the first.
+    val at = if (local == local.withEarlierOffsetAtOverlap()) local else local.withZoneSameInstant(ZoneId.of("UTC"))
+    return Due(at.toLocalDate().toString(), at.toLocalTime().withSecond(0).withNano(0).toString(), at.zone.id)
 }
