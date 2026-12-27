@@ -839,6 +839,11 @@ class Repository(
             }
             val next = op ?: return true
             try {
+                if (next is Op.Write && base.movedReminders.any { next.reminds(it) }) {
+                    // Gives it a new stamp once everything is read.
+                    pullChanges()
+                    continue
+                }
                 if (!safe && next.hasText && !mayGoOn(backend.me())) return false
                 safe = false
                 try {
@@ -949,12 +954,6 @@ class Repository(
             op = merged(op) ?: throw e
         }
         val new = version
-        if (op.movesReminders && ops.any { it is Op.Write && it.reminds(op.taskId) }) try {
-            // Tells the stamp the server has given the reminders it moved, see [restamp].
-            pullChanges()
-        } catch (e: ApiError) {
-            log("Changes not read", e)
-        }
         change(saveBase = true) {
             base = overlay(base, listOf(op), zone())
             ops = ops.filterNot { it.opId == op.opId }
@@ -965,7 +964,8 @@ class Repository(
                     if (it is Op.Patch && it.taskId == op.taskId && it.task.bodyVersion == first.task.bodyVersion) it.copy(task = it.task.copy(bodyVersion = new)) else it
                 }
             }
-            if (op.movesReminders) restamp(op.taskId)
+            if (op.movesReminders && base.reminders.any { it.taskId == op.taskId })
+                base = base.copy(movedReminders = base.movedReminders + op.taskId)
         }
     }
 
@@ -981,17 +981,17 @@ class Repository(
     }
 
     /**
-     * The server has just moved the reminders of the task along with its date. Those changed on the watch after that
-     * have an older stamp and would lose; only within [change].
+     * The server has moved the reminders of [Snapshot.movedReminders] along with a new date. Those changed on the watch after
+     * that have an older stamp and would lose, so they get a later one than anything on the server; only within [change].
      */
-    private fun restamp(taskId: String) {
-        // Differences this small between the clocks are not known, see [serverOffset].
-        var ts = maxOf(serverNow() + 3_000, base.lastStamp)
+    private fun restamp() {
+        var ts = maxOf(serverNow(), base.lastStamp)
         ops = ops.map { op ->
-            if (op !is Op.Write || !op.reminds(taskId)) return@map op
+            if (op !is Op.Write || base.movedReminders.none { op.reminds(it) }) return@map op
             ts = maxOf(ts + 1, op.changes.maxOf { it.ts })
             op.copy(changes = op.changes.map { it.copy(ts = ts) })
         }
+        base = base.copy(movedReminders = emptySet())
     }
 
     /**
@@ -1299,6 +1299,7 @@ class Repository(
             change(saveBase = true) {
                 base = page.ops.fold(base, Snapshot::with).seen(page.serverTime, page.newest)
                     .copy(cursor = page.cursor, generation = page.generation, shared = page.shared ?: base.shared)
+                if (!page.hasMore && base.movedReminders.isNotEmpty()) restamp()
             }
             if (!page.hasMore) return true
         }

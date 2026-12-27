@@ -193,7 +193,8 @@ internal fun Snapshot.offByClockChange(now: Long, zone: ZoneId): List<Pair<Strin
     val byId = tasks.associateBy { it.id }
     return reminders.mapNotNull { r ->
         val task = byId[r.taskId] ?: return@mapNotNull null
-        if (r.kind == ABSOLUTE || r.atPlace || (r.fireAt ?: 0) <= now) return@mapNotNull null
+        // One that came too early and was answered stays answered.
+        if (r.kind == ABSOLUTE || r.atPlace || (r.fireAt ?: 0) <= now && r.dismissedAt != null) return@mapNotNull null
         // One that is over by the right time has been put off by the user.
         val right = r.dueAt(task, zone)?.takeIf { it > now && it != r.fireAt } ?: return@mapNotNull null
         (r.id to right).takeIf { offsets.any { r.fireAt == r.dueAt(task, it) } }

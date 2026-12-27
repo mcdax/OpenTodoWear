@@ -51,6 +51,12 @@ class RemindersTest {
         assertEquals(listOf("d" to at("2026-04-02")), off(Reminder("d", "t", DEADLINE, 0, at("2026-04-02", "10:00"))))
         // The clock has changed by now, but the server has not reckoned again.
         assertEquals(listOf("r" to at("2026-04-01", "12:00")), snapshot(beyond, timed).offByClockChange(at("2026-03-30"), zone))
+        // Reckoned in summer for a day in winter: it came an hour early.
+        val winter = Task("t", due = Due("2026-10-26", "12:00"))
+        val early = Reminder("r", "t", RELATIVE, 0, at("2026-10-26", "11:00"))
+        val soon = at("2026-10-26", "11:15")
+        assertEquals(listOf("r" to at("2026-10-26", "12:00")), snapshot(winter, early).offByClockChange(soon, zone))
+        assertEquals("answered", emptyList<Any>(), snapshot(winter, early.copy(dismissedAt = soon)).offByClockChange(soon, zone))
         assertEquals("put off by an hour", emptyList<Any>(), snapshot(beyond, timed).offByClockChange(at("2026-04-01", "12:00"), zone))
         assertEquals("right already", emptyList<Any>(), off(timed.copy(fireAt = at("2026-04-01", "12:00"))))
         assertEquals("put off by the user", emptyList<Any>(), off(timed.copy(fireAt = at("2026-04-01", "12:10"))))

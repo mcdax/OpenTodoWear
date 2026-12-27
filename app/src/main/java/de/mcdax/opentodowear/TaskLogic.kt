@@ -409,13 +409,21 @@ internal fun mergeText(before: String, mine: String, theirs: String): String {
         merged += when {
             a == was || a == b -> b
             b == was -> a
-            was.isEmpty() -> b + a
+            // Line by line where the lines were only changed.
+            was.size == a.size && was.size == b.size -> was.indices.flatMap { n ->
+                when {
+                    a[n] == was[n] || a[n] == b[n] -> listOf(b[n])
+                    b[n] == was[n] -> listOf(a[n])
+                    else -> listOf(b[n], a[n])
+                }
+            }
+            was.isEmpty() -> together(b, a)
             // Only added to on one side: that goes next to what became of the lines on the other.
             b.take(was.size) == was -> a + b.drop(was.size)
             a.take(was.size) == was -> b + a.drop(was.size)
             b.takeLast(was.size) == was -> b.dropLast(was.size) + a
             a.takeLast(was.size) == was -> a.dropLast(was.size) + b
-            else -> b + a
+            else -> together(b, a)
         }
         if (next == old.size) break
         merged += old[next]
@@ -425,6 +433,10 @@ internal fun mergeText(before: String, mine: String, theirs: String): String {
     }
     return merged.joinToString("\n")
 }
+
+/** One after the other, but what both start with only once. */
+private fun together(first: List<String>, second: List<String>): List<String> =
+    first + second.drop(first.zip(second).takeWhile { (x, y) -> x == y }.size)
 
 /** Where each line of [old] is in [new], -1 if it is gone: as many as possible, in the same order. */
 private fun sameLines(old: List<String>, new: List<String>): IntArray {

@@ -205,6 +205,8 @@ data class Snapshot(
     val serverOffset: Long = 0,
     /** The latest time stamp seen or used; the next one is greater. */
     val lastStamp: Long = 0,
+    /** Tasks whose reminders the server has moved with a new date, with a stamp the watch has not read yet. */
+    val movedReminders: Set<String> = emptySet(),
     val refused: List<Refused> = emptyList(),
     /** Provisional ids of tasks added on the watch and the server's ids for them; screens may still hold the former. */
     val moved: Map<String, String> = emptyMap(),

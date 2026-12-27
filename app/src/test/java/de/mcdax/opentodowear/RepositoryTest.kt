@@ -984,6 +984,33 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a new date is not sent again if the server cannot be asked for its stamp`() = runTest {
+        var broken: Exception? = null
+        val server = object : Server(listOf(meeting)) {
+            override suspend fun changes(device: String, cursor: Long): Changes { broken?.let { throw it }; return super.changes(device, cursor) }
+        }
+        server.reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+        server.time = { start + currentTime + 30_000 }
+        val store = MemoryStore()
+        val repo = repository(server, store, nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+        repo.changeReminder("m", "r", Reminder(offset = -60))
+        server.fail = null
+        for (e in listOf(IOException("lost"), ApiError(503, "", ""))) {
+            broken = e
+            repo.sync()
+            assertEquals(1, server.calls.size)
+            assertEquals(at("13:30"), server.reminders.single().fireAt)
+        }
+        broken = null
+        assertTrue(repository(server, store, nothingInBackground).sync())
+        assertEquals(1, server.calls.size)
+        assertEquals(at("13:00"), server.reminders.single().fireAt)
+    }
+
+    @Test
     fun `a reminder waits for the new date it was changed for`() = runTest {
         val server = Server(listOf(meeting)).apply {
             reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
@@ -1298,6 +1325,8 @@ class RepositoryTest {
         assertEquals("c", mergeText("a\nb", "", "a\nb\nc"))
         assertEquals("added above", "new\nb", mergeText("a", "b", "new\na"))
         assertEquals("added to here, changed there", "b\nnew", mergeText("a", "a\nnew", "b"))
+        assertEquals("one line each", "Room 2\n11:00", mergeText("Room 1\n10:00", "Room 2\n10:00", "Room 1\n11:00"))
+        assertEquals("sent before, answer lost", "a\nb\nc", mergeText("a", "a\nb", "a\nb\nc"))
         assertEquals("another order", "b\nc\na", mergeText("a\nb", "b\na", "a\nb\nc"))
         assertEquals("the same line twice", "a\nb\na", mergeText("a", "a\na", "a\nb"))
         assertEquals("one place changed by both", "x\ntheirs\nmine\ny", mergeText("x\nold\ny", "x\nmine\ny", "x\ntheirs\ny"))
