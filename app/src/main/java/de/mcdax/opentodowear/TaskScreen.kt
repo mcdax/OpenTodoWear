@@ -25,9 +25,9 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.launch
 
-private enum class Editor { DATE, DEADLINE, PRIORITY, FOCUS_FULL }
+private enum class Editor { DATE, DEADLINE, PRIORITY, REMINDERS, NAME, DESCRIPTION, PROJECT, LABELS, FOCUS_FULL }
 
-/** One task: read it, move it, tick it off, split it, delete it. */
+/** One task: read it, change it, tick it off, split it, delete it. */
 @Composable
 internal fun TaskScreen(
     repo: Repository,
@@ -37,6 +37,7 @@ internal fun TaskScreen(
     compact: Boolean,
     onTask: (String) -> Unit,
     onFocus: (running: Boolean) -> Unit,
+    onComments: (String) -> Unit,
     onAddSubtask: (String) -> Unit,
     onGone: () -> Unit,
 ) {
@@ -77,6 +78,16 @@ internal fun TaskScreen(
     val more = stringResource(R.string.more)
     var showMore by rememberSaveable { mutableStateOf(false) }
     val delete = stringResource(R.string.delete)
+    val reminders = remember(data.reminders, taskId) { data.remindersOf(taskId) }
+    val remindersTitle = stringResource(R.string.reminders)
+    val commentsTitle = stringResource(R.string.comments)
+    // Only known once they were opened.
+    val comments = if (taskId in data.commentsOf) data.comments.count { it.taskId == taskId } else 0
+    val name = stringResource(R.string.name)
+    val description = stringResource(R.string.description)
+    val projectTitle = stringResource(R.string.project)
+    val labelsTitle = stringResource(R.string.labels)
+    val projects = remember(data, task) { data.projectsFor(task) }
 
     // A repeating task comes back with its next date; this screen is about the one just done.
     fun finish(change: suspend () -> Unit) {
@@ -111,6 +122,7 @@ internal fun TaskScreen(
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
         }
+        button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { editor = Editor.REMINDERS }
         button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
             scope.launch {
                 repo.saved {
@@ -128,6 +140,7 @@ internal fun TaskScreen(
                 )
             }
         }
+        button(commentsTitle, icon = R.drawable.ic_comment, value = comments.takeIf { it > 0 }?.toString()) { onComments(taskId) }
         if (subtasks.isNotEmpty()) {
             heading(subtasksTitle, "subtasks")
             subtasks.forEach { row ->
@@ -137,8 +150,18 @@ internal fun TaskScreen(
             }
         }
         button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
-        // Last, where nobody gets by accident; "Undo" brings it back.
         if (compact && !showMore) button(more, icon = R.drawable.ic_more) { showMore = true }
+        if (!compact || showMore) {
+            // What this watch cannot read it must not overwrite either.
+            if (task.title != UNREADABLE) button(name, icon = R.drawable.ic_edit, value = task.title) { editor = Editor.NAME }
+            if (task.description != UNREADABLE) button(description, key = "edit description", icon = R.drawable.ic_notes, value = plainText(task.description).ifBlank { none }) { editor = Editor.DESCRIPTION }
+            if (projects.isNotEmpty()) button(
+                projectTitle, icon = if (project == null) R.drawable.ic_inbox else R.drawable.ic_project,
+                iconColor = if (project == null) InboxColor else listColor(project.color), value = project?.name ?: inbox,
+            ) { editor = Editor.PROJECT }
+            if (data.labels.isNotEmpty()) button(labelsTitle, icon = R.drawable.ic_label, value = labels.joinToString(", ").ifEmpty { none }) { editor = Editor.LABELS }
+        }
+        // Last, where nobody gets by accident; "Undo" brings it back.
         if (!compact || showMore) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { finish { repo.delete(taskId) } }
     }
 
@@ -158,5 +181,20 @@ internal fun TaskScreen(
     )
     PriorityDialog(editor == Editor.PRIORITY, { editor = null }, task.priority) { p ->
         repo.launch { repo.edit(taskId, setOf(Field.PRIORITY)) { it.copy(priority = p) } }
+    }
+    RemindersDialog(
+        editor == Editor.REMINDERS, { editor = null }, repo, clock, task, reminders,
+        onChange = { id, new -> repo.launch { if (id == null) repo.addReminder(taskId, new) else repo.changeReminder(taskId, id, new) } },
+        onDelete = { id -> repo.launch { repo.deleteReminder(id) } },
+    )
+    TextDialog(editor == Editor.NAME, { editor = null }, name, task.title, required = true) { t ->
+        if (t != task.title) repo.launch { repo.edit(taskId, setOf(Field.TITLE)) { it.copy(title = t) } }
+    }
+    TextDialog(editor == Editor.DESCRIPTION, { editor = null }, description, task.description, required = false) { t ->
+        if (t != task.description) repo.launch { repo.edit(taskId, setOf(Field.DESCRIPTION)) { it.copy(description = t) } }
+    }
+    ProjectDialog(editor == Editor.PROJECT, { editor = null }, projects, task.projectId) { p -> repo.launch { repo.move(taskId, p) } }
+    LabelsDialog(editor == Editor.LABELS, { editor = null }, data.labels, task.labels) { added, removed ->
+        repo.launch { repo.edit(taskId, setOf(Field.LABELS)) { it.copy(labels = (it.labels - removed.toSet() + added).distinct()) } }
     }
 }

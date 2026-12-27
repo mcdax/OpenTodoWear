@@ -63,6 +63,7 @@ internal object Routes {
     fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
     fun browse(what: Browse) = "browse/$what"
     fun task(id: String) = "task/${Uri.encode(id)}"
+    fun comments(id: String) = "comments/${Uri.encode(id)}"
     fun add(ref: ListRef, parent: String? = null, line: String? = null, dictate: Boolean = false) =
         "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}&dictate=${if (dictate) 1 else 0}"
 }
@@ -139,6 +140,14 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
             nav.navigate(route)
         }
         open.value = null
+    }
+    // Reminders set elsewhere would otherwise go by unnoticed. Asked once; later only when one is set on the watch.
+    val askPermission = rememberReminderPermission(repo)
+    val reminds = settings.reminders && state.data.reminders.any { !it.atPlace }
+    LaunchedEffect(reminds) {
+        if (!reminds || session.settings.askedToNotify) return@LaunchedEffect
+        session.settings.askedToNotify = true
+        askPermission()
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalUndoRoom provides if (state.undo != null) 40.dp else 0.dp) { AppNav(nav, session, repo, current) }
@@ -218,9 +227,15 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
                 compact = settings.compactTask,
                 onTask = ::openTask,
                 onFocus = { running -> nav.navigate(if (running) Routes.FOCUS else Routes.startFocus(entry.arguments?.getString("id").orEmpty())) },
+                onComments = { nav.navigate(Routes.comments(it)) },
                 onAddSubtask = { nav.navigate(Routes.add(ListRef(ListKind.INBOX), parent = it)) },
                 onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
             )
+        }
+        composable("comments/{id}") { entry ->
+            CommentsScreen(repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState()) {
+                if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+            }
         }
         composable("add/{kind}?id={id}&parent={parent}&line={line}&dictate={dictate}") { entry ->
             val parent = entry.arguments?.getString("parent")?.takeIf { it.isNotEmpty() }

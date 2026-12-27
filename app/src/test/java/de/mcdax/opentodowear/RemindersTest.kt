@@ -138,4 +138,27 @@ class RemindersTest {
         assertEquals("Call !10m" to true, dateless.task.description to dateless.reminderAsText)
         assertTrue(dateless.reminders.isEmpty())
     }
+
+    @Test
+    fun `offers what is still to come and not set yet`() {
+        val clock = Clock(LocalDate.parse("2026-12-01"), LocalDateTime.parse("2026-12-01T08:20"), zone)
+        val now = at("2026-12-01", "08:20")
+        fun offered(task: Task, current: Reminder? = null, others: List<Reminder> = emptyList()) =
+            reminderChoices(task, current, others, now, clock).map { "${it.kind} ${it.offset}" }
+        assertEquals(listOf("relative 0", "relative -10", "relative -30"), offered(task))
+        assertEquals("set already", listOf("relative -10", "relative -30"), offered(task, others = listOf(reminder)))
+        assertEquals("the one to change stays", listOf("relative -45", "relative 0", "relative -10", "relative -30"), offered(task, reminder.copy(offset = -45)))
+        assertEquals("over, but still the one", listOf("relative -60", "relative 0", "relative -10", "relative -30"), offered(task, reminder.copy(offset = -60)))
+        assertEquals("a fixed time is chosen elsewhere", 3, offered(task, Reminder(kind = ABSOLUTE, fireAt = 5)).size)
+        assertEquals(listOf("deadline 0", "deadline -1440"), offered(Task("t", deadline = "2026-12-03")))
+        assertEquals(emptyList<String>(), offered(Task("t")))
+        assertEquals("on the next date", 5, offered(task.copy(due = Due("2026-11-30", "09:00"), recurrence = "every day")).size)
+    }
+
+    @Test
+    fun `tasks stay on their side of a shared project`() {
+        val data = Snapshot(projects = listOf(Project("own"), Project("team")), shared = setOf("team"))
+        assertEquals(listOf("own"), data.projectsFor(Task("t")).map { it.id })
+        assertEquals(emptyList<Project>(), data.projectsFor(Task("t", projectId = "team")))
+    }
 }

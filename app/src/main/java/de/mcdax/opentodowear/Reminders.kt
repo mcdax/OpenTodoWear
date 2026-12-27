@@ -192,7 +192,12 @@ internal fun Stamper.addReminder(task: Task, new: Reminder, zone: ZoneId): Strin
     return id
 }
 
-internal fun Stamper.changeReminder(task: Task, id: String, new: Reminder, zone: ZoneId) = times(id, new.copy(fireAt = new.dueAt(task, zone)))
+internal fun Stamper.changeReminder(task: Task, id: String, new: Reminder, zone: ZoneId) {
+    val at = new.dueAt(task, zone)
+    times(id, new.copy(fireAt = at))
+    // Over already: nobody wants to be told now, neither here nor by the server.
+    if (at != null && at <= ts) set(REMINDER, id, "dismissed_at", JsonPrimitive(ts))
+}
 
 private fun Stamper.times(id: String, new: Reminder) {
     set(REMINDER, id, "kind", new.kind)

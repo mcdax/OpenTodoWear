@@ -27,6 +27,10 @@ import java.time.temporal.TemporalAdjusters
  * Full-screen choices for one field of a task, for a new task and an existing one alike.
  */
 
+/** The projects a task may be moved to: the server keeps a shared project's tasks in it, and others out. */
+internal fun Snapshot.projectsFor(task: Task): List<Project> =
+    if (task.projectId in shared) emptyList() else projects.filter { it.id !in shared }
+
 /** A chosen date. [recurrence]: null leaves a repetition as it is. */
 internal data class DateChoice(val due: Due?, val recurrence: String? = null)
 
@@ -169,18 +173,44 @@ internal fun PriorityDialog(visible: Boolean, onDismiss: () -> Unit, current: In
 }
 
 @Composable
-internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, data: Snapshot, current: String?, onChoice: (String?) -> Unit) {
+internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, projects: List<Project>, current: String?, onChoice: (String?) -> Unit) {
     val title = stringResource(R.string.project)
     val inbox = stringResource(R.string.inbox)
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         Page {
             title(title)
             button(inbox, key = "none", icon = R.drawable.ic_inbox, iconColor = InboxColor, selected = current == null) { onChoice(null); onDismiss() }
-            projectTree(data.projects).forEach { (project, _) ->
+            projectTree(projects).forEach { (project, _) ->
                 button(
                     project.name, key = project.id, icon = R.drawable.ic_project, iconColor = listColor(project.color),
                     selected = project.id == current,
                 ) { onChoice(project.id); onDismiss() }
+            }
+        }
+    }
+}
+
+/** Any number of the account's [labels]; [onChoice] gets those that were added and taken away once the page is left. */
+@Composable
+internal fun LabelsDialog(visible: Boolean, onDismiss: () -> Unit, labels: List<Label>, current: List<String>, onChoice: (added: List<String>, removed: List<String>) -> Unit) {
+    val title = stringResource(R.string.labels)
+    val ok = stringResource(R.string.ok)
+    var chosen by rememberSaveable(visible) { mutableStateOf(current) }
+    fun close() {
+        val added = chosen - current.toSet()
+        val removed = current - chosen.toSet()
+        if (added.isNotEmpty() || removed.isNotEmpty()) onChoice(added, removed)
+        onDismiss()
+    }
+    Dialog(visible = visible, onDismissRequest = ::close) {
+        val list = rememberTransformingLazyColumnState()
+        Page(list, edge = { EdgeAction(ok, R.drawable.ic_check) { close() } }) {
+            title(title)
+            labels.forEach { label ->
+                val on = label.id in chosen
+                button(label.name, key = label.id, icon = R.drawable.ic_label, iconColor = listColor(label.color), selected = on) {
+                    chosen = if (on) chosen - label.id else chosen + label.id
+                }
             }
         }
     }

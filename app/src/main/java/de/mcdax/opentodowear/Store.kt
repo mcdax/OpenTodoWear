@@ -231,6 +231,7 @@ data class Settings(
     val putOffMinutes: Int = 30,
     val syncMinutes: Int = 30,
     val titleInNotification: Boolean = true,
+    val reminders: Boolean = true,
 )
 
 class SettingsStore private constructor(context: Context) {
@@ -251,9 +252,15 @@ class SettingsStore private constructor(context: Context) {
             putOffMinutes = prefs.getInt("putOffMinutes", 30),
             syncMinutes = prefs.getInt("syncMinutes", 30),
             titleInNotification = prefs.getBoolean("titleInNotification", true),
+            reminders = prefs.getBoolean("reminders", true),
         )
     )
     val flow: StateFlow<Settings> = state
+
+    /** Whether the app has asked by itself to show notifications; it does so only once. */
+    var askedToNotify: Boolean
+        get() = prefs.getBoolean("askedToNotify", false)
+        set(value) = prefs.edit().putBoolean("askedToNotify", value).apply()
 
     fun update(change: (Settings) -> Settings) {
         val s = change(state.value)
@@ -273,6 +280,7 @@ class SettingsStore private constructor(context: Context) {
             .putInt("putOffMinutes", s.putOffMinutes)
             .putInt("syncMinutes", s.syncMinutes)
             .putBoolean("titleInNotification", s.titleInNotification)
+            .putBoolean("reminders", s.reminders)
             .apply()
     }
 

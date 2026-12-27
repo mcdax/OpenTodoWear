@@ -96,7 +96,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** An update of the app or a changed clock moves the start of the next day; the timer's alarm is gone after a restart. */
+/** An update of the app or a changed clock moves the start of the next day; the alarms of timer and reminders are gone after a restart. */
 class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in setOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) return
@@ -109,6 +109,7 @@ class ScheduleReceiver : BroadcastReceiver() {
                 // How far the clock is from the server's has changed with it.
                 if (intent.action == Intent.ACTION_TIME_CHANGED) repo.syncSoon()
                 FocusAlarm.update(context, repo)
+                ReminderAlarm.update(context, repo)
                 BackgroundSync.schedule(context)
                 Surfaces.update(context)
             } finally {

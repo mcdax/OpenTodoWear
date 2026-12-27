@@ -2,6 +2,7 @@ package de.mcdax.opentodowear
 
 import android.content.Context
 import android.text.format.DateFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -38,6 +39,30 @@ internal class Texts(private val context: Context) {
 
     fun moment(moment: Moment, today: LocalDate): String =
         listOfNotNull(day(moment.date, today), moment.time?.let(::time)).joinToString(" ")
+
+    /** A moment in epoch ms. */
+    fun moment(at: Long, clock: Clock): String =
+        Instant.ofEpochMilli(at).atZone(clock.zone).toLocalDateTime().let { moment(Moment(it.toLocalDate(), it.toLocalTime()), clock.today) }
+
+    /** What a reminder of [task] depends on: "30 min before". */
+    fun reminder(reminder: Reminder, task: Task): String {
+        val offset = reminder.offset ?: 0
+        val deadline = reminder.kind == DEADLINE
+        return when {
+            reminder.atPlace -> context.getString(R.string.reminder_place)
+            reminder.kind == ABSOLUTE -> context.getString(R.string.reminder_fixed)
+            offset < 0 -> context.getString(if (deadline) R.string.reminder_before_deadline else R.string.reminder_before, span(-offset))
+            offset > 0 -> context.getString(if (deadline) R.string.reminder_after_deadline else R.string.reminder_after, span(offset))
+            deadline -> context.getString(R.string.reminder_deadline)
+            else -> context.getString(if (task.due?.time != null) R.string.reminder_at_time else R.string.reminder_on_day)
+        }
+    }
+
+    private fun span(minutes: Int): String = when {
+        minutes % (24 * 60) == 0 -> (minutes / (24 * 60)).let { context.resources.getQuantityString(R.plurals.n_days, it, it) }
+        minutes % 60 == 0 -> (minutes / 60).let { context.resources.getQuantityString(R.plurals.n_hours, it, it) }
+        else -> context.getString(R.string.minutes, minutes)
+    }
 
     fun title(ref: ListRef, data: Snapshot): String = when (ref.kind) {
         ListKind.TODAY -> context.getString(R.string.today)

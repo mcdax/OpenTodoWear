@@ -220,26 +220,26 @@ class Repository(
 
     /**
      * Adds a task whose fields are known; [newLabels]: names of labels that are created with it, [reminders]: instead
-     * of the one the account gives every task with a date.
+     * of the one the account gives every task with a date; [exactly]: none means none.
      */
-    suspend fun add(task: Task, newLabels: List<String> = emptyList(), reminders: List<Reminder> = emptyList()) {
+    suspend fun add(task: Task, newLabels: List<String> = emptyList(), reminders: List<Reminder> = emptyList(), exactly: Boolean = false) {
         load()
         val temp = "new-${UUID.randomUUID()}"
         val new = task.copy(id = temp, position = clock().toDouble(), createdAt = clock())
         change {
             ops = ops + Op.Create(UUID.randomUUID().toString(), temp, new.copy(parentId = new.parentId?.let(::currentId)), newLabels)
-            remind(new, reminders)
+            remind(new, reminders, exactly)
         }
         syncSoon()
     }
 
     /** The first reminders of the new [task]: those that were [said] with it, else the account's own; only within [change]. */
-    private fun remind(task: Task, said: List<Reminder>) {
+    private fun remind(task: Task, said: List<Reminder>, exactly: Boolean = false) {
         val data = overlay(base, ops, zone())
         // Its date may have been changed since.
         val now = data.tasks.firstOrNull { it.id == task.id } ?: task
         val new = said.ifEmpty {
-            if (data.reminders.any { it.taskId == now.id && it.kind == RELATIVE }) emptyList() else listOfNotNull(data.prefs.defaultReminder(now.due))
+            if (exactly || data.reminders.any { it.taskId == now.id && it.kind == RELATIVE }) emptyList() else listOfNotNull(data.prefs.defaultReminder(now.due))
         }.filter { it.dueAt(now, zone()) != null }
         if (new.isNotEmpty()) stamp { for (reminder in new) addReminder(now, reminder, zone()) }
     }
@@ -1273,11 +1273,13 @@ internal fun problemOf(e: Throwable): Problem = when {
 
 /**
  * A task about to be added, with the names of labels that do not exist yet. [reminderAsText]: something was said about
- * a reminder that the watch could only keep as text.
+ * a reminder that the watch could only keep as text. [chosen]: the [reminders] are exactly those wanted, even if there
+ * are none; otherwise the account's own takes the place of none.
  */
 @kotlinx.serialization.Serializable
 data class Draft(
     val task: Task, val newLabels: List<String> = emptyList(), val reminderAsText: Boolean = false, val reminders: List<Reminder> = emptyList(),
+    val chosen: Boolean = false,
 )
 
 /** A new task from what the server read in [line]; [defaults] are the fields the list it was added to asks for. */

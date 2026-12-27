@@ -36,6 +36,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     val settings by session.settings.flow.collectAsState()
     var choice by rememberSaveable { mutableStateOf<Choice?>(null) }
     val account = session.account
+    val askPermission = rememberReminderPermission(repo)
 
     val title = stringResource(R.string.settings)
     val accent = stringResource(R.string.accent)
@@ -119,6 +120,17 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         val rows = Pick.entries.map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
         Page {
             title(behaviour)
+            entry("reminders") { modifier, transformation ->
+                SwitchButton(
+                    checked = settings.reminders,
+                    onCheckedChange = { on ->
+                        session.setReminders(on)
+                        if (on) askPermission()
+                    },
+                    modifier = modifier,
+                    transformation = transformation,
+                ) { Text(stringResource(R.string.reminders_on_watch)) }
+            }
             rows.forEach { (p, label, value) -> button(label, value = value) { pick = p } }
             entry("title in notification") { modifier, transformation ->
                 SwitchButton(

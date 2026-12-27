@@ -52,12 +52,25 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra(EXTRA_ADD) != null ->
                 Routes.add(ref, line = if (BuildConfig.DEBUG) intent.getStringExtra("line") else null,
                     dictate = intent.getBooleanExtra(EXTRA_DICTATE, false))
-            task != null -> Routes.task(task)
+            task != null -> {
+                seen(intent)
+                Routes.task(task)
+            }
             kind != null -> Routes.list(ref)
             intent.getStringExtra(EXTRA_FOCUS) != null -> Routes.FOCUS
             BuildConfig.DEBUG && intent.getStringExtra("route") != null -> intent.getStringExtra("route")
             intent.getBooleanExtra(EXTRA_HOME, false) -> Routes.HOME
             else -> return
+        }
+    }
+
+    /** Opened from a reminder: that is a reaction to it, on every device. */
+    private fun seen(intent: Intent) {
+        val reminder = intent.data?.takeIf { it.scheme == "reminder" }?.schemeSpecificPart ?: return
+        val session = Session.get(this)
+        session.scope.launch {
+            val repo = session.repository() ?: return@launch
+            repo.saved { repo.dismissReminder(reminder, intent.getLongExtra(ReminderReceiver.EXTRA_AT, 0)) }
         }
     }
 

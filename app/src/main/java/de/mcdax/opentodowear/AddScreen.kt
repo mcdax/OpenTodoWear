@@ -12,16 +12,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.wear.compose.material3.AlertDialog
-import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
-private enum class Part { LINE, NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT }
+private enum class Part { LINE, NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT, REMINDERS }
 
 /**
  * Adds a task in two steps: say or type it, then check what was understood and change it if needed. Without a
@@ -92,6 +88,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val project = stringResource(R.string.project)
     val labels = stringResource(R.string.labels)
     val description = stringResource(R.string.description)
+    val remindersTitle = stringResource(R.string.reminders)
     val inbox = stringResource(R.string.inbox)
     val reading = stringResource(R.string.reading)
     val offlineText = stringResource(if (state.halted) R.string.save_locked else R.string.offline)
@@ -148,18 +145,26 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
 
     val task = draft.task
     val names = task.labels.mapNotNull { id -> data.labels.firstOrNull { it.id == id }?.name } + draft.newLabels
+    // Labels that are created with the task have their name instead of an id.
+    val choices = data.labels + draft.newLabels.map { Label(it, it) }
     val dateText = task.due?.moment(clock.zone)?.let { texts.moment(it, clock.today) }
     val dates = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · ")
+    // The account's own reminder is only set when the task is saved; what is shown has the place in the list as its id.
+    val reminders = (if (draft.chosen || draft.reminders.isNotEmpty()) draft.reminders else listOfNotNull(data.prefs.defaultReminder(task.due)))
+        .filter { it.dueAt(task, clock.zone) != null }.mapIndexed { i, r -> r.copy(id = i.toString()) }
+
+    fun remind(new: List<Reminder>) = change { d -> d.copy(reminders = new.map { it.copy(id = "") }, chosen = true) }
     Page {
         title(title)
         if (draft.reminderAsText) note(reminderWarning, "reminder", live = true)
-        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels, draft.reminders) }
+        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels, draft.reminders, draft.chosen) }
         button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
             iconColor = task.due?.moment(clock.zone)?.let { dateColor(it, clock) },
             value = dates,
         ) { part = Part.DATE }
+        button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { part = Part.REMINDERS }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
             val p = data.projects.firstOrNull { it.id == task.projectId }
@@ -167,36 +172,34 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
                 part = Part.PROJECT
             }
         }
-        if (names.isNotEmpty()) button(labels, icon = R.drawable.ic_label, value = names.joinToString(", ")) { part = Part.LABELS }
+        if (choices.isNotEmpty()) button(labels, icon = R.drawable.ic_label, value = names.joinToString(", ").ifEmpty { none }) { part = Part.LABELS }
         button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { part = Part.DESCRIPTION }
         // Again at the end, for whoever has gone through all of it.
-        saveButton("save at the end", null) { repo.add(task, draft.newLabels, draft.reminders) }
+        saveButton("save at the end", null) { repo.add(task, draft.newLabels, draft.reminders, draft.chosen) }
     }
 
     TextDialog(part == Part.NAME, { part = null }, name, task.title, required = true) { t -> change { it.copy(task = it.task.copy(title = t)) } }
     TextDialog(part == Part.DESCRIPTION, { part = null }, description, task.description, required = false) { t ->
         change { it.copy(task = it.task.copy(description = t)) }
     }
-    AlertDialog(
-        visible = part == Part.LABELS,
-        onDismissRequest = { part = null },
-        title = { Text(stringResource(R.string.remove_labels), textAlign = TextAlign.Center) },
-        text = { Text(names.joinToString(", "), textAlign = TextAlign.Center) },
-        confirmButton = {
-            AlertDialogDefaults.ConfirmButton(onClick = {
-                part = null
-                change { it.copy(task = it.task.copy(labels = emptyList()), newLabels = emptyList()) }
-            })
-        },
-        dismissButton = { AlertDialogDefaults.DismissButton(onClick = { part = null }) },
+    LabelsDialog(part == Part.LABELS, { part = null }, choices, task.labels + draft.newLabels) { added, removed ->
+        change { d ->
+            val gone = removed.toSet()
+            d.copy(task = d.task.copy(labels = d.task.labels - gone + added), newLabels = d.newLabels - gone)
+        }
+    }
+    RemindersDialog(
+        part == Part.REMINDERS, { part = null }, repo, clock, task, reminders,
+        onChange = { id, new -> remind(if (id == null) reminders + new else reminders.map { if (it.id == id) new else it }) },
+        onDelete = { id -> remind(reminders.filter { it.id != id }) },
     )
     DateDialog(part == Part.DATE, { part = null }, repo, clock, task, deadline = false) { c -> change { it.copy(task = it.task.dated(c)) } }
     DateDialog(part == Part.DEADLINE, { part = null }, repo, clock, task, deadline = true) { c ->
         change { it.copy(task = it.task.copy(deadline = c.due?.date)) }
     }
     PriorityDialog(part == Part.PRIORITY, { part = null }, task.priority) { p -> change { it.copy(task = it.task.copy(priority = p)) } }
-    ProjectDialog(part == Part.PROJECT, { part = null }, data, task.projectId) { id ->
+    ProjectDialog(part == Part.PROJECT, { part = null }, data.projects, task.projectId) { id ->
         change { it.copy(task = it.task.copy(projectId = id, sectionId = null)) }
     }
 }

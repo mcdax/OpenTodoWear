@@ -939,6 +939,20 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a reminder that is changed to what is over stays silent everywhere`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        testScheduler.advanceTimeBy(600_000)
+        // Ten past ten: two hours before noon was at ten.
+        repo.changeReminder("m", "r", Reminder(offset = -120))
+        assertEquals(Rings(), repo.rings())
+        repo.sync()
+        val sent = server.fields(REMINDER).getValue("r")
+        assertEquals(listOf("${at("10:00")}", "${at("10:10")}"), listOf("fire_at", "dismissed_at").map { sent[it].toString() })
+    }
+
+    @Test
     fun `a reminder goes with a new date at once`() = runTest {
         val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
         val repo = repository(server, scope = nothingInBackground)
@@ -957,6 +971,7 @@ class RepositoryTest {
         repo.add(meeting.copy(id = ""))
         repo.add(meeting.copy(id = "", title = "Two"), reminders = listOf(Reminder(offset = -60)))
         repo.add(Task("", title = "No date"))
+        repo.add(meeting.copy(id = "", title = "None wanted"), exactly = true)
         assertEquals(listOf(-60, -15), repo.state.value.data.reminders.sortedBy { it.fireAt }.map { it.offset })
         // Moved before anything is sent: the reminder has to come along.
         val id = repo.state.value.data.tasks.first { it.title == "Meeting" }.id

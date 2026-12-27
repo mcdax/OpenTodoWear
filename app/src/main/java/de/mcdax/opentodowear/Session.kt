@@ -103,6 +103,7 @@ class Session private constructor(val context: Context) {
         scope.launch { states.map { Surfaces.content(repo) }.distinctUntilChanged().collect { Surfaces.update(context) } }
         scope.launch { states.map { it.data.prefs.dayStart }.distinctUntilChanged().drop(1).collect { BackgroundSync.scheduleNewDay(context) } }
         scope.launch { states.map { FocusAlarm.content(repo) }.distinctUntilChanged().collect { FocusAlarm.update(context, repo) } }
+        scope.launch { states.map { ReminderAlarm.content(repo) }.distinctUntilChanged().collect { ReminderAlarm.update(context, repo) } }
         return repo
     }
 
@@ -170,7 +171,20 @@ class Session private constructor(val context: Context) {
     fun setTitleInNotification(on: Boolean) {
         settings.update { it.copy(titleInNotification = on) }
         val repo = repository.value ?: return
-        scope.launch { FocusAlarm.update(context, repo) }
+        scope.launch {
+            FocusAlarm.update(context, repo)
+            ReminderAlarm.update(context, repo)
+        }
+    }
+
+    fun setReminders(on: Boolean) {
+        settings.update { it.copy(reminders = on) }
+        val repo = repository.value ?: return
+        scope.launch {
+            // What was due in the meantime is not made up for.
+            if (on) repo.saved { repo.remindFromNow() }
+            ReminderAlarm.update(context, repo)
+        }
     }
 
     fun setBackgroundSync(on: Boolean, minutes: Int = settings.flow.value.syncMinutes) {
@@ -194,6 +208,7 @@ class Session private constructor(val context: Context) {
         }
         BackgroundSync.cancel(context)
         FocusAlarm.cancel(context)
+        ReminderAlarm.cancel(context)
         Surfaces.update(context)
         if (old != null) revoke(old)
     }
