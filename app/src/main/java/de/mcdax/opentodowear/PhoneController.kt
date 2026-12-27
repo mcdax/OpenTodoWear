@@ -57,8 +57,8 @@ internal class PhoneController(
     private val file: (String) -> ByteArray,
     private val times: Times = Times(),
 ) {
-    /** [reach]: until the relays count as gone, all of them together. [pause]: a wrist lowered for a moment. [leave]: a screen built anew. [deliver]: the last answer. */
-    class Times(val reach: Long = 12_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000)
+    /** [reach]: until a relay counts as gone. [pause]: a wrist lowered for a moment. [leave]: a screen built anew. [deliver]: the last answer. */
+    class Times(val reach: Long = 6_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000)
 
     private val current = MutableStateFlow<PhoneState>(PhoneState.Connecting(Way.INTERNET))
     private val asked = MutableStateFlow<Question?>(null)
@@ -155,7 +155,7 @@ internal class PhoneController(
                 // Not a part of this coroutine: it still says goodbye when this one is cancelled.
                 val running = scope.launch { link.run() }
                 try {
-                    val reached = withTimeoutOrNull(times.reach / relays.size) {
+                    val reached = withTimeoutOrNull(times.reach) {
                         select { link.ready.onAwait { true }; running.onJoin { false } }
                     }
                     if (reached == true) return converse(dialogue, running, relay.page + "#" + codeFragment(dialogue, relay, unlock, language))

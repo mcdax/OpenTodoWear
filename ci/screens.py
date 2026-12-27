@@ -395,9 +395,22 @@ def wait_settled():
     raise RuntimeError(f"screen still changing (or of one colour) after {START_MAX:.0f} s")
 
 
+def shows(pattern):
+    """Whether a text on screen matches the regex. Waits for it: a page that is still trying something looks settled."""
+    if find_bounds(ui_dump(), pattern):
+        return True
+    end = time.monotonic() + START_MAX
+    while time.monotonic() < end:
+        time.sleep(0.5)
+        if find_bounds(ui_dump(), pattern):
+            wait_settled()
+            return True
+    return False
+
+
 def check_expect(screen):
     """Fails unless the screen's "expect" (a regex) matches a text on screen, e.g. the title of the page."""
-    if screen.get("expect") and find_bounds(ui_dump(), screen["expect"]) is None:
+    if screen.get("expect") and not shows(screen["expect"]):
         raise RuntimeError(f"expected text {screen['expect']!r} is not on screen")
 
 

@@ -153,11 +153,6 @@ def indicator(img):
     return len(found) >= 20
 
 
-def shows(pattern):
-    """Whether the screen is really the one to check: a text or content description matches `pattern`."""
-    return screens.find_bounds(screens.ui_dump(), pattern) is not None
-
-
 def main():
     serial, apk, server = sys.argv[1:4]
     out = sys.argv[4] if len(sys.argv) > 4 else "."
@@ -177,7 +172,7 @@ def main():
                     failures.append(f"{label}: could not open ({e})")
                     print(f"FAIL {label}: could not open ({e})", flush=True)
                     continue
-                if "shows" in screen and not shows(screen["shows"]):
+                if "shows" in screen and not screens.shows(screen["shows"]):
                     failures.append(f"{label}: {screen['shows']!r} is not on screen")
                     print(f"FAIL {label}: {screen['shows']!r} is not on screen", flush=True)
                     continue
