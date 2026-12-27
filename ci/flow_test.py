@@ -287,11 +287,19 @@ def edit_task():
     tap("^OK$")
     labels = {x["id"]: x["name"] for x in api.call("GET", "/labels")["labels"]}
     on_server("Repair the bike", lambda t: {labels[i] for i in t.get("labels") or []} == {"errand", "waiting"})
+    # Going back changes nothing.
+    tap("^Labels$")
+    tap("^errand$")
+    sh("input keyevent BACK")
+    shown("^errand, waiting$|^waiting, errand$")
+    time.sleep(5)
+    if len(tasks()["Repair the bike"]["labels"]) != 2:
+        raise RuntimeError("going back has changed the labels")
 
 
 @step
 def edit_reminders():
-    """A reminder of a task is added, changed and deleted."""
+    """A reminder of a task is added, changed and deleted; the page says so if the watch may not remind."""
     task = api.call("POST", "/tasks", {"title": "Dress rehearsal", "due": {"date": today(1), "time": "12:00"}})["id"]
 
     def reminders():
@@ -314,8 +322,21 @@ def edit_reminders():
     tap("^Reminders$")
     tap("^1 hour before$")
     tap("^Delete$")
+    confirm(r"^Delete reminder\?$")
     wait()
     shown("^Date$")
+    sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS")
+    try:
+        open_app(f"--es task {task}")
+        tap("^Reminders$")
+        shown("^Allow notifications$")
+    finally:
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    open_app(f"--es task {task}")
+    tap("^Reminders$")
+    shown("^30 min before$")
+    if screens.node_bounds("^Allow notifications$"):
+        raise RuntimeError("asks for what it has")
 
 
 @step
@@ -324,6 +345,11 @@ def reminder_rings():
     it from the watch."""
     def told(title):
         return title in sh(f"dumpsys notification --noredact | grep -A60 'pkg={PKG} ' || true")
+
+    def switch_titles():
+        open_app("--es route settings")
+        tap("^Times and reminders$")
+        tap("^Task names in notifications$")
 
     def ring(title):
         task = api.call("POST", "/tasks", {"title": title})["id"]
@@ -356,6 +382,15 @@ def reminder_rings():
     on_server("Turn off the oven", lambda t: t.get("completed_at"))
     wait_for("the notification to go", lambda: not told("Turn off the oven"), 15)
     task, reminder = ring("Close the window")
+    # Without the name of the task nobody can know what would be ticked off.
+    switch_titles()
+    try:
+        wait_for("the name to go", lambda: not told("Close the window"), 15)
+        if not told('"In 30 minutes" ->') or told('"Complete" ->'):
+            raise RuntimeError("the wrong buttons for a task that is not named")
+    finally:
+        switch_titles()
+    wait_for("the name to return", lambda: told("Close the window") and told('"Complete" ->'), 15)
     write("reminder", reminder, dismissed_at=int(time.time() * 1000) + 5000)
     open_app()
     wait_for("the notification to go", lambda: not told("Close the window"), 30)
@@ -378,14 +413,15 @@ def comments():
     shown("^The old one ends in March$")
     # Without speech recognition there is only one button.
     tap("^Type$|^Add comment$")
-    rewrite("^Comment$", "Ask Kim")
+    rewrite("^Add comment$", "Ask Kim")
     wait("The old one ends in March", "Ask Kim")
     tap("^Ask Kim$")
     tap("^Edit$")
-    rewrite("^Comment$", "Ask Kim and Sam")
+    rewrite("^Edit comment$", "Ask Kim and Sam")
     wait("The old one ends in March", "Ask Kim and Sam")
     tap("^Ask Kim and Sam$")
     tap("^Delete$")
+    confirm(r"^Delete comment\?$")
     wait("The old one ends in March")
     gone("^Ask Kim and Sam$")
 
@@ -588,10 +624,7 @@ def sign_out():
     tokens = len(api.call("GET", "/tokens")["tokens"])
     open_app("--es route settings")
     tap("^Sign out$")
-    shown(r"^Sign out\?$")
-    # The confirming button of the dialog has only an icon: the right one of the two.
-    buttons = clickable_right()
-    sh(f"input tap {buttons[0]} {buttons[1]}")
+    confirm(r"^Sign out\?$")
     shown("^Sign in on phone$")
     wait_for("token still on the server", lambda: len(api.call("GET", "/tokens")["tokens"]) == tokens - 1, 20)
     if screens.stored_lists():
@@ -697,7 +730,7 @@ def encrypted_account():
     shown("^Buy tulips$")
     tap("^Comments$")
     tap("^Type$|^Add comment$")
-    rewrite("^Comment$", "From the market")
+    rewrite("^Add comment$", "From the market")
     shown("^From the market$")
     comments = wait_for("the comment on the server", lambda: vault.call("GET", f"/tasks/{task}/comments")["comments"], 30)
     if any(not text.startswith("enc:") for text in new() + [c["body"] for c in comments]):
@@ -705,6 +738,13 @@ def encrypted_account():
     open_app(f"--es task {task}")
     tap("^Comments$")
     shown("^From the market$")
+
+
+def confirm(question):
+    """Answers a dialog with yes. The button has only an icon: the right one of the two."""
+    shown(question)
+    x, y = clickable_right()
+    sh(f"input tap {x} {y}")
 
 
 def clickable_right():

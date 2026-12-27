@@ -150,12 +150,12 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
         if (state.halted && nav.currentDestination?.route?.let(Routes::showsTask) == true) nav.popBackStack(Routes.HOME, inclusive = false)
     }
     // Reminders set elsewhere would otherwise go by unnoticed. Asked once; later only when one is set on the watch.
-    val askPermission = rememberReminderPermission(repo)
+    val permission = rememberReminderPermission(repo)
     val reminds = settings.reminders && state.data.reminders.any { !it.atPlace }
     LaunchedEffect(reminds) {
         if (!reminds || session.settings.askedToNotify) return@LaunchedEffect
         session.settings.askedToNotify = true
-        askPermission()
+        permission.ask()
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalUndoRoom provides if (state.undo != null) 40.dp else 0.dp) { AppNav(nav, session, repo, current) }

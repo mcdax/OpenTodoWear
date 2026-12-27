@@ -59,6 +59,8 @@ SCREENS = [
     {"name": "labels", "extras": TASK, "steps": [["tap_text", "^More$"], ["tap_text", "^Labels$"]], "shows": r"^errand$"},
     {"name": "comments", "extras": "--es route comments/{task:Finish the slides for Monday's review}", "steps": [],
      "shows": r"^Comments$"},
+    {"name": "delete comment", "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+     "steps": [["tap_text", "^Use the new template$"], ["tap_text", "^Delete$"]], "shows": r"^Delete comment\?$"},
     {"name": "start focus", "extras": "--es route startfocus/{task:Finish the slides for Monday's review}", "steps": [],
      "shows": r"^Start timer$"},
     {"name": "unlock", "extras": "--es route unlock", "steps": [], "shows": r"^Unlock$"},

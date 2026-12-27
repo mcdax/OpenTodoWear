@@ -36,7 +36,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     val settings by session.settings.flow.collectAsState()
     var choice by rememberSaveable { mutableStateOf<Choice?>(null) }
     val account = session.account
-    val askPermission = rememberReminderPermission(repo)
+    val permission = rememberReminderPermission(repo)
 
     val title = stringResource(R.string.settings)
     val accent = stringResource(R.string.accent)
@@ -117,6 +117,8 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         }
     }
     Dialog(visible = choice == Choice.BEHAVIOUR, onDismissRequest = { choice = null }) {
+        val allow = stringResource(R.string.allow_notifications)
+        val allowWhy = stringResource(R.string.allow_notifications_why)
         val rows = Pick.entries.map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
         Page {
             title(behaviour)
@@ -125,12 +127,13 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
                     checked = settings.reminders,
                     onCheckedChange = { on ->
                         session.setReminders(on)
-                        if (on) askPermission()
+                        if (on) permission.ask()
                     },
                     modifier = modifier,
                     transformation = transformation,
                 ) { Text(stringResource(R.string.reminders_on_watch)) }
             }
+            if (settings.reminders && !permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
             rows.forEach { (p, label, value) -> button(label, value = value) { pick = p } }
             entry("title in notification") { modifier, transformation ->
                 SwitchButton(

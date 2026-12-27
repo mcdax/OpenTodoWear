@@ -1,6 +1,7 @@
 package de.mcdax.opentodowear
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -8,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.DatePicker
 import androidx.wear.compose.material3.Dialog
 import androidx.wear.compose.material3.MaterialTheme
@@ -55,13 +57,14 @@ internal fun RemindersDialog(
 ) {
     val texts = rememberTexts()
     val context = LocalContext.current
-    val askPermission = rememberReminderPermission(repo)
+    val permission = rememberReminderPermission(repo)
     // The reminder being changed; "" is a new one.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     // A fixed time is chosen in two steps.
     var picking by rememberSaveable { mutableStateOf(false) }
     var day by rememberSaveable { mutableStateOf<String?>(null) }
     var passed by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val empty = reminders.isEmpty()
     val open = editing ?: "".takeIf { visible && empty }
 
@@ -73,7 +76,7 @@ internal fun RemindersDialog(
 
     fun choose(new: Reminder) {
         onChange(open?.ifEmpty { null }, new)
-        askPermission()
+        permission.ask()
         editing = null
         passed = false
         // The first one is all most tasks need.
@@ -83,14 +86,18 @@ internal fun RemindersDialog(
     val title = stringResource(R.string.reminders)
     val add = stringResource(R.string.add_reminder)
     val off = stringResource(R.string.reminders_off)
-    val blocked = stringResource(R.string.reminders_blocked)
+    val allow = stringResource(R.string.allow_notifications)
+    val allowWhy = stringResource(R.string.allow_notifications_why)
     val placeWhy = stringResource(R.string.reminder_place_why)
+    /** Why the watch will not remind, if so. */
+    fun PageScope.obstacle(on: Boolean) {
+        if (!on) note(off) else if (!permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
+    }
     Dialog(visible = visible && !empty, onDismissRequest = onDismiss) {
         val on = remember { SettingsStore.get(context).flow.value.reminders }
-        val silent = remember { !ReminderAlarm.canNotify(context) }
         Page {
             title(title)
-            if (!on) note(off) else if (silent) note(blocked)
+            obstacle(on)
             for (r in reminders) {
                 button(
                     texts.reminder(r, task), key = r.id, icon = if (r.kind == DEADLINE) R.drawable.ic_deadline else R.drawable.ic_bell,
@@ -112,9 +119,12 @@ internal fun RemindersDialog(
         // What was open stays while the page slides away.
         val shown = remember { current }
         val on = remember { SettingsStore.get(context).flow.value.reminders }
-        Page {
+        val list = rememberTransformingLazyColumnState()
+        // Asked from further down, the answer would otherwise appear out of sight.
+        LaunchedEffect(passed) { if (passed) list.animateScrollToItem(0) }
+        Page(list) {
             title(if (shown == null) add else change)
-            if (!on && empty) note(off)
+            if (empty) obstacle(on)
             if (passed) note(tooLate, "passed", error, live = true)
             if (shown?.atPlace == true) note(placeWhy) else {
                 val now = repo.serverNow()
@@ -131,12 +141,13 @@ internal fun RemindersDialog(
                     picking = true
                 }
             }
-            if (shown != null) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) {
-                onDelete(shown.id)
-                editing = null
-                if (reminders.size <= 1) onDismiss()
-            }
+            if (shown != null) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { deleting = true }
         }
+    }
+    DeleteDialog(visible && deleting, { deleting = false }, stringResource(R.string.delete_reminder), current?.let { texts.reminder(it, task) }.orEmpty()) {
+        current?.let { onDelete(it.id) }
+        editing = null
+        if (reminders.size <= 1) onDismiss()
     }
 
     Dialog(visible = visible && picking, onDismissRequest = { picking = false; day = null }) {

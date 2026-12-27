@@ -241,7 +241,7 @@
         ["tap_text", "^Reminders$"],
         ["tap_text", "^Add reminder$"]
       ],
-      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "extras": "--es task {task:Team lunch}",
       "expect": "^At the time"
     },
     {
@@ -280,6 +280,16 @@
       ],
       "extras": "--es route comments/{task:Finish the slides for Monday's review}",
       "expect": "^Use the new template$"
+    },
+    {
+      "name": "delete comment",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^Use the new template$"],
+        ["tap_text", "^Delete$"]
+      ],
+      "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+      "expect": "^Delete comment\\?$"
     },
     {
       "name": "start focus",

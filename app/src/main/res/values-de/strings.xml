@@ -14,9 +14,11 @@
     <string name="waiting">Wartet</string>
     <string name="favourites">Favoriten</string>
     <string name="more">Mehr</string>
+    <string name="more_of_task">Name, Projekt, Labels, Löschen</string>
     <string name="projects">Projekte</string>
     <string name="project">Projekt</string>
     <string name="labels">Labels</string>
+    <string name="leaves_parent">In einem anderen Projekt ist sie keine Unteraufgabe mehr.</string>
     <string name="filters">Filter</string>
     <string name="settings">Einstellungen</string>
     <string name="name">Name</string>
@@ -221,7 +223,7 @@
     <string name="tile_times">Uhrzeit auf der Kachel zeigen</string>
     <string name="tile_add_today">Kachel legt für heute an</string>
     <string name="shortcut_speech">Diktat vom Zifferblatt</string>
-    <string name="reminder_text_only">Erinnerung nur als Text gespeichert</string>
+    <string name="reminder_text_only">Erinnerung nicht erkannt</string>
     <string name="tile_overdue">Überfällig</string>
     <string name="pick_time">Uhrzeit wählen</string>
     <plurals name="changes_pending">
@@ -253,7 +255,9 @@
     <string name="reminder_passed">Dieser Zeitpunkt ist schon vorbei</string>
     <string name="reminders_on_watch">Erinnerungen auf der Uhr</string>
     <string name="reminders_off">Erinnerungen sind auf dieser Uhr ausgeschaltet</string>
-    <string name="reminders_blocked">Benachrichtigungen sind aus: Die Uhr kann dich nicht erinnern.</string>
+    <string name="allow_notifications">Benachrichtigungen erlauben</string>
+    <string name="allow_notifications_why">Nötig, um dich zu erinnern</string>
+    <string name="delete_reminder">Erinnerung löschen?</string>
     <string name="pick_date_time">Datum und Uhrzeit wählen</string>
     <plurals name="n_days">
         <item quantity="one">%1$d Tag</item>
@@ -264,6 +268,9 @@
         <item quantity="other">%1$d Stunden</item>
     </plurals>
     <string name="comment">Kommentar</string>
+    <string name="edit_comment">Kommentar bearbeiten</string>
+    <string name="delete_comment">Kommentar löschen?</string>
+    <string name="edit_or_delete">Bearbeiten oder löschen</string>
     <string name="comments">Kommentare</string>
     <string name="add_comment">Kommentar schreiben</string>
     <string name="no_comments">Noch keine Kommentare</string>

@@ -10,11 +10,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
-import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.AlertDialog
+import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.DatePicker
 import androidx.wear.compose.material3.Dialog
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimePicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -173,12 +177,14 @@ internal fun PriorityDialog(visible: Boolean, onDismiss: () -> Unit, current: In
 }
 
 @Composable
-internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, projects: List<Project>, current: String?, onChoice: (String?) -> Unit) {
+internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, projects: List<Project>, current: String?, subtask: Boolean = false, onChoice: (String?) -> Unit) {
+    val leaves = stringResource(R.string.leaves_parent)
     val title = stringResource(R.string.project)
     val inbox = stringResource(R.string.inbox)
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         Page {
             title(title)
+            if (subtask) note(leaves)
             button(inbox, key = "none", icon = R.drawable.ic_inbox, iconColor = InboxColor, selected = current == null) { onChoice(null); onDismiss() }
             projectTree(projects).forEach { (project, _) ->
                 button(
@@ -190,7 +196,23 @@ internal fun ProjectDialog(visible: Boolean, onDismiss: () -> Unit, projects: Li
     }
 }
 
-/** Any number of the account's [labels]; [onChoice] gets those that were added and taken away once the page is left. */
+/** Asks before [what] is gone for good: only a task can be brought back afterwards. */
+@Composable
+internal fun DeleteDialog(visible: Boolean, onDismiss: () -> Unit, question: String, what: String, onDelete: () -> Unit) {
+    // Kept while the dialog fades out.
+    var shown by remember { mutableStateOf(what) }
+    if (visible && what.isNotEmpty()) shown = what
+    AlertDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
+        title = { Text(question, textAlign = TextAlign.Center) },
+        text = { Text(shown, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { onDismiss(); onDelete() }) },
+        dismissButton = { AlertDialogDefaults.DismissButton(onClick = onDismiss) },
+    )
+}
+
+/** Any number of the account's [labels]; [onChoice] gets those that were added and taken away. Going back changes nothing. */
 @Composable
 internal fun LabelsDialog(visible: Boolean, onDismiss: () -> Unit, labels: List<Label>, current: List<String>, onChoice: (added: List<String>, removed: List<String>) -> Unit) {
     val title = stringResource(R.string.labels)
@@ -198,15 +220,15 @@ internal fun LabelsDialog(visible: Boolean, onDismiss: () -> Unit, labels: List<
     var chosen by rememberSaveable(visible) { mutableStateOf(current) }
     // Labels given or taken elsewhere while the page is open are not the user's choice here.
     val before by rememberSaveable(visible) { mutableStateOf(current) }
-    fun close() {
+    fun save() {
         val added = chosen - before.toSet()
         val removed = before - chosen.toSet()
         if (added.isNotEmpty() || removed.isNotEmpty()) onChoice(added, removed)
         onDismiss()
     }
-    Dialog(visible = visible, onDismissRequest = ::close) {
+    Dialog(visible = visible, onDismissRequest = onDismiss) {
         val list = rememberTransformingLazyColumnState()
-        Page(list, edge = { EdgeAction(ok, R.drawable.ic_check) { close() } }) {
+        Page(list, edge = { EdgeAction(ok, R.drawable.ic_check) { save() } }) {
             title(title)
             labels.forEach { label ->
                 val on = label.id in chosen

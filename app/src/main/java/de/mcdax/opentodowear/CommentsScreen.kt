@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -14,17 +16,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.material3.Dialog
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 
 /** What is open above the comments. */
-private enum class Writing { NEW, CHOICE, EDIT }
+private enum class Writing { NEW, CHOICE, EDIT, DELETE }
 
 /** The comments of a task, the latest first: read them, say or type one, change and delete one's own. */
 @Composable
@@ -62,6 +67,7 @@ internal fun CommentsScreen(repo: Repository, state: AppState, id: String, list:
     val edit = stringResource(R.string.edit)
     val delete = stringResource(R.string.delete)
     val comment = stringResource(R.string.comment)
+    val change = stringResource(R.string.edit_or_delete)
 
     // What was understood is shown before it is sent, as for a new task.
     val input = rememberTextInput { text = it; writing = Writing.NEW }
@@ -86,35 +92,43 @@ internal fun CommentsScreen(repo: Repository, state: AppState, id: String, list:
             val shape = RoundedCornerShape(26.dp)
             Column(
                 modifier.fading(transformation).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
-                    .then(if (own) Modifier.clickable(onClickLabel = edit) { chosen = c.id; writing = Writing.CHOICE } else Modifier)
+                    .then(if (own) Modifier.clickable(onClickLabel = change) { chosen = c.id; writing = Writing.CHOICE } else Modifier)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val author = if (c.authorId == data.userId) you else data.members[c.authorId]?.takeIf { it.isNotBlank() } ?: someone
-                Text(
-                    listOfNotNull(author, texts.moment(c.createdAt, clock), reply.takeIf { c.parentId != null }, edited.takeIf { c.editedAt != null }).joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        listOfNotNull(author, texts.moment(c.createdAt, clock), reply.takeIf { c.parentId != null }, edited.takeIf { c.editedAt != null }).joinToString(" · "),
+                        Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // Shows which ones can be tapped.
+                    if (own) Icon(painterResource(R.drawable.ic_edit), contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 Text(plainText(c.body), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
 
-    TextDialog(writing == Writing.NEW, { writing = null }, comment, text, required = true) { t -> repo.launch { repo.postComment(taskId, t) } }
-    Dialog(visible = writing == Writing.CHOICE, onDismissRequest = { writing = null }) {
+    TextDialog(writing == Writing.NEW, { writing = null }, add, text, required = true) { t -> repo.launch { repo.postComment(taskId, t) } }
+    Dialog(visible = writing == Writing.CHOICE || writing == Writing.DELETE, onDismissRequest = { writing = null }) {
         Page {
             title(comment)
             button(edit, icon = R.drawable.ic_edit) {
                 text = comments.firstOrNull { it.id == chosen }?.body.orEmpty()
                 writing = Writing.EDIT.takeIf { text.isNotEmpty() }
             }
-            button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) {
-                repo.launch { repo.deleteComment(chosen) }
-                writing = null
-            }
+            button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { writing = Writing.DELETE }
         }
     }
-    TextDialog(writing == Writing.EDIT, { writing = null }, comment, text, required = true) { t ->
+    DeleteDialog(
+        writing == Writing.DELETE, { writing = Writing.CHOICE }, stringResource(R.string.delete_comment),
+        plainText(comments.firstOrNull { it.id == chosen }?.body.orEmpty()),
+    ) {
+        repo.launch { repo.deleteComment(chosen) }
+        writing = null
+    }
+    TextDialog(writing == Writing.EDIT, { writing = null }, stringResource(R.string.edit_comment), text, required = true) { t ->
         if (t != text) repo.launch { repo.editComment(chosen, t) }
     }
 }

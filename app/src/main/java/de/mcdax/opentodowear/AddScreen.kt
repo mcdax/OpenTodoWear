@@ -164,6 +164,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
             iconColor = task.due?.moment(clock.zone)?.let { dateColor(it, clock) },
             value = dates,
         ) { part = Part.DATE }
+        button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { part = Part.REMINDERS }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
@@ -173,7 +174,6 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
             }
         }
         if (choices.isNotEmpty()) button(labels, icon = R.drawable.ic_label, value = names.joinToString(", ").ifEmpty { none }) { part = Part.LABELS }
-        button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { part = Part.DESCRIPTION }
         // Again at the end, for whoever has gone through all of it.
         saveButton("save at the end", null) { repo.add(task, draft.newLabels, draft.reminders, draft.chosen) }

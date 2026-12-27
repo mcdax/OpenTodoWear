@@ -15,9 +15,11 @@
     <string name="waiting">Waiting</string>
     <string name="favourites">Favourites</string>
     <string name="more">More</string>
+    <string name="more_of_task">Name, project, labels, delete</string>
     <string name="projects">Projects</string>
     <string name="project">Project</string>
     <string name="labels">Labels</string>
+    <string name="leaves_parent">In another project it is no longer a sub-task.</string>
     <string name="filters">Filters</string>
     <string name="settings">Settings</string>
     <string name="name">Name</string>
@@ -222,7 +224,7 @@
     <string name="tile_times">Show times on the tile</string>
     <string name="tile_add_today">Tile adds to Today</string>
     <string name="shortcut_speech">Dictate from watch face</string>
-    <string name="reminder_text_only">Reminder kept as text only</string>
+    <string name="reminder_text_only">Reminder not recognized</string>
     <string name="tile_overdue">Overdue</string>
     <string name="pick_time">Pick time</string>
     <plurals name="changes_pending">
@@ -254,7 +256,9 @@
     <string name="reminder_passed">This time has already passed</string>
     <string name="reminders_on_watch">Reminders on the watch</string>
     <string name="reminders_off">Reminders are switched off on this watch</string>
-    <string name="reminders_blocked">Notifications are off: the watch cannot remind you.</string>
+    <string name="allow_notifications">Allow notifications</string>
+    <string name="allow_notifications_why">Needed to remind you</string>
+    <string name="delete_reminder">Delete reminder?</string>
     <string name="pick_date_time">Pick date and time</string>
     <plurals name="n_days">
         <item quantity="one">%1$d day</item>
@@ -265,6 +269,9 @@
         <item quantity="other">%1$d hours</item>
     </plurals>
     <string name="comment">Comment</string>
+    <string name="edit_comment">Edit comment</string>
+    <string name="delete_comment">Delete comment?</string>
+    <string name="edit_or_delete">Edit or delete</string>
     <string name="comments">Comments</string>
     <string name="add_comment">Add comment</string>
     <string name="no_comments">No comments yet</string>

@@ -6,18 +6,29 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -97,7 +108,7 @@ internal object ReminderAlarm {
         manager.activeNotifications.filter { it.id == ID }.forEach { manager.cancel(it.tag, ID) }
     }
 
-    private fun Notification.reads(other: Notification) = actions?.size == other.actions?.size && listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT).all {
+    private fun Notification.reads(other: Notification) = actions.orEmpty().map { "${it.title}" } == other.actions.orEmpty().map { "${it.title}" } && listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT).all {
         extras.getCharSequence(it)?.toString() == other.extras.getCharSequence(it)?.toString()
     }
 
@@ -117,8 +128,10 @@ internal object ReminderAlarm {
         .putExtra(ReminderReceiver.EXTRA_AT, ring.at)
         .putExtra(ReminderReceiver.EXTRA_DATE, ring.task.due?.date)
 
-    private fun action(context: Context, name: String, ring: Ring): PendingIntent =
-        PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(name).about(ring), FLAGS)
+    /** [minutes]: what the button says, whatever the settings say by the time it is pressed. */
+    private fun action(context: Context, name: String, ring: Ring, minutes: Int): PendingIntent = PendingIntent.getBroadcast(
+        context, 0, Intent(context, ReminderReceiver::class.java).setAction(name).about(ring).putExtra(ReminderReceiver.EXTRA_MINUTES, minutes), FLAGS,
+    )
 
     private fun build(context: Context, repo: Repository, ring: Ring, silent: Boolean): Notification {
         val settings = SettingsStore.get(context).flow.value
@@ -133,13 +146,13 @@ internal object ReminderAlarm {
         else ring.task.due?.moment(ZoneId.systemDefault())?.let { texts.moment(it, clock.today) }
         val screen = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).about(ring)
         fun NotificationCompat.Builder.button(@DrawableRes icon: Int, label: String, name: String) =
-            addAction(NotificationCompat.Action.Builder(icon, label, action(context, name, ring)).build())
+            addAction(NotificationCompat.Action.Builder(icon, label, action(context, name, ring, settings.putOffMinutes)).build())
         return NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
             .setContentTitle(if (open) ring.task.title else context.getString(R.string.reminder))
             .setContentText(date)
             .setContentIntent(PendingIntent.getActivity(context, OPEN_REQUEST, screen, FLAGS))
-            .setDeleteIntent(action(context, ReminderReceiver.DISMISS, ring))
+            .setDeleteIntent(action(context, ReminderReceiver.DISMISS, ring, settings.putOffMinutes))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -148,7 +161,8 @@ internal object ReminderAlarm {
             .setSilent(silent)
             .apply {
                 if (locked) return@apply
-                button(R.drawable.ic_check, context.getString(R.string.complete), ReminderReceiver.COMPLETE)
+                // Nobody should tick off a task without knowing which.
+                if (open) button(R.drawable.ic_check, context.getString(R.string.complete), ReminderReceiver.COMPLETE)
                 button(R.drawable.ic_timer, context.getString(R.string.in_minutes, settings.putOffMinutes), ReminderReceiver.LATER)
             }
             .build()
@@ -182,15 +196,49 @@ internal object ReminderAlarm {
     private const val MAX_SHOWN = 20
 }
 
-/** Asks whether the app may show notifications if it may not; a watch that has said no twice does not ask again. */
+/** Whether the watch may remind. [ask]: asks for it if the system still lets the app; [allow]: else leads to the system's settings. */
+internal class ReminderPermission(val given: Boolean, val ask: () -> Unit, val allow: () -> Unit)
+
 @Composable
-internal fun rememberReminderPermission(repo: Repository): () -> Unit {
+internal fun rememberReminderPermission(repo: Repository): ReminderPermission {
     val context = LocalContext.current
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
-        if (given) repo.launch { ReminderAlarm.update(context, repo) }
+    val activity = LocalActivity.current
+    var given by remember { mutableStateOf(ReminderAlarm.canNotify(context)) }
+    // Whether the settings are to follow if the system does not even ask, as after two refusals.
+    var insisting by remember { mutableStateOf(false) }
+    fun check() {
+        val now = ReminderAlarm.canNotify(context)
+        if (now && !given) repo.launch { ReminderAlarm.update(context, repo) }
+        given = now
     }
-    return {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !ReminderAlarm.canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+    fun refusedBefore() = activity != null && ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { yes ->
+        check()
+        if (!yes && insisting && !refusedBefore()) openNotificationSettings(context)
+    }
+    // It may have been changed in the system's settings.
+    LifecycleResumeEffect(Unit) {
+        check()
+        onPauseOrDispose {}
+    }
+    fun launch(insist: Boolean) {
+        val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        // Whoever refuses for the second time has just been asked and need not see the settings as well.
+        insisting = insist && !refusedBefore()
+        if (asks) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) else if (insist) openNotificationSettings(context)
+    }
+    return ReminderPermission(given, ask = { if (!given) launch(insist = false) }, allow = { launch(insist = true) })
+}
+
+private fun openNotificationSettings(context: Context) {
+    val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    // Not every watch has the first page.
+    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+    for (page in listOf(app, details)) try {
+        return context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: ActivityNotFoundException) {
+        log("No settings for notifications", e)
     }
 }
 
@@ -217,7 +265,7 @@ class ReminderReceiver : BroadcastReceiver() {
                         return@launch
                     }
                     COMPLETE -> repo.saved { repo.completeOn(intent.getStringExtra(MainActivity.EXTRA_TASK).orEmpty(), intent.getStringExtra(EXTRA_DATE)) }
-                    LATER -> repo.saved { repo.snoozeReminder(id, SettingsStore.get(context).flow.value.putOffMinutes) }
+                    LATER -> repo.saved { repo.snoozeReminder(id, intent.getIntExtra(EXTRA_MINUTES, SettingsStore.get(context).flow.value.putOffMinutes)) }
                     DISMISS -> repo.saved { repo.dismissReminder(id, at) }
                 }
                 ReminderAlarm.update(context, repo)
@@ -235,6 +283,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val DISMISS = "dismiss"
         const val EXTRA_AT = "at"
         const val EXTRA_DATE = "date"
+        const val EXTRA_MINUTES = "minutes"
         private const val SYNC_MS = 4_000L
     }
 }

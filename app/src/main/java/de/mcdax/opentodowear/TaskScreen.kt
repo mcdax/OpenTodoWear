@@ -76,6 +76,7 @@ internal fun TaskScreen(
     val session = remember(data, clock, taskId) { repo.focusView()?.run?.takeIf { it.taskId == taskId && it.active } }
     val timer = stringResource(if (session != null) phaseName(session) else R.string.focus_start)
     val more = stringResource(R.string.more)
+    val moreWhat = stringResource(R.string.more_of_task)
     var showMore by rememberSaveable { mutableStateOf(false) }
     val delete = stringResource(R.string.delete)
     val reminders = remember(data.reminders, taskId) { data.remindersOf(taskId) }
@@ -119,10 +120,10 @@ internal fun TaskScreen(
             deadlineTitle, icon = R.drawable.ic_deadline, iconColor = LateColor.takeIf { deadline != null && deadline <= clock.today },
             value = deadline?.let { texts.day(it, clock.today) } ?: none,
         ) { editor = Editor.DEADLINE }
+        button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { editor = Editor.REMINDERS }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
         }
-        button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { editor = Editor.REMINDERS }
         button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
             scope.launch {
                 repo.saved {
@@ -141,16 +142,8 @@ internal fun TaskScreen(
             }
         }
         button(commentsTitle, icon = R.drawable.ic_comment, value = comments.takeIf { it > 0 }?.toString()) { onComments(taskId) }
-        if (subtasks.isNotEmpty()) {
-            heading(subtasksTitle, "subtasks")
-            subtasks.forEach { row ->
-                entry(row.task.id) { modifier, transformation ->
-                    TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
-                }
-            }
-        }
-        button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
-        if (compact && !showMore) button(more, icon = R.drawable.ic_more) { showMore = true }
+        // Before the sub-tasks, of which there may be many.
+        if (compact && !showMore) button(more, icon = R.drawable.ic_more, value = moreWhat) { showMore = true }
         if (!compact || showMore) {
             // What this watch cannot read it must not overwrite either.
             if (task.title != UNREADABLE) button(name, icon = R.drawable.ic_edit, value = task.title) { editor = Editor.NAME }
@@ -161,6 +154,15 @@ internal fun TaskScreen(
             ) { editor = Editor.PROJECT }
             if (data.labels.isNotEmpty()) button(labelsTitle, icon = R.drawable.ic_label, value = labels.joinToString(", ").ifEmpty { none }) { editor = Editor.LABELS }
         }
+        if (subtasks.isNotEmpty()) {
+            heading(subtasksTitle, "subtasks")
+            subtasks.forEach { row ->
+                entry(row.task.id) { modifier, transformation ->
+                    TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
+                }
+            }
+        }
+        button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
         // Last, where nobody gets by accident; "Undo" brings it back.
         if (!compact || showMore) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { finish { repo.delete(taskId) } }
     }
@@ -195,7 +197,7 @@ internal fun TaskScreen(
     TextDialog(editor == Editor.DESCRIPTION, { editor = null }, description, before, required = false) { t ->
         if (t != before) repo.launch { repo.describe(taskId, t, before, version) }
     }
-    ProjectDialog(editor == Editor.PROJECT, { editor = null }, projects, task.projectId) { p -> repo.launch { repo.move(taskId, p) } }
+    ProjectDialog(editor == Editor.PROJECT, { editor = null }, projects, task.projectId, subtask = data.tasks.any { it.id == task.parentId }) { p -> repo.launch { repo.move(taskId, p) } }
     LabelsDialog(editor == Editor.LABELS, { editor = null }, data.labels, task.labels) { added, removed ->
         repo.launch { repo.edit(taskId, setOf(Field.LABELS)) { it.copy(labels = (it.labels - removed.toSet() + added).distinct()) } }
     }
