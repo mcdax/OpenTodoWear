@@ -14,6 +14,7 @@ import json
 import os
 import re
 import select
+import struct
 import subprocess
 import sys
 import time
@@ -606,6 +607,15 @@ def filter_opens():
     shown("^Pick up the parcel$", 30)
 
 
+def time_at_top():
+    """Whether something is drawn in the top middle of the screen. The time is not in the UI dump."""
+    frame = screens.adb("exec-out", "screencap", binary=True)
+    width, height = struct.unpack("<II", frame[:8])
+    start = len(frame) - width * height * 4  # the length of the header depends on the Android version
+    rows = (frame[start + (y * width + width // 3) * 4:start + (y * width + width * 2 // 3) * 4] for y in range(height // 11))
+    return any(max(row[c::4]) > 100 for row in rows for c in range(3))
+
+
 @step
 def layout_options():
     """Starting on Today and the time at the top can be switched off, and that survives a restart."""
@@ -618,16 +628,16 @@ def layout_options():
 
     api.call("POST", "/tasks", {"title": "Sort the photos"})
     options = {"Start on Today": "startToday", "Show the time at the top": "showTime"}
-    clock = "--es clock 10:10"
-    open_app(clock)
-    shown("^10:10$")
+    open_app()
+    shown("^Today$")
+    wait_for("the time at the top", time_at_top)
     switch(False)
     try:
-        open_app(clock)
+        open_app()
         shown("^Inbox$")
         if screens.node_bounds("^Menu$"):
             raise RuntimeError("the app still starts with Today")
-        if screens.node_bounds("^10:10$"):
+        if time_at_top():
             raise RuntimeError("the time is still there")
         tap("^Projects$")
         open_app("--es list INBOX")
