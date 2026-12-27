@@ -56,6 +56,12 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
     override suspend fun labels() = read(labels)
     override suspend fun views() = read(views)
     override suspend fun viewTasks(id: String) = read(emptyList<Task>())
+    var reminders = emptyList<Reminder>()
+    override suspend fun reminders() = read(reminders)
+    var comments = emptyList<Comment>()
+    override suspend fun comments(taskId: String) = read(comments.filter { it.taskId == taskId })
+    var members = emptyMap<String, String>()
+    override suspend fun members(projectId: String) = read(members)
     override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false))
     val written = ArrayList<SyncOp>()
     /** Answers to the next writes; the others are taken. */
@@ -63,7 +69,11 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
     override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written {
         fail?.let { throw it }
         val answer = answers.removeFirstOrNull()?.invoke(ops) ?: Written()
-        written += ops.filter { it.id !in answer.rejected }
+        val taken = ops.filter { it.id !in answer.rejected }
+        written += taken
+        val now = taken.fold(Snapshot(reminders = reminders, comments = comments), Snapshot::with)
+        reminders = now.reminders
+        comments = now.comments
         return answer
     }
     var running: RunningEntry? = null

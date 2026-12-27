@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.contentOrNull
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -96,6 +97,31 @@ internal class SealedBackend(
         it.copy(name = open("view", it.id, "name", it.name), query = vault.open("view", it.id, "query", it.query) ?: it.query)
     }
 
+    override suspend fun comments(taskId: String): List<Comment> {
+        val projectId = data().tasks.firstOrNull { it.id == taskId }?.projectId
+        return server.comments(taskId).map { it.copy(body = open(COMMENT, it.id, "body", it.body, projectId)) }
+    }
+
+    override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
+        // Where the task is now, or where this puts it.
+        val projectId = (data().tasks.firstOrNull { it.id == id && Field.PROJECT !in fields } ?: from).projectId
+        var sent = from
+        if (Field.TITLE in fields) sent = sent.copy(title = text(id, "title", from.title, projectId))
+        if (Field.DESCRIPTION in fields) sent = sent.copy(description = text(id, "description", from.description, projectId))
+        server.patch(id, fields, sent)
+    }
+
+    /** A comment is as private as its task. */
+    override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written = server.write(device, cursor, ops.map { op ->
+        if (op.entity != COMMENT || op.field != "body") return@map op
+        val known = data()
+        val taskId = ops.firstOrNull { it.entityId == op.entityId && it.field == "task_id" }?.let { (it.value as? JsonPrimitive)?.contentOrNull }
+            ?: known.comments.firstOrNull { it.id == op.entityId }?.taskId
+        val body = checked((op.value as? JsonPrimitive)?.contentOrNull.orEmpty())
+        if (!personal(known.tasks.firstOrNull { it.id == taskId }?.projectId)) op
+        else op.copy(value = JsonPrimitive(vault.seal(COMMENT, op.entityId, "body", body)))
+    })
+
     /** The line would tell the server what the title hides. */
     override suspend fun parse(line: String, today: String, now: String): Parsed = readLine(line, today, now, data(), locale())
 
@@ -127,9 +153,12 @@ internal class SealedBackend(
         return Created(task.copy(id = id, createdAt = done.at, position = done.at.toDouble()), done.later, done.lost)
     }
 
+    /** A text of a task as the server may see it. */
+    private fun text(id: String, field: String, value: String, projectId: String?): String =
+        checked(value).let { if (personal(projectId)) vault.seal("task", id, field, it) else it }
+
     private fun fields(t: Task, id: String, at: Long): Map<String, JsonElement> = buildMap {
-        fun text(field: String, value: String) =
-            put(field, JsonPrimitive(checked(value).let { if (personal(t.projectId)) vault.seal("task", id, field, it) else it }))
+        fun text(field: String, value: String) = put(field, JsonPrimitive(text(id, field, value, t.projectId)))
         fun set(field: String, value: String?) = put(field, JsonPrimitive(value))
         // The project first: it decides who may see and change the rest.
         set("project_id", t.projectId)

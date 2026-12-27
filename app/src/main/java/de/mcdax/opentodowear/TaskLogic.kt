@@ -347,7 +347,7 @@ internal fun progress(s: Snapshot, clock: Clock, locale: Locale): Progress {
 }
 
 /** Lays what was done on the watch over the server's last answer, so a load does not bring back a ticked-off task. */
-internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
+internal fun overlay(base: Snapshot, ops: List<Op>, zone: ZoneId = ZoneId.systemDefault()): Snapshot {
     if (ops.isEmpty()) return base
     var log = base
     var tasks = base.tasks
@@ -355,7 +355,12 @@ internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
     for (op in ops) when (op) {
         is Op.Create -> if (tasks.none { it.id == op.tempId }) tasks = tasks + op.task.copy(id = op.tempId)
         is Op.AddLine -> if (tasks.none { it.id == op.tempId }) tasks = tasks + op.task.copy(id = op.tempId, title = op.line)
-        is Op.Patch -> tasks = tasks.map { if (it.id == op.taskId) it.with(op.fields, op.task) else it }
+        is Op.Patch -> {
+            tasks = tasks.map { if (it.id == op.taskId) it.with(op.fields, op.task) else it }
+            // As the server does it.
+            val task = tasks.firstOrNull { it.id == op.taskId }
+            if (task != null) log = log.copy(reminders = log.reminders.follow(task, op.fields, zone))
+        }
         is Op.Complete -> {
             val task = tasks.firstOrNull { it.id == op.taskId } ?: continue
             // The server may already have moved a repeating task on; then this date is done.
@@ -377,6 +382,10 @@ internal fun Task.with(fields: Set<Field>, from: Task): Task {
     if (Field.RECURRENCE in fields) t = t.copy(recurrence = from.recurrence)
     if (Field.DEADLINE in fields) t = t.copy(deadline = from.deadline)
     if (Field.PRIORITY in fields) t = t.copy(priority = from.priority)
+    if (Field.TITLE in fields) t = t.copy(title = from.title)
+    if (Field.DESCRIPTION in fields) t = t.copy(description = from.description)
+    if (Field.LABELS in fields) t = t.copy(labels = from.labels)
+    if (Field.PROJECT in fields) t = t.copy(projectId = from.projectId, sectionId = from.sectionId, parentId = from.parentId)
     return t
 }
 
@@ -386,7 +395,7 @@ internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = op
     when (op) {
         is Op.Create -> op.copy(task = op.task.fixed())
         is Op.AddLine -> op.copy(task = op.task.fixed())
-        is Op.Patch -> if (op.taskId == temp) op.copy(taskId = real) else op
+        is Op.Patch -> op.copy(taskId = if (op.taskId == temp) real else op.taskId, task = op.task.fixed())
         is Op.Complete -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Skip -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Delete -> if (op.taskId == temp) op.copy(taskId = real) else op

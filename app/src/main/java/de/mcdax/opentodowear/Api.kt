@@ -34,6 +34,7 @@ import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /** The server answered with an error; [code] is OpenTodo's stable error code. */
@@ -45,8 +46,8 @@ class ApiError(val status: Int, val code: String, message: String, val retryAfte
     val held get() = held(code)
 }
 
-/** Refused only for now: a limit of the account, a field an older server does not know yet, or a clock that is wrong. */
-internal fun held(reason: String) = reason.startsWith("limit_") || reason == "unknown_field" || reason == CLOCK_SKEW
+/** Refused only for now: a limit of the account, too much at once, a field an older server does not know yet, or a clock that is wrong. */
+internal fun held(reason: String) = reason.startsWith("limit_") || reason in setOf("rate_limited", "unknown_field", CLOCK_SKEW)
 
 /** The address answers, but not like an OpenTodo server. */
 class NotOpenTodo : Exception("not an OpenTodo server")
@@ -71,8 +72,9 @@ data class ParsedFields(
     @SerialName("estimate_minutes") val estimateMinutes: Int? = null,
     /** Web addresses the server took out of the title. */
     val links: List<String> = emptyList(),
-    // The watch cannot set these two; it only needs to know that they were in the line.
+    /** See [spokenReminder]. */
     val reminders: List<JsonElement> = emptyList(),
+    // The watch cannot set this; it only needs to know that it was in the line.
     @SerialName("spent_minutes") val spentMinutes: Int? = null,
     /** Read on the watch (see [QuickAdd]): the title still has the words about a reminder. */
     @Transient val reminderInTitle: Boolean = false,
@@ -131,6 +133,15 @@ interface Backend {
     suspend fun completeOccurrence(id: String, date: String, at: Long)
     suspend fun skipOccurrence(id: String, date: String)
     suspend fun delete(id: String)
+
+    /** All of the account's; reminders are personal, also those of tasks in shared projects. */
+    suspend fun reminders(): List<Reminder>
+
+    /** Of a task, each one before the answers to it. */
+    suspend fun comments(taskId: String): List<Comment>
+
+    /** The names of everybody in a shared project by their id. */
+    suspend fun members(projectId: String): Map<String, String>
 
     /** The account's running time entry. */
     suspend fun runningEntry(): RunningEntry?
@@ -323,6 +334,10 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
         call("DELETE", "tasks/$id")
     }
 
+    override suspend fun reminders(): List<Reminder> = items(call("GET", "reminders"), "reminders")
+    override suspend fun comments(taskId: String): List<Comment> = items(call("GET", "tasks/$taskId/comments"), "comments")
+    override suspend fun members(projectId: String): Map<String, String> = readMembers(call("GET", "projects/$projectId/members"))
+
     override suspend fun runningEntry(): RunningEntry? = readRunning(call("GET", "time-entries/running"))
 
     override suspend fun keySet(): KeySet? = try {
@@ -347,6 +362,8 @@ private fun syncBody(device: String, cursor: Long, ops: List<SyncOp>, vararg fea
     put("device", device)
     put("cursor", cursor)
     put("ops", AppJson.encodeToJsonElement(ListSerializer(SyncOp.serializer()), ops))
+    // The server needs it to move reminders along with a date that has no time zone of its own.
+    put("tzOffset", TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000)
     putJsonArray("features") { features.forEach { add(it) } }
 }
 
@@ -372,6 +389,12 @@ internal fun readRunning(answer: JsonElement): RunningEntry? {
     val entry = (answer as? JsonObject)?.get("entry") as? JsonObject ?: return null
     return RunningEntry(entry.text("id") ?: return null, entry.long("startedAt") ?: return null)
 }
+
+internal fun readMembers(answer: JsonElement): Map<String, String> =
+    ((answer as? JsonObject)?.get("members") as? JsonArray).orEmpty().mapNotNull { m ->
+        val o = m as? JsonObject
+        o?.text("userId")?.let { it to o.text("name").orEmpty().ifBlank { o.text("email").orEmpty() } }
+    }.toMap()
 
 internal fun readWritten(answer: JsonObject): Written {
     // Without this the server did not understand the request; the changes must then stay in the queue.
@@ -413,6 +436,14 @@ internal fun patchBody(fields: Set<Field>, from: Task): JsonObject = buildJsonOb
     if (Field.RECURRENCE in fields) put("recurrence", from.recurrence)
     if (Field.DEADLINE in fields) put("deadline", from.deadline)
     if (Field.PRIORITY in fields) put("priority", from.priority)
+    if (Field.TITLE in fields) put("title", from.title)
+    if (Field.DESCRIPTION in fields) put("description", from.description)
+    if (Field.LABELS in fields) put("labels", buildJsonArray { from.labels.forEach { add(it) } })
+    if (Field.PROJECT in fields) {
+        put("project_id", from.projectId)
+        put("section_id", from.sectionId)
+        put("parent_id", from.parentId)
+    }
 }
 
 /** Why an address cannot be used. */

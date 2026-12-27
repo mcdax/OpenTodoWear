@@ -19,6 +19,7 @@ import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 private enum class Part { LINE, NAME, DESCRIPTION, LABELS, DATE, DEADLINE, PRIORITY, PROJECT }
 
@@ -54,7 +55,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
         val text = line ?: return@LaunchedEffect
         if (saved != null || offline) return@LaunchedEffect
         try {
-            saved = AppJson.encodeToString(Draft.serializer(), draft(text, repo.parse(text), defaults))
+            saved = AppJson.encodeToString(Draft.serializer(), draft(text, repo.parse(text), defaults, ZoneId.systemDefault()))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -152,7 +153,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     Page {
         title(title)
         if (draft.reminderAsText) note(reminderWarning, "reminder", live = true)
-        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels) }
+        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels, draft.reminders) }
         button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
@@ -170,7 +171,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
         button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(description, icon = R.drawable.ic_notes, value = task.description.ifBlank { none }) { part = Part.DESCRIPTION }
         // Again at the end, for whoever has gone through all of it.
-        saveButton("save at the end", null) { repo.add(task, draft.newLabels) }
+        saveButton("save at the end", null) { repo.add(task, draft.newLabels, draft.reminders) }
     }
 
     TextDialog(part == Part.NAME, { part = null }, name, task.title, required = true) { t -> change { it.copy(task = it.task.copy(title = t)) } }

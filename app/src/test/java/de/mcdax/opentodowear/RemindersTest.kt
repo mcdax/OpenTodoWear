@@ -1,0 +1,141 @@
+package de.mcdax.opentodowear
+
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class RemindersTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private fun at(day: String, time: String = "09:00") = LocalDateTime.parse("${day}T$time").atZone(zone).toInstant().toEpochMilli()
+    private val task = Task("t", title = "Bins", due = Due("2026-12-01", "09:00"))
+    private val reminder = Reminder("r", "t", RELATIVE, 0, at("2026-12-01"))
+    private fun snapshot(task: Task = this.task, vararg reminders: Reminder = arrayOf(reminder)) = Snapshot(tasks = listOf(task), reminders = reminders.toList())
+    private fun Snapshot.due(now: Long) = rings(now, zone).due.map { it.at }
+    private fun Snapshot.next(now: Long) = rings(now, zone).next
+
+    @Test
+    fun `is due at the time of the task, before it, or in the morning`() {
+        assertEquals(at("2026-12-01"), Reminder(offset = 0).dueAt(task, zone))
+        assertEquals(at("2026-12-01", "08:30"), Reminder(offset = -30).dueAt(task, zone))
+        assertEquals(at("2026-12-01"), Reminder(offset = 0).dueAt(task.copy(due = Due("2026-12-01")), zone))
+        assertEquals(at("2026-12-02"), Reminder(kind = DEADLINE, offset = -1440).dueAt(task.copy(deadline = "2026-12-03"), zone))
+        assertNull(Reminder(kind = DEADLINE, offset = 0).dueAt(task, zone))
+        assertEquals(5L, Reminder(kind = ABSOLUTE, fireAt = 5).dueAt(task, zone))
+    }
+
+    @Test
+    fun `reminds once, until somebody has reacted`() {
+        val data = snapshot()
+        assertEquals(emptyList<Long>(), data.due(at("2026-12-01", "08:59")))
+        assertEquals(at("2026-12-01"), data.next(at("2026-12-01", "08:59")))
+        assertEquals(listOf(at("2026-12-01")), data.due(at("2026-12-01")))
+        assertNull(data.next(at("2026-12-01")))
+        assertEquals(emptyList<Long>(), snapshot(task, reminder.copy(dismissedAt = at("2026-12-01"))).due(at("2026-12-01", "10:00")))
+    }
+
+    @Test
+    fun `leaves out what was over when the watch or the reminder came`() {
+        assertEquals(emptyList<Long>(), snapshot().copy(remindersSince = at("2026-12-01")).due(at("2026-12-01", "10:00")))
+        assertEquals(emptyList<Long>(), snapshot(task, reminder.copy(createdAt = at("2026-12-01", "09:01"))).due(at("2026-12-01", "10:00")))
+    }
+
+    @Test
+    fun `a repeating task that is left open reminds on every date`() {
+        val daily = snapshot(task.copy(recurrence = "every day"))
+        assertEquals(listOf(at("2026-12-03")), daily.due(at("2026-12-03", "10:00")))
+        assertEquals(listOf(at("2026-12-02")), daily.due(at("2026-12-03", "08:00")))
+        assertEquals(at("2026-12-02"), daily.next(at("2026-12-02", "08:00")))
+        assertEquals(at("2026-12-03"), daily.next(at("2026-12-02", "10:00")))
+        assertEquals(at("2026-12-08"), snapshot(task.copy(recurrence = "every week")).next(at("2026-12-02", "10:00")))
+        val ending = snapshot(task.copy(recurrence = "every day until 2026-12-02"))
+        assertEquals(at("2026-12-02"), ending.next(at("2026-12-02", "08:00")))
+        assertNull(ending.next(at("2026-12-02", "10:00")))
+        // Dismissed for one date only.
+        val dismissed = snapshot(task.copy(recurrence = "every day"), reminder.copy(dismissedAt = at("2026-12-02", "09:05")))
+        assertEquals(emptyList<Long>(), dismissed.due(at("2026-12-02", "10:00")))
+        assertEquals(listOf(at("2026-12-03")), dismissed.due(at("2026-12-03", "10:00")))
+    }
+
+    @Test
+    fun `a nagging reminder comes again and again`() {
+        val data = snapshot(task, reminder.copy(repeat = 60))
+        assertEquals(listOf(at("2026-12-01", "11:00")), data.due(at("2026-12-01", "11:20")))
+        assertEquals(at("2026-12-01", "12:00"), data.next(at("2026-12-01", "11:20")))
+    }
+
+    @Test
+    fun `is silent for what is done, put away or on the phone`() {
+        val now = at("2026-12-01", "10:00")
+        assertEquals(emptyList<Long>(), snapshot().copy(tasks = emptyList()).due(now))
+        assertEquals("parent done", emptyList<Long>(), snapshot(task.copy(parentId = "gone")).due(now))
+        assertEquals("finished habit", emptyList<Long>(), snapshot(task.copy(habitGraduatedAt = JsonPrimitive(1))).due(now))
+        assertEquals("place", emptyList<Long>(), snapshot(task, reminder.copy(kind = "arrive")).due(now))
+        val archived = snapshot(task.copy(projectId = "p")).copy(projects = listOf(Project("p", parentId = "q"), Project("q", archived = true)))
+        assertEquals("archived", emptyList<Long>(), archived.due(now))
+    }
+
+    @Test
+    fun `waits for the end of an absence`() {
+        val away = snapshot().copy(prefs = AccountPrefs(away = "2026-11-28..2026-12-02 quiet"))
+        assertEquals(emptyList<Long>(), away.due(at("2026-12-01", "10:00")))
+        assertEquals(at("2026-12-03", "00:00"), away.next(at("2026-12-01", "10:00")))
+        assertEquals(listOf(at("2026-12-01")), away.due(at("2026-12-03", "00:00")))
+        assertEquals("not quiet", 1, snapshot().copy(prefs = AccountPrefs(away = "2026-11-28..2026-12-02")).due(at("2026-12-01", "10:00")).size)
+    }
+
+    @Test
+    fun `goes with the date of its task`() {
+        val list = listOf(reminder.copy(dismissedAt = 1), Reminder("d", "t", DEADLINE, 0, 7), Reminder("a", "t", ABSOLUTE, fireAt = 8), reminder.copy(id = "x", taskId = "other"))
+        val moved = list.follow(task.copy(due = Due("2026-12-05", "12:00")), setOf(Field.DUE), zone)
+        assertEquals(listOf(at("2026-12-05", "12:00"), 7L, 8L, at("2026-12-01")), moved.map { it.fireAt })
+        assertNull(moved.first().dismissedAt)
+        assertNull("no date, nothing to remind of", list.follow(task.copy(due = null), setOf(Field.DUE), zone).first().fireAt)
+    }
+
+    @Test
+    fun `a date changed by somebody else moves the own reminder`() {
+        val old = snapshot(task.copy(projectId = "p")).copy(shared = setOf("p"))
+        val new = old.copy(tasks = listOf(task.copy(projectId = "p", due = Due("2026-12-02", "09:00"))))
+        assertEquals(listOf("r" to at("2026-12-02")), movedByOthers(old, new, zone))
+        assertEquals("already moved by another device", emptyList<Any>(), movedByOthers(old, new.copy(reminders = listOf(reminder.copy(fireAt = 3))), zone))
+        assertEquals("the server does it", emptyList<Any>(), movedByOthers(old.copy(shared = emptySet()), new.copy(shared = emptySet()), zone))
+    }
+
+    @Test
+    fun `the account's own reminder for new tasks`() {
+        val prefs = AccountPrefs(reminderTimed = "-15", reminderDated = "")
+        assertEquals(-15, prefs.defaultReminder(Due("2026-12-01", "09:00"))?.offset)
+        assertNull(prefs.defaultReminder(Due("2026-12-01")))
+        assertNull(prefs.defaultReminder(null))
+    }
+
+    @Test
+    fun `reads a reminder that was said`() {
+        val relative = buildJsonObject { put("kind", "relative"); put("offset_minutes", -10) }
+        assertEquals(Reminder(offset = -10), spokenReminder(relative, zone))
+        val absolute = buildJsonObject { put("kind", "absolute"); put("date", "2026-12-01"); put("time", "18:00") }
+        assertEquals(Reminder(kind = ABSOLUTE, fireAt = at("2026-12-01", "18:00")), spokenReminder(absolute, zone))
+        assertNull(spokenReminder(buildJsonObject { put("kind", "arrive") }, zone))
+        assertNull(spokenReminder(JsonPrimitive("noon"), zone))
+    }
+
+    @Test
+    fun `a line with a reminder that can be set says nothing about it in the description`() {
+        val said = buildJsonObject { put("kind", "relative"); put("offset_minutes", -10) }
+        val parsed = Parsed("Call", ParsedFields(due = Due("2026-12-01", "09:00"), reminders = listOf(said)))
+        val draft = draft("Call tomorrow 9:00 !10m", parsed, Task(""), zone)
+        assertEquals(listOf(Reminder(offset = -10)), draft.reminders)
+        assertEquals("" to false, draft.task.description to draft.reminderAsText)
+        // Ten minutes before what?
+        val dateless = draft("Call !10m", parsed.copy(fields = parsed.fields.copy(due = null)), Task(""), zone)
+        assertEquals("Call !10m" to true, dateless.task.description to dateless.reminderAsText)
+        assertTrue(dateless.reminders.isEmpty())
+    }
+}

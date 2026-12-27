@@ -402,4 +402,52 @@ class EncryptedTest {
         refused(stopped)
         assertTrue(server.calls.isEmpty() && other.calls.isEmpty())
     }
+
+    @Test
+    fun `new names and comments go out sealed, except to those who share the project`() = runTest {
+        val server = SealedServer().apply {
+            tasks = tasks + Task("s", title = "Party", projectId = "team")
+            comments = listOf(Comment("c", "a", "me", body = vault.seal(COMMENT, "c", "body", "Ask about the lease")))
+            pages.add(Changes(emptyList(), 1, "g", false, shared = setOf("team")))
+        }
+        val patches = ArrayList<Task>()
+        val backend = object : Backend by server {
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task) { patches += from; server.patch(id, fields, from) }
+        }
+        val repo = Repository(
+            MemoryStore(), backend, "device", backgroundScope, clock = { start + currentTime }, zone = { zone }, locale = { Locale.US },
+            io = StandardTestDispatcher(testScheduler), keys = MemoryKeys(AccountKey(accountKey, 5)),
+        )
+        repo.sync()
+        assertTrue(repo.loadComments("a"))
+        assertEquals("Ask about the lease", repo.state.value.data.comments.single().body)
+        repo.edit("a", setOf(Field.TITLE)) { it.copy(title = "Call Ms Smith") }
+        repo.edit("s", setOf(Field.TITLE)) { it.copy(title = "Birthday") }
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.postComment("a", "She is back on Monday")
+        repo.postComment("s", "Who brings cake?")
+        assertTrue(repo.sync())
+        assertEquals("Call Ms Smith", vault.open("task", "a", "title", patches[0].title))
+        assertEquals("Birthday", patches[1].title)
+        assertFalse("Monday" in server.sent)
+        assertTrue("Who brings cake?" in server.sent)
+        val body = server.requests.flatten().first { it.entity == COMMENT && it.field == "body" }
+        assertEquals("She is back on Monday", vault.open(COMMENT, body.entityId, "body", (body.value as JsonPrimitive).content))
+        assertEquals("Call Ms Smith", repo.titles.first())
+    }
+
+    @Test
+    fun `without the key no name and no comment is sent`() = runTest {
+        val server = Server(listOf(Task("a", title = "A")))
+        val repo = repository(server, MemoryKeys())
+        repo.sync()
+        server.encrypted = true
+        server.keySet = KeySet(createdAt = 5)
+        repo.edit("a", setOf(Field.TITLE)) { it.copy(title = "Secret") }
+        repo.postComment("a", "Secret")
+        repo.sync()
+        assertEquals(emptyList<String>(), server.calls)
+        assertTrue(server.written.none { it.entity == COMMENT })
+        assertTrue(repo.state.value.halted)
+    }
 }
