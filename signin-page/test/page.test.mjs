@@ -30,6 +30,7 @@ async function open(t, answer, extra = '') {
 }
 
 const see = (page, text) => page.getByText(text, { exact: true }).waitFor({ timeout: 5_000 })
+const secrets = page => page.evaluate(() => ['password', 'token', 'code', 'passphrase'].map(id => document.getElementById(id).value))
 const picture = (page, name) => process.env.PICTURES ? page.screenshot({ path: `${process.env.PICTURES}/${name}.png` }) : null
 async function account(page, password = 'secret') {
   await page.locator('#server').fill('todo.example')
@@ -48,6 +49,7 @@ test('signs in with password, second factor and passphrase', async t => {
   await picture(page, 'code')
   await page.locator('#code').press('Enter')
   await see(page, en.unlockTitle)
+  assert.deepEqual(await secrets(page), ['', '', '', ''], 'still there after it was used')
   await page.locator('#passphrase').fill('correct horse')
   await picture(page, 'passphrase')
   await page.locator('#go').click()
@@ -83,6 +85,57 @@ test('signs in with a token and puts the passphrase off, in German and dark', as
   await page.getByRole('button', { name: de.later }).click()
   await see(page, de.done)
   assert.deepEqual(watch.asked, [{ server: 'todo.example', token: 'otd_1' }, { skip: true }])
+})
+
+test('a field that is no longer shown does not stop the form', async t => {
+  const { watch, page } = await open(t, () => ({ state: 'done' }))
+  await page.locator('#email').fill('no address')
+  await page.getByRole('button', { name: en.useToken }).click()
+  await page.locator('#server').fill('todo.example')
+  await page.locator('#token').fill('otd_1')
+  await page.locator('#go').click()
+  await see(page, en.done)
+  assert.deepEqual(watch.asked, [{ server: 'todo.example', token: 'otd_1' }])
+})
+
+test('forgets what was entered when the code expires', async t => {
+  const { page } = await open(t, () => ({ state: 'done' }))
+  await page.clock.install()
+  await page.reload()
+  await page.locator('#password').fill('secret')
+  await page.clock.fastForward(599_000)
+  assert.equal(await page.locator('#password').inputValue(), 'secret')
+  await page.clock.fastForward(1_000)
+  await see(page, en.expired)
+  assert.equal(await page.locator('#form').isVisible(), false)
+  assert.deepEqual(await secrets(page), ['', '', '', ''])
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+})
+
+test('notices after a sleep that the code has expired', async t => {
+  const { page } = await open(t, () => ({ state: 'done' }))
+  await page.locator('#password').fill('secret')
+  // Only the clock goes on, not the timers.
+  await page.clock.setFixedTime(Date.now() + 601_000)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await see(page, en.expired)
+  assert.deepEqual(await secrets(page), ['', '', '', ''])
+})
+
+test('does not go back to an old code, but takes a new one', async t => {
+  const { watch, page } = await open(t, () => ({ state: 'done' }))
+  const old = () => page.evaluate(() => sessionStorage.setItem('opentodowear', JSON.stringify({ ...JSON.parse(sessionStorage.getItem('opentodowear')), until: 1 })))
+  await old()
+  await page.reload()
+  await see(page, en.expired)
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+  await page.goto('about:blank')
+  await page.goto(watch.address())
+  await old()
+  await page.goto('about:blank')
+  await page.goto(watch.address())
+  await account(page)
+  await see(page, en.done)
 })
 
 test('only asks for the passphrase when the watch is signed in', async t => {

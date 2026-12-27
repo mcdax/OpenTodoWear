@@ -17,6 +17,9 @@ COPY src/ /relay/src/
 COPY selfhost/config.capnp selfhost/start.sh /relay/selfhost/
 # The value of PAGE_ORIGINS in ../wrangler.jsonc (checked by smoke.mjs).
 ENV PAGE_ORIGINS="https://signin.opentodowear.mcdax.de https://signin2.opentodowear.mcdax.de"
+# The commit the image is made from, for /v1/version.
+ARG COMMIT=""
+ENV REVISION="$COMMIT"
 # 65532 is "nonroot" of the base image.
 USER 65532:65532
 EXPOSE 8080

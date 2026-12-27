@@ -88,7 +88,8 @@ Rules for the watch:
 - An envelope that does not open is not from somebody who has seen the code. It is not answered. With a relay, the watch
   cancels the session, since the round is used up.
 - Before the watch sends anything to a server it asks on its own display whether to sign in as this account on this
-  server, once for each account of a conversation. The code may have been photographed by somebody else.
+  server, once for each account of a conversation. The code may have been photographed by somebody else. An API token does
+  not say whose it is; the watch then asks with the address of the server only, and before the token is sent.
 
 ## 5. The relay: for the page
 
@@ -143,7 +144,7 @@ still gets it.
 The watch closes the connection while its display is off and nobody waits for an answer, and opens it again with
 `resume`. It does not follow redirects.
 
-`GET /v1/health` answers `ok`.
+`GET /v1/health` answers `ok`, `GET /v1/version` the commit the relay was made from, if it knows it.
 
 ## 7. In the same Wi-Fi
 
@@ -163,7 +164,11 @@ gives `429` with `Retry-After: 60`. A self-hosted relay leaves this to the proxy
 ## 9. What this protects against
 
 - **The operator of a relay, or somebody who breaks into it**, sees client addresses, times and the number of rounds. They
-  cannot read or change a message, and nothing is on a disk.
+  cannot read or change a message.
+- **Messages that are kept.** A relay deletes a session after 600 seconds and gives nothing out after that. At Cloudflare
+  the sealed messages are on a disk until then, and Cloudflare can restore deleted ones for up to 30 days
+  ([point-in-time recovery](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)). The self-hosted
+  relay keeps them in memory only. Without the code nobody can read them, so a code should not be kept either.
 - **Somebody who knows only the `sid`** can use up a round with rubbish. That ends the conversation and nothing else.
 - **Somebody who sees the code** (over a shoulder, in a photo) can take part instead of the phone. They cannot read
   what the phone has already sent, unless they can also get hold of the messages. What they can do is offer the watch

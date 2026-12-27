@@ -90,8 +90,7 @@ export class Conversation {
 
   /** For a page that has just been loaded: the answer to a question asked before, or null if there is none to wait for. */
   async resume() {
-    // The form may be sent while this looks; that question then goes its own way.
-    const { asked } = this
+    const { asked, round } = this
     let status
     try {
       ({ status } = await this.#get())
@@ -99,6 +98,8 @@ export class Conversation {
       // Without a connection the form is still of use; sending it finds out.
       return null
     }
+    // The form was sent meanwhile: that question goes its own way, and what was found is no longer true.
+    if (!asked && (this.asked || this.round !== round)) return null
     if (status === 204) {
       if (asked) this.#asked(false)
       return null

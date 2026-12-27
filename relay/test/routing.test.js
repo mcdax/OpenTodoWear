@@ -29,6 +29,16 @@ describe("routing", () => {
     expect(await sidForToken(Uint8Array.from({ length: 32 }, (_, i) => i))).toBe("u4hJ0zeMg-kae25YVnyqPg");
   });
 
+  it("says which commit it is", async () => {
+    const version = (/** @type {object} */ extra, init = {}) =>
+      worker.fetch(new Request("https://relay.example/v1/version", init), /** @type {any} */ ({ ...env, ...extra }));
+    const res = await version({ REVISION: "0123abc" });
+    expect([res.status, await res.text()]).toEqual([200, "0123abc"]);
+    expectCommonHeaders(res);
+    expect(await (await version({ REVISION: undefined })).text()).toBe("");
+    expect((await version({}, { method: "POST" })).status).toBe(405);
+  });
+
   it("answers health with ok", async () => {
     const res = await call("/v1/health");
     expect(res.status).toBe(200);

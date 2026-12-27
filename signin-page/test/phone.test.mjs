@@ -117,6 +117,21 @@ test('goes on after the page was loaded again', async t => {
   assert.equal(await start({ saved: again.state }).resume(), null)
 })
 
+test('looking for an earlier answer does not end a conversation that was started meanwhile', async t => {
+  for (const status of [202, 409, 404]) {
+    const { talk } = await meet(t, () => ({ state: 'code' }))
+    const real = talk.fetch
+    let found
+    talk.fetch = () => new Promise(done => { found = done })
+    const looking = talk.resume()
+    talk.fetch = real
+    await talk.ask({ password: 'p' })
+    found(new Response(null, { status }))
+    assert.equal(await looking, null)
+    assert.equal(talk.round, 2)
+  }
+})
+
 test('a second phone with the same code is turned away and ends it', async t => {
   const { watch, talk, start } = await meet(t, () => ({ state: 'code' }))
   await talk.ask({ password: 'p' })

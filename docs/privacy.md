@@ -32,9 +32,9 @@ revoked: you manage it on your server. Uninstalling the app deletes everything o
 
 ## What the app sends, and to whom
 
-The app connects to the OpenTodo server that you enter. It sends your e-mail address, password and, if used,
-two-factor code when you sign in, and when it syncs your changes, including focus sessions and the time logged with
-them. How that server handles your data is up to its operator.
+The app connects to the OpenTodo server that you enter. Only when you sign in, it sends your e-mail address, password
+and, if used, two-factor code, or an API token instead. After that it sends its access token with every request, and your
+changes, including focus sessions and the time logged with them. How that server handles your data is up to its operator.
 
 With end-to-end encryption, the watch encrypts names, descriptions and comments before sending them, and your
 passphrase is never sent to the server. As in OpenTodo's own apps, dates, priorities, the times of reminders, focus
@@ -47,13 +47,15 @@ or in a VPN.
 
 The code on the watch opens a page on your phone. What you type there, including the passphrase of an encrypted
 account, is encrypted on the phone with a key that is only in the code, and decrypted on the watch. A code works for ten
-minutes at most. Before the watch signs in, it shows the account and the server and asks you. There are two ways:
+minutes at most. Before the watch signs in, it shows the account and the server and asks you; with an API token, which does
+not say whose it is, it shows only the server. There are two ways:
 
 - **Over the internet** (the usual one): the page comes from `signin.opentodowear.mcdax.de`, and the encrypted messages
   go through a relay, `relay01.opentodowear.mcdax.de`. The developer runs both at Cloudflare. If that relay cannot be
   reached, the watch takes `signin2` and `relay02.opentodowear.mcdax.de` on the developer's own server. The relay gets the
-  messages, the times and the IP addresses of the watch and the phone. It cannot decrypt the messages, keeps them for ten
-  minutes at most, and writes no log of requests; Cloudflare may keep logs of its own. The host of the page sees the IP address of the phone, not what is in the code.
+  messages, the times and the IP addresses of the watch and the phone. It cannot decrypt the messages, deletes them after ten
+  minutes at most, and writes no log of requests. Cloudflare can restore deleted messages, still encrypted, for up to 30
+  days and may keep logs of its own. The host of the page sees the IP address of the phone, not what is in the code.
   Whoever controls that host could serve a different page; its files can be compared with the
   [published source](https://github.com/mcdax/OpenTodoWear/tree/main/signin-page).
 - **In the same Wi-Fi**: the page comes directly from the watch, and no other server is involved. The encryption protects

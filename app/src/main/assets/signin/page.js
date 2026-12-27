@@ -27,12 +27,13 @@ const visible = () => new Promise(done => {
   })
 })
 
-let saved = store.read()
-const fragment = location.hash || saved?.fragment || ''
-if (location.hash && location.hash !== saved?.fragment || Date.now() >= saved?.until) {
-  saved = null
-  store.clear()
-}
+const stored = store.read()
+const fragment = location.hash || stored?.fragment || ''
+const expired = Date.now() >= stored?.until
+const saved = expired || location.hash && location.hash !== stored?.fragment ? null : stored
+if (!saved) store.clear()
+/** Only an old code is left. A code that was just scanned is asked for, whatever was stored. */
+const late = expired && !location.hash
 // Not into the history, a bookmark or a shared address: it holds the key.
 history.replaceState(null, '', location.pathname)
 // A new code scanned into this tab only changes what comes after "#".
@@ -43,8 +44,9 @@ const texts = languages[code?.language] ?? languages.en
 let step = saved?.step ?? (code?.unlock ? 'passphrase' : 'account')
 let withToken = false
 let hints = []
+let over = false
 
-const conversation = code && new Conversation(code, {
+const conversation = code && !late && new Conversation(code, {
   saved, visible, onChange: () => store.write({ fragment, step, ...conversation.state }),
 })
 
@@ -58,7 +60,8 @@ function show() {
   for (const [id, on] of Object.entries(parts)) $(id).hidden = !on
   for (const e of document.querySelectorAll('.user')) e.hidden = withToken
   for (const e of document.querySelectorAll('.token')) e.hidden = !withToken
-  for (const e of document.querySelectorAll('input')) e.required = !e.closest('[hidden]:not(form)')
+  // The browser also checks fields nobody sees, and then does not send the form without saying why.
+  for (const e of document.querySelectorAll('input')) e.disabled = !(e.required = !e.closest('[hidden]:not(form)'))
   $('title').textContent = document.title = step === 'passphrase' ? texts.unlockTitle : texts.title
   $('intro').textContent = step === 'passphrase' ? texts.unlockIntro : texts.intro
   $('switch').hidden = step === 'code' || !!code.unlock
@@ -69,10 +72,19 @@ function show() {
 
 /** The last thing the page says. */
 function end(text) {
+  over = true
   store.clear()
   $('form').hidden = true
   $('form').reset()
   $('intro').textContent = text
+}
+
+/** Nothing that was entered stays on a page that is left open. */
+function expire() {
+  if (over || Date.now() < conversation.until) return
+  // While an answer is awaited, that is where it is said how it ended.
+  if ($('fields').disabled) $('form').reset()
+  else end(texts.expired)
 }
 
 function wait(on) {
@@ -95,9 +107,12 @@ async function follow(answer) {
     const { state, message: words } = (await answer) ?? {}
     if (conversation.finished) return end(texts[state])
     if (state) {
+      const before = step
       step = state === 'error' ? 'account' : state
       problem = words || (state === 'error' ? texts.error : '')
       if (step === 'code') $('code').value = ''
+      // Done with it. An error in the same step keeps what was entered, to correct it.
+      if (step !== before) for (const id of ['password', 'token', 'code', 'passphrase']) $(id).value = ''
       conversation.onChange()
     }
   } catch (e) {
@@ -110,6 +125,7 @@ async function follow(answer) {
   show()
   message(problem)
   if (step !== 'account') $(step).focus()
+  expire()
 }
 
 $('switch').onclick = () => {
@@ -135,9 +151,15 @@ $('server').placeholder = texts.serverExample
 if (!code) {
   $('title').textContent = document.title = texts.title
   end(texts.noCode)
+} else if (late) {
+  $('title').textContent = document.title = code.unlock ? texts.unlockTitle : texts.title
+  end(texts.expired)
 } else {
   conversation.onChange()
   show()
+  setTimeout(expire, conversation.until - Date.now())
+  // Timers stand still while the phone sleeps.
+  for (const [target, event] of [[document, 'visibilitychange'], [window, 'pageshow']]) target.addEventListener(event, expire)
   // The form can be filled in meanwhile, unless an answer is on its way.
   if (conversation.asked) follow(conversation.resume())
   else conversation.resume().then(null, e => { if (e instanceof PhoneError && e.last && !conversation.asked) end(texts[e.kind]) })

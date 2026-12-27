@@ -2,7 +2,7 @@
 
 Passes sealed questions and answers between the page on the phone and the watch, so that "Sign in on phone" works on any
 network. It never has the key and cannot read them. It keeps one question and one answer per session, for ten minutes at
-most, and logs nothing. [PROTOCOL.md](PROTOCOL.md) describes what is sent.
+most, and logs nothing. [PROTOCOL.md](PROTOCOL.md) describes what is sent, and in section 9 what Cloudflare can restore.
 
 It is a Cloudflare Worker with one Durable Object per session, and runs without Cloudflare as well:
 [selfhost/README.md](selfhost/README.md).

@@ -23,6 +23,7 @@ export { SignInSession } from "./session.js";
  *   SESSIONS: DurableObjectNamespace,
  *   PAGE_ORIGINS?: string,
  *   REQUIRE_LIMITS?: string,
+ *   REVISION?: string,
  *   LIMIT_WATCH?: RateLimit,
  *   LIMIT_ASK?: RateLimit,
  *   LIMIT_ANSWER?: RateLimit,
@@ -178,6 +179,10 @@ async function route(request, env, url, match, origin, corsOrigin) {
   if (url.pathname === "/v1/health") {
     if (request.method === "HEAD") return plain(200);
     return request.method === "GET" ? new Response("ok") : plain(405, { Allow: "GET, HEAD" });
+  }
+  // The commit the relay was made from, set at the deploy.
+  if (url.pathname === "/v1/version") {
+    return request.method === "GET" ? new Response(env.REVISION ?? "") : plain(405, { Allow: "GET" });
   }
   if (!match) return plain(404);
   const [, sid, kind] = match;

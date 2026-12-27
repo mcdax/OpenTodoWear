@@ -26,6 +26,7 @@ const relay :Workerd.Worker = (
     (name = "SESSIONS", durableObjectNamespace = "SignInSession"),
     # Space-separated exact page origins; the image sets the default.
     (name = "PAGE_ORIGINS", fromEnvironment = "PAGE_ORIGINS"),
+    (name = "REVISION", fromEnvironment = "REVISION"),
     # No rate-limit bindings and no REQUIRE_LIMITS here: the reverse proxy limits (README.md).
   ],
   # The key must be unique among the namespaces of this process and is not a secret.
