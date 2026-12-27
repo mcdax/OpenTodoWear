@@ -78,7 +78,7 @@ internal fun App(session: Session, open: MutableStateFlow<String?>) {
     val repo by session.repository.collectAsState()
     val switching by session.switching.collectAsState()
     WristTheme(settings.accent) {
-        AppScaffold(timeText = { FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
+        AppScaffold(timeText = { if (settings.showTime) FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
             val current = repo
             when {
                 // Behind the splash screen.

@@ -84,6 +84,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     Dialog(visible = choice == Choice.DISPLAY, onDismissRequest = { choice = null }) {
         val options = listOf(
             DisplayOption(R.string.start_today, settings.startToday) { s, on -> s.copy(startToday = on) },
+            DisplayOption(R.string.show_time, settings.showTime) { s, on -> s.copy(showTime = on) },
             DisplayOption(R.string.tile_times, settings.tileTimes) { s, on -> s.copy(tileTimes = on) },
             DisplayOption(R.string.tile_add_today, settings.tileAddToday) { s, on -> s.copy(tileAddToday = on) },
             DisplayOption(R.string.shortcut_speech, settings.shortcutSpeech) { s, on -> s.copy(shortcutSpeech = on) },

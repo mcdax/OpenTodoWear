@@ -7,11 +7,12 @@ server itself, also with end-to-end encryption.
 **Try it:** download the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest) and see
 [Install](#install).
 
-Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
+Not affiliated with OpenTodo, Todoist or Google.
 
 <table>
 <tr><td align="center" width="33%"><img src="docs/screenshots/01-today.png" width="170" alt="Today, the start screen"><br><sub>Today, the start screen</sub></td><td align="center" width="33%"><img src="docs/screenshots/02-menu.png" width="170" alt="Menu"><br><sub>Menu</sub></td><td align="center" width="33%"><img src="docs/screenshots/03-undo.png" width="170" alt="Ticked off, with undo"><br><sub>Ticked off, with undo</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Change the date"><br><sub>Change the date</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/16-reminders.png" width="170" alt="Reminders of a task"><br><sub>Reminders of a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/17-reminder.png" width="170" alt="A reminder"><br><sub>A reminder</sub></td><td align="center" width="33%"><img src="docs/screenshots/18-comments.png" width="170" alt="Comments"><br><sub>Comments</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/07-upcoming.png" width="170" alt="Upcoming"><br><sub>Upcoming</sub></td><td align="center" width="33%"><img src="docs/screenshots/08-important.png" width="170" alt="Important"><br><sub>Important</sub></td><td align="center" width="33%"><img src="docs/screenshots/09-focus.png" width="170" alt="Focus timer"><br><sub>Focus timer</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/10-tile-tasks.png" width="170" alt="Tile: next tasks, to tick off"><br><sub>Tile: next tasks, to tick off</sub></td><td align="center" width="33%"><img src="docs/screenshots/11-tile-day.png" width="170" alt="Tile: day progress"><br><sub>Tile: day progress</sub></td><td align="center" width="33%"><img src="docs/screenshots/12-tile-goals.png" width="170" alt="Tile: goals"><br><sub>Tile: goals</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/13-complications.png" width="170" alt="Complications"><br><sub>Complications</sub></td><td align="center" width="33%"><img src="docs/screenshots/14-phone-sign-in.png" width="170" alt="Sign in on the phone"><br><sub>Sign in on the phone</sub></td><td align="center" width="33%"><img src="docs/screenshots/15-unlock.png" width="170" alt="Unlock an encrypted account"><br><sub>Unlock an encrypted account</sub></td></tr>
@@ -52,13 +53,14 @@ sync, by default within half an hour. An encrypted account is unlocked with its 
 
 ### Layout and shortcuts
 
-By default the app starts in Today, with Add and Menu above the list. The menu groups projects, labels, filters
-and favourites under More. Task details keep uncommon actions under More; an active timer stays visible.
-Under **Settings → Layout and shortcuts** you can change the start screen, expand either menu, show or hide
+By default the app starts in Today, with Add and Menu above the list. The menu shows every list on one
+page: Inbox, Today, Important, Upcoming, projects, labels, filters and favourites. A task likewise
+shows everything you can do with it on one page, the most common actions first.
+Under **Settings → Layout and shortcuts** you can change the start screen, hide the time at the top, show or hide
 tile times, choose where the tile's plus adds a task, or turn the watch face shortcut into a dictation button.
 Dictation always opens a preview and never saves until you confirm. **Settings → Times and reminders** sets how
-long "Undo" is offered, by how much a task is put off, how often the app syncs in the background, whether the watch
-reminds you, and whether notifications name the task.
+long "Undo" is offered, by how much a task is put off, about how often the app syncs in the background (Android
+decides when exactly), whether the watch reminds you, and whether notifications name the task.
 
 ## Install
 

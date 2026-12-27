@@ -563,7 +563,7 @@ def filter_opens():
 
 @step
 def layout_options():
-    """Starting on Today can be switched off, and that survives a restart."""
+    """Starting on Today and the time at the top can be switched off, and that survives a restart."""
     def switch(on):
         open_app("--es route settings")
         tap("^Layout and shortcuts$")
@@ -572,13 +572,18 @@ def layout_options():
             stored(option, str(on).lower())
 
     api.call("POST", "/tasks", {"title": "Sort the photos"})
-    options = {"Start on Today": "startToday"}
+    options = {"Start on Today": "startToday", "Show the time at the top": "showTime"}
+    clock = "--es clock 10:10"
+    open_app(clock)
+    shown("^10:10$")
     switch(False)
     try:
-        open_app()
+        open_app(clock)
         shown("^Inbox$")
         if screens.node_bounds("^Menu$"):
             raise RuntimeError("the app still starts with Today")
+        if screens.node_bounds("^10:10$"):
+            raise RuntimeError("the time is still there")
         tap("^Projects$")
         open_app("--es list INBOX")
         tap("^Sort the photos$")
