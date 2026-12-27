@@ -49,6 +49,9 @@ class RemindersTest {
         fun off(vararg r: Reminder, task: Task = beyond) = snapshot(task, *r).offByClockChange(now, zone)
         assertEquals(listOf("r" to at("2026-04-01", "12:00")), off(timed))
         assertEquals(listOf("d" to at("2026-04-02")), off(Reminder("d", "t", DEADLINE, 0, at("2026-04-02", "10:00"))))
+        // The clock has changed by now, but the server has not reckoned again.
+        assertEquals(listOf("r" to at("2026-04-01", "12:00")), snapshot(beyond, timed).offByClockChange(at("2026-03-30"), zone))
+        assertEquals("put off by an hour", emptyList<Any>(), snapshot(beyond, timed).offByClockChange(at("2026-04-01", "12:00"), zone))
         assertEquals("right already", emptyList<Any>(), off(timed.copy(fireAt = at("2026-04-01", "12:00"))))
         assertEquals("put off by the user", emptyList<Any>(), off(timed.copy(fireAt = at("2026-04-01", "12:10"))))
         assertEquals("a time of its own", emptyList<Any>(), off(timed.copy(kind = ABSOLUTE)))

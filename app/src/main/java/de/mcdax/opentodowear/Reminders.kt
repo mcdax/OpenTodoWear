@@ -185,15 +185,18 @@ internal fun movedByOthers(old: Snapshot, new: Snapshot, zone: ZoneId): List<Pai
 
 /**
  * Reminders the server has put an hour off, with the moment they are really due. It reckons a date without a time zone
- * with the offset the watch has today, although a clock change may lie in between.
+ * with the offset of the day it was set, although a clock change may lie in between.
  */
 internal fun Snapshot.offByClockChange(now: Long, zone: ZoneId): List<Pair<String, Long?>> {
-    val today = zone.rules.getOffset(Instant.ofEpochMilli(now))
+    val moment = Instant.ofEpochMilli(now)
+    val offsets = setOfNotNull(zone.rules.getOffset(moment), zone.rules.previousTransition(moment)?.offsetBefore)
     val byId = tasks.associateBy { it.id }
     return reminders.mapNotNull { r ->
         val task = byId[r.taskId] ?: return@mapNotNull null
-        if (r.kind == ABSOLUTE || r.atPlace || (r.fireAt ?: 0) <= now || r.fireAt != r.dueAt(task, today)) return@mapNotNull null
-        (r.id to r.dueAt(task, zone)).takeIf { it.second != r.fireAt }
+        if (r.kind == ABSOLUTE || r.atPlace || (r.fireAt ?: 0) <= now) return@mapNotNull null
+        // One that is over by the right time has been put off by the user.
+        val right = r.dueAt(task, zone)?.takeIf { it > now && it != r.fireAt } ?: return@mapNotNull null
+        (r.id to right).takeIf { offsets.any { r.fireAt == r.dueAt(task, it) } }
     }
 }
 

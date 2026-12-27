@@ -390,16 +390,57 @@ internal fun Task.with(fields: Set<Field>, from: Task): Task {
 }
 
 /**
- * What was changed from [before] to [mine], line by line, in a text that is [theirs] by now. Nothing that somebody wrote
- * gets lost; lines added here come last.
+ * [mine] and [theirs] both come from [before]: puts together what was changed in either, line by line. Where both have
+ * changed the same place, theirs comes first and then mine, so that nothing that somebody wrote gets lost.
  */
 internal fun mergeText(before: String, mine: String, theirs: String): String {
     if (theirs == before || theirs == mine) return mine
-    val old = before.lines().toSet()
-    val new = mine.lines().toSet()
-    val removed = old.filterTo(HashSet()) { it !in new && it.isNotBlank() }
-    val kept = theirs.lines().filterNot { it in removed }
-    return (kept + mine.lines().filter { it.isNotBlank() && it !in old && it !in kept }).joinToString("\n").trim()
+    if (mine == before) return theirs
+    val (old, own, other) = listOf(before, mine, theirs).map { if (it.isEmpty()) emptyList() else it.lines() }
+    val inOwn = sameLines(old, own)
+    val inOther = sameLines(old, other)
+    val merged = ArrayList<String>()
+    var (i, j, k) = listOf(0, 0, 0)
+    // From one line that is still in both to the next; the end counts as one.
+    for (next in old.indices.filter { inOwn[it] >= 0 && inOther[it] >= 0 } + old.size) {
+        val was = old.subList(i, next)
+        val a = own.subList(j, inOwn.getOrElse(next) { own.size })
+        val b = other.subList(k, inOther.getOrElse(next) { other.size })
+        merged += when {
+            a == was || a == b -> b
+            b == was -> a
+            was.isEmpty() -> b + a
+            // Only added to on one side: that goes next to what became of the lines on the other.
+            b.take(was.size) == was -> a + b.drop(was.size)
+            a.take(was.size) == was -> b + a.drop(was.size)
+            b.takeLast(was.size) == was -> b.dropLast(was.size) + a
+            a.takeLast(was.size) == was -> a.dropLast(was.size) + b
+            else -> b + a
+        }
+        if (next == old.size) break
+        merged += old[next]
+        i = next + 1
+        j = inOwn[next] + 1
+        k = inOther[next] + 1
+    }
+    return merged.joinToString("\n")
+}
+
+/** Where each line of [old] is in [new], -1 if it is gone: as many as possible, in the same order. */
+private fun sameLines(old: List<String>, new: List<String>): IntArray {
+    val common = Array(old.size + 1) { IntArray(new.size + 1) }
+    for (i in old.indices.reversed()) for (j in new.indices.reversed()) {
+        common[i][j] = if (old[i] == new[j]) common[i + 1][j + 1] + 1 else maxOf(common[i + 1][j], common[i][j + 1])
+    }
+    val found = IntArray(old.size) { -1 }
+    var i = 0
+    var j = 0
+    while (i < old.size && j < new.size) when {
+        old[i] == new[j] -> found[i++] = j++
+        common[i + 1][j] >= common[i][j + 1] -> i++
+        else -> j++
+    }
+    return found
 }
 
 /** After the server has given a new task its id: later changes on the watch must name that id. */
@@ -435,10 +476,12 @@ internal fun split(ops: List<Op>, refused: Op): Pair<List<Op>, List<Op>> {
             is Op.Complete -> op.taskId in gone
             is Op.Skip -> op.taskId in gone
             is Op.Delete -> op.taskId in gone
-            is Op.Write -> gone.any { id -> op.changes.any { it.names(id) } }
+            is Op.Write -> gone.any { id -> op.changes.any { it.names(id) || it.entityId == id } }
         }
         if (drop && op is Op.Create) gone += op.tempId
         if (drop && op is Op.AddLine) gone += op.tempId
+        // A comment or reminder that would have been created; what changes it later only names its own id.
+        if (drop && op is Op.Write) op.changes.filter { it.field == "task_id" }.mapTo(gone) { it.entityId }
         drop
     }
 }

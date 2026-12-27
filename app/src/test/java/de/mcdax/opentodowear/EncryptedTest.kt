@@ -222,6 +222,19 @@ class EncryptedTest {
     }
 
     @Test
+    fun `the timer names no task while the account is halted`() = runTest {
+        val server = SealedServer()
+        val repo = repository(server)
+        repo.sync()
+        repo.startFocus("a", FocusMode.FLOWTIME)
+        assertEquals("Call the lawyer", repo.focusView()!!.task!!.title)
+        server.encrypted = false
+        repo.sync()
+        assertTrue(repo.state.value.encryptionOff)
+        assertNull(repo.focusView()!!.task)
+    }
+
+    @Test
     fun `a line waiting on a locked watch does not go out readable because the server says so`() = runTest {
         val server = SealedServer().apply { keySet = keySet(accountKey, "grüne Äpfel", 9) }
         val repo = repository(server, MemoryKeys())

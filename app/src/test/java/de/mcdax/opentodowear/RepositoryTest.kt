@@ -967,7 +967,8 @@ class RepositoryTest {
     fun `a reminder changed after the date of its task stays so on the server`() = runTest {
         val server = Server(listOf(meeting)).apply {
             reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
-            time = { start + currentTime }
+            // Another device whose clock is fast has set it ahead.
+            time = { start + currentTime + 30_000 }
         }
         val repo = repository(server, scope = nothingInBackground)
         repo.sync()
@@ -1221,7 +1222,7 @@ class RepositoryTest {
         repo.describe("m", "Room 2\nBring notes", "Room 1\nBring notes", "1:web")
         assertEquals("Room 2\nBring notes", repo.description)
         assertTrue(repo.sync())
-        assertEquals("Bring notes\nJo comes too\nRoom 2", server.tasks.single().description)
+        assertEquals("Room 2\nBring notes\nJo comes too", server.tasks.single().description)
         assertEquals(server.tasks.single().description, repo.description)
         assertEquals(0, repo.state.value.pending)
     }
@@ -1259,11 +1260,47 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a description whose version is not known is compared before it is changed`() = runTest {
+        val server = Server(listOf(described("Room 1", "2:web")))
+        // Stored by a version of the app that did not know of any.
+        val store = MemoryStore(Snapshot(tasks = listOf(described("Room 1", ""))))
+        val repo = repository(server, store, nothingInBackground)
+        repo.describe("m", "Room 2", "Room 1", "")
+        server.tasks = listOf(described("Room 1\nJo comes too", "3:web"))
+        assertTrue(repo.sync())
+        assertEquals("Room 2\nJo comes too", server.tasks.single().description)
+    }
+
+    @Test
+    fun `changes to a comment wait for the task it is on`() = runTest {
+        val server = Server()
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.add(Task("", title = "Milk"))
+        repo.postComment(repo.state.value.data.tasks.single().id, "Two bottles")
+        repo.edit(repo.state.value.data.tasks.single().id, setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.editComment(repo.state.value.data.comments.single().id, "Three bottles")
+        server.fail = null
+        server.refuse = "create" to ApiError(400, "limit_tasks", "")
+        repo.sync()
+        assertEquals(emptyList<Any>(), server.written)
+        server.refuse = "create" to refused
+        repo.sync()
+        assertEquals("gone with the task", 0 to 0, repo.state.value.pending to server.written.size)
+    }
+
+    @Test
     fun `texts are put together line by line`() {
         assertEquals("mine", mergeText("old", "mine", "old"))
         assertEquals("a\n\nb\nc", mergeText("a", "a\nc", "a\n\nb"))
         assertEquals("theirs\nmine", mergeText("", "mine", "theirs"))
         assertEquals("c", mergeText("a\nb", "", "a\nb\nc"))
+        assertEquals("added above", "new\nb", mergeText("a", "b", "new\na"))
+        assertEquals("added to here, changed there", "b\nnew", mergeText("a", "a\nnew", "b"))
+        assertEquals("another order", "b\nc\na", mergeText("a\nb", "b\na", "a\nb\nc"))
+        assertEquals("the same line twice", "a\nb\na", mergeText("a", "a\na", "a\nb"))
+        assertEquals("one place changed by both", "x\ntheirs\nmine\ny", mergeText("x\nold\ny", "x\nmine\ny", "x\ntheirs\ny"))
         assertEquals("both the same", "a\nb", mergeText("a", "a\nb", "a\nb"))
     }
 

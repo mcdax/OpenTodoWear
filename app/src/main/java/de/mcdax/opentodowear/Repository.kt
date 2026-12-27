@@ -174,7 +174,8 @@ class Repository(
             }
             use(keys.loadKey())
         }
-        mutable.update { it.copy(loaded = true, unreadable = unreadable) }
+        // Together with the data: whether the account is locked has to be known as soon as it counts as loaded.
+        mutable.update { it.copy(data = overlay(base, ops, zone()), loaded = true, unreadable = unreadable) }
         publish()
     }
 
@@ -515,7 +516,7 @@ class Repository(
     fun focusView(): FocusView? {
         val state = mutable.value
         val view = state.data.focusView(serverNow(), device) ?: return null
-        return if (state.locked) view.copy(task = null) else view
+        return if (state.halted) view.copy(task = null) else view
     }
 
     /** Starts the timer on a task. An open-ended session that is under way goes on with it instead. */
@@ -937,23 +938,23 @@ class Repository(
     }
 
     private suspend fun sendPatch(first: Op.Patch) {
-        var op = first
+        // Without a version the server would take any text: one stored by an older app, or of a task just created.
+        var op = if (Field.DESCRIPTION in first.fields && first.task.bodyVersion.isEmpty()) merged(first) ?: first else first
         var version: String? = null
         while (version == null) try {
             version = content.patch(op.taskId, op.fields, op.task)
         } catch (e: ApiError) {
             // Somebody else has changed the description since: both changes count. An answer that got lost looks the same.
             if (e.code != BODY_CHANGED) throw e
-            val there = content.task(op.taskId)
-            // Without its version, or if it cannot be read, there is nothing to go by.
-            if (there.bodyVersion.isEmpty() || there.bodyVersion == op.task.bodyVersion || there.description == UNREADABLE) throw e
-            stillReadable()
-            val text = mergeText(op.before, op.task.description, there.description)
-            val merged = op.copy(task = op.task.copy(description = text, bodyVersion = there.bodyVersion), before = there.description)
-            change { ops = ops.map { if (it.opId == op.opId) merged else it } }
-            op = merged
+            op = merged(op) ?: throw e
         }
         val new = version
+        if (op.movesReminders && ops.any { it is Op.Write && it.reminds(op.taskId) }) try {
+            // Tells the stamp the server has given the reminders it moved, see [restamp].
+            pullChanges()
+        } catch (e: ApiError) {
+            log("Changes not read", e)
+        }
         change(saveBase = true) {
             base = overlay(base, listOf(op), zone())
             ops = ops.filterNot { it.opId == op.opId }
@@ -966,6 +967,17 @@ class Repository(
             }
             if (op.movesReminders) restamp(op.taskId)
         }
+    }
+
+    /** [op] with what the description is on the server by now worked in; null if there is nothing to go by. */
+    private suspend fun merged(op: Op.Patch): Op.Patch? {
+        val there = content.task(op.taskId)
+        if (there.bodyVersion.isEmpty() || there.bodyVersion == op.task.bodyVersion || there.description == UNREADABLE) return null
+        stillReadable()
+        val text = mergeText(op.before, op.task.description, there.description)
+        val merged = op.copy(task = op.task.copy(description = text, bodyVersion = there.bodyVersion), before = there.description)
+        change { ops = ops.map { if (it.opId == op.opId) merged else it } }
+        return merged
     }
 
     /**

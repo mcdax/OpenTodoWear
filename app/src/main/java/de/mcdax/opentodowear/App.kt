@@ -135,14 +135,19 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     val state by current
     val wanted by open.collectAsState()
     val settings by session.settings.flow.collectAsState()
-    LaunchedEffect(wanted) {
+    LaunchedEffect(wanted, state.loaded) {
         val asked = wanted ?: return@LaunchedEffect
+        // Only then it is known whether the account is locked.
+        if (!state.loaded) return@LaunchedEffect
         val route = if (state.halted && Routes.showsTask(asked)) Routes.HOME else asked
         nav.popBackStack(Routes.HOME, inclusive = false)
         if (route != Routes.HOME && (route != Routes.list(ListRef(ListKind.TODAY)) || !settings.startToday || state.halted || state.problem == Problem.SIGNED_OUT)) {
             nav.navigate(route)
         }
         open.value = null
+    }
+    LaunchedEffect(state.halted) {
+        if (state.halted && nav.currentDestination?.route?.let(Routes::showsTask) == true) nav.popBackStack(Routes.HOME, inclusive = false)
     }
     // Reminders set elsewhere would otherwise go by unnoticed. Asked once; later only when one is set on the watch.
     val askPermission = rememberReminderPermission(repo)

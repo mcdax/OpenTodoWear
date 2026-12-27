@@ -63,7 +63,7 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
     override suspend fun comments(taskId: String) = read(comments.filter { it.taskId == taskId })
     var members = emptyMap<String, String>()
     override suspend fun members(projectId: String) = read(members)
-    override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false))
+    override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false, newest = stamps.values.maxOrNull() ?: 0))
     val written = ArrayList<SyncOp>()
     /** The clock of the server, which is never behind a stamp it has seen. */
     var time: () -> Long = { 0 }
