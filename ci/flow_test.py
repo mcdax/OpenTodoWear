@@ -90,6 +90,28 @@ def open_app(extras=""):
     start_app(extras)
 
 
+def covered():
+    """Whether a screen of the system hides the app while it keeps running: Wear OS shows its charging screen some time
+    after the boot. An app that has crashed or closed itself has no activity left and does not count."""
+    if f'package="{PKG}"' in screens.ui_dump():
+        return False
+    return f"{PKG}/.MainActivity" in sh("dumpsys activity activities | grep 'Hist ' || true")
+
+
+def first_start():
+    """The very first start takes a while, and the system may still get in front of it."""
+    def ready():
+        if screens.node_bounds("^Sign in on phone$"):
+            return True
+        if covered():
+            print("     a screen of the system hides the app: brought back to the front", flush=True)
+            open_app()
+        return False
+
+    open_app()
+    wait_for("start page", ready, 60)
+
+
 def network(on):
     """Airplane mode: Wear OS turns Wi-Fi that was only switched off back on after a few seconds."""
     sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
@@ -113,8 +135,8 @@ def phone_sign_in():
 
     screens.connect()
     sh("logcat -c")
-    open_app()
-    shown("^Sign in on phone$", 60)  # the very first start takes a while
+    first_start()
+    shown("^Sign in on phone$")
     tap("^Sign in on phone$")
     url = wait_for("address of the page", code_address, 60)
     shown("^Scan with phone$")
@@ -531,7 +553,8 @@ def main():
             print(f"ok   {f.__name__} ({time.monotonic() - start:.0f} s)", flush=True)
         except Exception as e:  # noqa: BLE001 - reported, the next step starts afresh
             failed += 1
-            print(f"FAIL {f.__name__} ({time.monotonic() - start:.0f} s): {e}", flush=True)
+            front = sh("dumpsys activity activities | grep -m1 ResumedActivity || true").strip()
+            print(f"FAIL {f.__name__} ({time.monotonic() - start:.0f} s): {e}\n     in front: {front}", flush=True)
             with open(f"flow-fail-{f.__name__}.png", "wb") as image:
                 image.write(screens.screencap())
             if f is phone_sign_in:  # the others need an account
