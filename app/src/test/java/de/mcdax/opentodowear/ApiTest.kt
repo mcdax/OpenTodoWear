@@ -199,7 +199,7 @@ class ApiTest {
     fun `real server`() = runBlocking {
         val url = System.getenv("OPENTODO_URL").orEmpty()
         assumeTrue(url.isNotEmpty())
-        val account = (signIn(url, "demo@example.com", "opentodowear-demo") as SignInStep.Done).account
+        val account = (signIn(url, "demo@example.com", "opentodowear-demo") {} as SignInStep.Done).account
         val real = Api(account.server, account.token)
         assertEquals("Demo", real.me().name)
         val day = LocalDate.now()

@@ -1,14 +1,17 @@
 package de.mcdax.opentodowear
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import java.net.InetSocketAddress
 
 /** What the phone's questions lead to, against a server that plays OpenTodo. */
@@ -60,8 +63,12 @@ class PhoneSignInTest {
     private val finished = ArrayList<Pair<Account, AccountKey?>>()
     private var questionLeft = false
 
+    private val created = ArrayList<Account>()
+    private var valid = true
+
     private fun signIn(unlock: Account? = null) = PageSignIn(
-        { it.name }, unlock, { confirmed += it; confirms }, { unused += it }, { account, key -> finished += account to key; questionLeft },
+        { it.name }, unlock, confirm = { confirmed += it; confirms }, valid = { valid }, onCreated = { created += it }, onUnused = { unused += it },
+        finish = { account, key -> finished += account to key; questionLeft },
     )
 
     private fun password(password: String = "secret") = PageRequest(server = address, email = " a@b.example ", password = password)
@@ -71,6 +78,7 @@ class PhoneSignInTest {
         assertEquals(PageAnswer("done"), signIn().answer(password()))
         assertEquals("a@b.example" to "otd_new", finished.single().first.run { email to token })
         assertNull(finished.single().second)
+        assertEquals(listOf("otd_new"), created.map { it.token })
         assertEquals(listOf(Who("a@b.example", address)), confirmed)
         assertTrue(unused.isEmpty())
     }
@@ -149,13 +157,39 @@ class PhoneSignInTest {
     }
 
     @Test
-    fun `signs in with a token, and asks only when it works`() = runBlocking {
+    fun `signs in with a token, which reaches the server only after the watch has said yes`() = runBlocking {
+        confirms = false
+        assertEquals(PageAnswer("denied"), signIn().answer(PageRequest(server = address, token = "otd_mine")))
+        assertTrue("$calls", calls.isEmpty())
+        confirms = true
+        confirmed.clear()
         val steps = signIn()
         assertEquals(PageAnswer("error", "TOKEN"), steps.answer(PageRequest(server = address, token = "wrong")))
-        assertTrue(confirmed.isEmpty())
         assertEquals(PageAnswer("done"), steps.answer(PageRequest(server = address, token = "otd_mine")))
-        assertEquals(listOf(Who("Anna", address)), confirmed)
-        assertEquals("otd_mine", finished.single().first.token)
+        assertEquals("a mistyped one does not ask again", listOf(Who(null, address)), confirmed)
+        assertEquals("Anna" to "otd_mine", finished.single().first.run { email to token })
+    }
+
+    @Test
+    fun `a code that has become too old signs nobody in`() = runBlocking {
+        valid = false
+        val steps = signIn()
+        assertThrows(CancellationException::class.java) { runBlocking { steps.answer(password()) } }
+        steps.close()
+        assertTrue(finished.isEmpty())
+        assertEquals("its access can be ended", listOf("otd_new"), unused.map { it.token })
+    }
+
+    @Test
+    fun `new access is known before anything else can go wrong`() = runBlocking {
+        val seen = ArrayList<Pair<Account, Int>>()
+        val done = signIn(address, "a@b.example", "secret") { seen += it to calls.count { it == "GET me" } } as SignInStep.Done
+        assertEquals("otd_new" to "t1", seen.single().first.run { token to tokenId })
+        assertEquals(0, seen.single().second)
+        assertEquals("otd_new", done.account.token)
+        calls.clear()
+        assertThrows(NotStored::class.java) { runBlocking { signIn(address, "a@b.example", "secret") { throw IOException("no space left") } } }
+        assertTrue("$calls", "DELETE tokens/t1" in calls && "GET me" !in calls)
     }
 
     @Test

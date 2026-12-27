@@ -113,6 +113,7 @@
     <string name="phone_new_code">New code</string>
     <string name="phone_question">Sign in?</string>
     <string name="phone_question_who">%1$s on %2$s</string>
+    <string name="phone_question_token">With an API token on %s</string>
     <string name="phone_question_no">Don\'t sign in</string>
     <string name="phone_denied">Not signed in. Nothing has changed.</string>
     <string name="phone_taken">Another phone has already used this code.</string>

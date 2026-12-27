@@ -14,10 +14,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.Base64
 
@@ -32,8 +35,8 @@ class PhoneControllerTest {
 
     private fun controller(vararg relays: Relay = arrayOf(fake.relay)) = PhoneController(
         scope, relays.toList(), unlock = false, language = "en", now = { now },
-        signIn = { confirm ->
-            PageSignIn({ it.name }, confirm = { confirmed += it; confirm(it) }, finish = { _, _ -> false })
+        signIn = { confirm, valid ->
+            PageSignIn({ it.name }, confirm = { confirmed += it; confirm(it) }, valid = valid, finish = { _, _ -> false })
         },
         wifi = { it(address) }, file = { ByteArray(0) },
         times = PhoneController.Times(reach = 1_500, pause = 50, leave = 200, deliver = 2_000),
@@ -154,6 +157,22 @@ class PhoneControllerTest {
             controller.reach<PhoneState.Code>()
             now += DIALOGUE_MS
             assertEquals(Stop.EXPIRED, controller.stopped())
+        }
+    }
+
+    @Test
+    fun `yes on the watch comes too late for a code that is too old`() = wait {
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { opentodo ->
+            val controller = controller()
+            controller.enter()
+            val code = controller.reach<PhoneState.Code>()
+            fake.ask(1, scan(code).question(1, somebody.copy(server = "http://127.0.0.1:${opentodo.localPort}")))
+            val question = controller.question.filterNotNull().first()
+            now += DIALOGUE_MS
+            question.answer.complete(true)
+            assertEquals(Stop.EXPIRED, controller.stopped())
+            opentodo.soTimeout = 300
+            assertThrows("nothing was sent", SocketTimeoutException::class.java) { opentodo.accept() }
         }
     }
 

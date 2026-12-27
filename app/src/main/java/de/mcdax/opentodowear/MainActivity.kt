@@ -138,7 +138,7 @@ internal object DebugExtras {
         val password = intent.getStringExtra("password") ?: return
         session.scope.launch {
             try {
-                val step = signIn(server, email, password)
+                val step = signIn(server, email, password, session.accounts::keepSpare)
                 if (step is SignInStep.Done) session.start(step.account)
                 android.util.Log.i(LOG, "debug sign-in: ${step::class.simpleName}")
             } catch (e: Exception) {

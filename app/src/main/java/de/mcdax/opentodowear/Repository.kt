@@ -956,7 +956,7 @@ class Repository(
         val new = version
         change(saveBase = true) {
             base = overlay(base, listOf(op), zone())
-            ops = ops.filterNot { it.opId == op.opId }
+            ops = ops.follow(op).filterNot { it.opId == op.opId }
             if (Field.DESCRIPTION in op.fields) {
                 base = base.copy(tasks = base.tasks.map { if (it.id == op.taskId) it.copy(bodyVersion = new) else it })
                 // What was changed further on the watch builds on this, unless something from elsewhere has come in.
@@ -969,10 +969,35 @@ class Repository(
         }
     }
 
+    /**
+     * After [patch] has reached the server before changes to the task's reminders that were made earlier and still wait,
+     * such as one the server did not take yet: they were made for the old date and have to go with the new one.
+     */
+    private fun List<Op>.follow(patch: Op.Patch): List<Op> {
+        val task = base.tasks.firstOrNull { it.id == patch.taskId } ?: return this
+        val earlier = takeWhile { it.opId != patch.opId }.filter { it is Op.Write && it.reminds(patch.taskId) }
+        if (!patch.movesReminders || earlier.isEmpty()) return this
+        val made = overlay(base, earlier, zone()).reminders
+        val moved = (made.follow(task, patch.fields, zone()) - made.toSet()).associateBy { it.id }
+        return map { op ->
+            if (op !is Op.Write || op !in earlier) op else op.copy(changes = op.changes.map { c ->
+                val reminder = moved[c.entityId]
+                when {
+                    reminder == null -> c
+                    c.field == "fire_at" -> c.copy(value = JsonPrimitive(reminder.fireAt))
+                    c.field == "dismissed_at" -> c.copy(value = JsonNull)
+                    else -> c
+                }
+            })
+        }
+    }
+
     /** [op] with what the description is on the server by now worked in; null if there is nothing to go by. */
     private suspend fun merged(op: Op.Patch): Op.Patch? {
         val there = content.task(op.taskId)
-        if (there.bodyVersion.isEmpty() || there.bodyVersion == op.task.bodyVersion || there.description == UNREADABLE) return null
+        // Written with a key this watch does not have: nobody must overwrite what he cannot read.
+        if (there.description == UNREADABLE) throw ApiError(409, "unreadable", "")
+        if (there.bodyVersion.isEmpty() || there.bodyVersion == op.task.bodyVersion) return null
         stillReadable()
         val text = mergeText(op.before, op.task.description, there.description)
         val merged = op.copy(task = op.task.copy(description = text, bodyVersion = there.bodyVersion), before = there.description)
@@ -1194,10 +1219,12 @@ class Repository(
                 remindersSince = new.remindersSince.takeIf { it > 0 } ?: serverNow(),
             ).withOwn()
             // What was changed on the watch in the meantime counts more.
-            val shown = overlay(base, ops, zone()).reminders.associate { it.id to it.fireAt }
+            val here = overlay(base, ops, zone())
+            val shown = here.reminders.associate { it.id to it.fireAt }
             val loaded = base.reminders.associate { it.id to it.fireAt }
-            val moved = (movedByOthers(old, base, zone()) + base.offByClockChange(serverNow(), zone())).distinctBy { it.first }
-                .filter { (id) -> id in shown && shown[id] == loaded[id] }
+            val changed = (movedByOthers(old, base, zone()) + base.offByClockChange(serverNow(), zone())).filter { (id) -> id in shown && shown[id] == loaded[id] }
+            val moved = (here.leftBehind(serverNow(), old.zone, zone()) + changed).distinctBy { it.first }
+            base = base.copy(zone = zone().id)
             if (moved.isNotEmpty()) stamp { for ((id, fireAt) in moved) ringAt(id, fireAt) }
         }
         if (me != null) fullLoadAt = at

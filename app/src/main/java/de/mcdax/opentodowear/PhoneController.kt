@@ -42,8 +42,8 @@ internal class Question(val who: Who) {
  * "Sign in on phone" from the code to the end. Runs in [scope] and not in the screen, so that a turned wrist or a changed
  * setting does not end it. Every attempt has a code, keys and a conversation of its own.
  *
- * [signIn] makes the part that acts on what the phone sends. [wifi] finds the watch's address in the Wi-Fi and holds the
- * network while its block runs. [now] goes on while the watch sleeps.
+ * [signIn] makes the part that acts on what the phone sends, as long as the code is valid. [wifi] finds the watch's
+ * address in the Wi-Fi and holds the network while its block runs. [now] goes on while the watch sleeps.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PhoneController(
@@ -52,7 +52,7 @@ internal class PhoneController(
     private val unlock: Boolean,
     private val language: String,
     private val now: () -> Long,
-    private val signIn: (confirm: suspend (Who) -> Boolean) -> PageSignIn,
+    private val signIn: (confirm: suspend (Who) -> Boolean, valid: () -> Boolean) -> PageSignIn,
     private val wifi: suspend (suspend (InetAddress?) -> Unit) -> Unit,
     private val file: (String) -> ByteArray,
     private val times: Times = Times(),
@@ -63,7 +63,7 @@ internal class PhoneController(
     private val current = MutableStateFlow<PhoneState>(PhoneState.Connecting(Way.INTERNET))
     private val asked = MutableStateFlow<Question?>(null)
     private val visible = MutableStateFlow(true)
-    private var attempt: Attempt? = null
+    @Volatile private var attempt: Attempt? = null
     private var pausing: Job? = null
     private var leaving: Job? = null
 
@@ -136,11 +136,20 @@ internal class PhoneController(
             }
         }
 
-        private suspend fun confirm(who: Who): Boolean {
+        /** A conversation and what acts on the phone's questions, but not after the time is over: the watch may have slept through that. */
+        private fun conversation(sid: String): Pair<Dialogue, PageSignIn> {
+            lateinit var dialogue: Dialogue
+            val valid = { !dialogue.expired && attempt === this }
+            val steps = signIn({ confirm(it, valid) }, valid)
+            dialogue = Dialogue(scope, sid, now, respond = steps::answer)
+            return dialogue to steps
+        }
+
+        private suspend fun confirm(who: Who, valid: () -> Boolean): Boolean {
             val question = Question(who)
             ifCurrent { asked.value = question }
             try {
-                return question.answer.await()
+                return question.answer.await().also { if (!valid()) throw CancellationException("too late") }
             } finally {
                 ifCurrent { if (asked.value === question) asked.value = null }
             }
@@ -149,8 +158,7 @@ internal class PhoneController(
         private suspend fun internet() {
             for (relay in relays) {
                 val token = RelayToken()
-                val steps = signIn(::confirm)
-                val dialogue = Dialogue(scope, token.sid, now, respond = steps::answer)
+                val (dialogue, steps) = conversation(token.sid)
                 val link = RelayLink(relay, token, dialogue, visible)
                 // Not a part of this coroutine: it still says goodbye when this one is cancelled.
                 val running = scope.launch { link.run() }
@@ -170,9 +178,8 @@ internal class PhoneController(
         }
 
         private suspend fun local(address: InetAddress) {
-            val steps = signIn(::confirm)
-            val dialogue = Dialogue(scope, LOCAL_SID, now, respond = steps::answer)
-            val server = withContext(Dispatchers.IO) { PhoneServer(address, dialogue, file) }
+            val (dialogue, steps) = conversation(LOCAL_SID)
+            val server = withContext(Dispatchers.IO) { PhoneServer(address, dialogue, file = file) }
             val running = scope.launch { server.serve() }
             try {
                 converse(dialogue, running, server.url + "#" + codeFragment(dialogue, null, unlock, language))

@@ -129,6 +129,9 @@ internal class Dialogue(
     private var open: Round? = null
     private var phone: String? = null
     private var closed = false
+
+    /** The last round whose answer has arrived. */
+    private var here = 0
     private val begun = CompletableDeferred<Unit>()
     private val final = CompletableDeferred<PageAnswer>()
 
@@ -144,9 +147,14 @@ internal class Dialogue(
     val expired get() = now() >= until
 
     /** The answer of [round] has arrived. */
-    fun arrived(round: Int) {
-        if (final.isCompleted && synchronized(this) { open?.number == round }) delivered.complete(Unit)
+    @Synchronized fun arrived(round: Int) {
+        if (open?.number != round || open?.answer?.isCompleted != true) return
+        here = round
+        if (final.isCompleted) delivered.complete(Unit)
     }
+
+    /** The phone waits for an answer: it is being worked on, or has not arrived yet. */
+    val pending: Boolean @Synchronized get() = !closed && (open?.number ?: 0) > here
 
     @Synchronized fun ask(round: Int, envelope: ByteArray): Asked {
         val current = open
@@ -215,9 +223,6 @@ internal class Dialogue(
         if (current == null || current.number != round) throw CancellationException("another round")
         return current.answer.await()
     }
-
-    /** A question is being worked on. */
-    val busy: Boolean @Synchronized get() = open?.answer?.isActive == true
 
     /** Nothing is answered any more, and what is being worked on stops. */
     @Synchronized fun close() {

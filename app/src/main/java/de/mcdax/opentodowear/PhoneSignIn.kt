@@ -2,19 +2,22 @@ package de.mcdax.opentodowear
 
 import kotlinx.coroutines.CancellationException
 
-/** Whom the phone wants to sign in, for the question on the watch. */
-internal data class Who(val name: String, val server: String)
+/** Whom the phone wants to sign in, for the question on the watch. [name]: null for an API token, which does not say whose it is. */
+internal data class Who(val name: String?, val server: String)
 
 /**
  * What the phone's questions lead to: signs in, asks for the second factor and the passphrase of an encrypted account in
  * between, and reports problems in words. [unlock]: this account is signed in already, only its passphrase is missing.
- * [confirm] asks on the watch whether to go on; somebody who only saw the code cannot answer that. [finish] stores the
- * account and returns whether the watch has a question left. [onUnused]: signed in, but it came to nothing.
+ * [confirm] asks on the watch whether to go on; somebody who only saw the code cannot answer that. [valid]: the code still
+ * works. [finish] stores the account and returns whether the watch has a question left. [onCreated]: the server has given
+ * access that is not in use yet. [onUnused]: signed in, but it came to nothing.
  */
 internal class PageSignIn(
     private val words: (SignInError) -> String,
     private val unlock: Account? = null,
     private val confirm: suspend (Who) -> Boolean,
+    private val valid: () -> Boolean = { true },
+    private val onCreated: (Account) -> Unit = {},
     private val onUnused: (Account) -> Unit = {},
     private val finish: suspend (Account, AccountKey?) -> Boolean,
 ) {
@@ -37,16 +40,16 @@ internal class PageSignIn(
                     request.skip && unlock == null -> done(account, null)
                     else -> PageAnswer("passphrase")
                 }
-                request.code.isNotEmpty() && waiting != null -> signedIn(signInCode(waiting, request.code))
+                request.code.isNotEmpty() && waiting != null -> signedIn(signInCode(waiting, request.code, onCreated))
                 request.token.isNotEmpty() -> {
-                    val new = signInToken(request.server, request.token)
-                    ask(Who(new.email, address(request.server)))
-                    signedIn(new)
+                    // Whose it is only the server knows, and that must not learn of it before somebody has said yes.
+                    ask(Who(null, address(request.server)))
+                    signedIn(signInToken(request.server, request.token))
                 }
                 else -> {
                     // An address that cannot be used is reported before anybody is asked about it.
                     ask(Who(request.email.trim(), address(request.server)))
-                    when (val step = signIn(request.server, request.email, request.password)) {
+                    when (val step = signIn(request.server, request.email, request.password, onCreated)) {
                         is SignInStep.Done -> signedIn(step.account)
                         is SignInStep.Code -> { code = step; PageAnswer("code") }
                     }
@@ -98,7 +101,7 @@ internal class PageSignIn(
     private suspend fun done(account: Account, key: AccountKey?): PageAnswer {
         // From here on it is up to [finish] what becomes of the account, also if it cannot be stored.
         synchronized(this) {
-            if (closed) throw CancellationException("closed")
+            if (closed || !valid()) throw CancellationException("too late")
             locked = unlock
         }
         return PageAnswer(if (finish(account, key)) "watch" else "done")

@@ -16,6 +16,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 
 class PhoneServerTest {
@@ -100,6 +101,48 @@ class PhoneServerTest {
         dialogue.close()
         assertEquals(410, round(1).status)
         assertEquals(410, round(1, phone.question(1)).status)
+    }
+
+    /** With [limitMs] for a request; its page is always the same. */
+    private fun impatient(limitMs: Long, block: (PhoneServer, () -> Socket) -> Unit) {
+        val other = PhoneServer(InetAddress.getByName("127.0.0.1"), dialogue, limitMs) { "page".encodeToByteArray() }
+        scope.launch { other.serve() }
+        val sockets = ArrayList<Socket>()
+        try {
+            block(other) { Socket("127.0.0.1", URI(other.url).port).also { it.soTimeout = 5_000; sockets += it } }
+        } finally {
+            other.close()
+            sockets.forEach { it.close() }
+        }
+    }
+    private fun PhoneServer.page() = runCatching { URI(url).toURL().openConnection().getInputStream().readBytes().decodeToString() }.getOrNull()
+    /** The other side has ended the connection. */
+    private fun Socket.ended() = try { getInputStream().read() < 0 } catch (e: SocketTimeoutException) { false } catch (e: IOException) { true }
+
+    @Test
+    fun `strangers who keep connections open are sent away`() = impatient(limitMs = 500) { other, connect ->
+        val silent = List(16) { connect() }
+        assertTrue("one too many", connect().ended())
+        assertTrue(silent.all { it.ended() })
+        assertEquals("page", other.page())
+    }
+
+    @Test
+    fun `a request that trickles in ends after its time`() = impatient(limitMs = 500) { other, connect ->
+        val slow = connect()
+        val start = System.nanoTime()
+        runCatching { repeat(100) { slow.getOutputStream().write('a'.code); Thread.sleep(50) } }
+        assertTrue(slow.ended())
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 4_000)
+        assertEquals("page", other.page())
+    }
+
+    @Test
+    fun `ends open connections when it closes`() = impatient(limitMs = 60_000) { other, connect ->
+        val open = connect()
+        assertEquals("page", other.page())
+        other.close()
+        assertTrue(open.ended())
     }
 
     @Test

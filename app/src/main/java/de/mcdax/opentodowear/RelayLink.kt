@@ -54,7 +54,8 @@ internal class RelayLink(
     suspend fun run() {
         var failures = 0
         while (!dialogue.expired) {
-            wanted.first { it }
+            // Whoever still waits for an answer gets it, also after the connection was lost in between.
+            if (!dialogue.pending) wanted.first { it }
             when (val end = connection()) {
                 CONNECTED -> failures = 0
                 LOST -> failures++
@@ -91,7 +92,7 @@ internal class RelayLink(
         // Not in the middle of something: what the phone waits for is still sent.
         val pause = launch {
             wanted.first { !it }
-            while (dialogue.busy || dialogue.ended.isCompleted) delay(200)
+            while (dialogue.pending) delay(200)
             events.trySend(Event.Closed(PAUSED))
         }
         var connected = false

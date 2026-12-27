@@ -91,7 +91,7 @@ class DialogueTest {
         assertEquals(Asked.TAKEN, dialogue.ask(2, dialogue.phone().question(2)))
         assertEquals(Asked.STORED, dialogue.ask(1, first))
         runCurrent()
-        assertTrue(dialogue.started.isCompleted && dialogue.busy)
+        assertTrue(dialogue.started.isCompleted && dialogue.pending)
         assertEquals(Asked.STORED, dialogue.ask(1, first))
         assertEquals(Found.Waiting, dialogue.find(1))
         // The next question has to wait for the answer to this one.
@@ -176,7 +176,7 @@ class DialogueTest {
         dialogue.close()
         runCurrent()
         assertTrue(stopped)
-        assertFalse(dialogue.busy)
+        assertFalse(dialogue.pending)
         assertEquals(Asked.ENDED, dialogue.ask(1, dialogue.phone().question(1)))
         assertEquals(Found.Ended, dialogue.find(1))
         assertTrue(dialogue.ended.isCancelled)

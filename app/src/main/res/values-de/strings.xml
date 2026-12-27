@@ -112,6 +112,7 @@
     <string name="phone_new_code">Neuer Code</string>
     <string name="phone_question">Anmelden?</string>
     <string name="phone_question_who">%1$s auf %2$s</string>
+    <string name="phone_question_token">Mit einem API-Token auf %s</string>
     <string name="phone_question_no">Nicht anmelden</string>
     <string name="phone_denied">Nicht angemeldet. Es hat sich nichts geändert.</string>
     <string name="phone_taken">Ein anderes Handy hat diesen Code schon benutzt.</string>

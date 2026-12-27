@@ -466,6 +466,25 @@ class EncryptedTest {
     }
 
     @Test
+    fun `a description this watch cannot read is not overwritten`() = runTest {
+        for (known in listOf("1:web", "")) {
+            val server = SealedServer()
+            fun sealed(owner: String, text: String, version: String) {
+                server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", owner, "description", text), bodyVersion = version))
+            }
+            sealed("a", "Mon", known)
+            val repo = repository(server)
+            repo.sync()
+            sealed("other", "Mon\nTue", "2:web")
+            val there = server.tasks.single().description
+            repo.describe("a", "Mon\nWed", "Mon", known)
+            repo.sync()
+            assertEquals(there, server.tasks.single().description)
+            assertEquals("the user hears of it", "Call", repo.state.value.refused?.title)
+        }
+    }
+
+    @Test
     fun `without the key no name and no comment is sent`() = runTest {
         val server = Server(listOf(Task("a", title = "A")))
         val repo = repository(server, MemoryKeys())

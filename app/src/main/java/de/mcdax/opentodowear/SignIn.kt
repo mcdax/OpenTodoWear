@@ -51,9 +51,9 @@ internal fun signInError(e: Throwable): SignInError = when {
 
 /**
  * Signs in with e-mail and password. Those only open a short session in which the watch creates an API token for
- * itself; the session is closed right after, the password is not kept.
+ * itself; the session is closed right after, the password is not kept. [created] gets the token as soon as it exists.
  */
-internal suspend fun signIn(address: String, email: String, password: String): SignInStep {
+internal suspend fun signIn(address: String, email: String, password: String, created: (Account) -> Unit): SignInStep {
     val server = serverAddress(address).getOrThrow()
     val answer = request(server, "POST", "auth/login", buildJsonObject {
         put("email", email.trim())
@@ -63,17 +63,17 @@ internal suspend fun signIn(address: String, email: String, password: String): S
     if (body.text("mfaRequired") == "true") {
         return SignInStep.Code(server, email.trim(), body.text("challenge") ?: throw NotOpenTodo())
     }
-    return SignInStep.Done(newToken(server, email.trim(), answer.cookie ?: throw NotOpenTodo()))
+    return SignInStep.Done(newToken(server, email.trim(), answer.cookie ?: throw NotOpenTodo(), created))
 }
 
 /** Second step of [signIn]. Six digits are a code from the app, anything else is a recovery code. */
-internal suspend fun signInCode(step: SignInStep.Code, input: String): Account {
+internal suspend fun signInCode(step: SignInStep.Code, input: String, created: (Account) -> Unit): Account {
     val code = input.filterNot { it.isWhitespace() }
     val answer = request(step.server, "POST", "auth/mfa", buildJsonObject {
         put("challenge", step.challenge)
         put(if (code.length == 6 && code.all { it.isDigit() }) "code" else "recoveryCode", code)
     })
-    return newToken(step.server, step.email, answer.cookie ?: throw NotOpenTodo())
+    return newToken(step.server, step.email, answer.cookie ?: throw NotOpenTodo(), created)
 }
 
 /** Signs in with an API token created in the web app; that one stays valid after signing out. */
@@ -84,7 +84,7 @@ internal suspend fun signInToken(address: String, token: String): Account {
     return Account(server, me.name, token.trim(), tokenId = "", userId = me.id)
 }
 
-private suspend fun newToken(server: HttpUrl, email: String, cookie: String): Account {
+private suspend fun newToken(server: HttpUrl, email: String, cookie: String, created: (Account) -> Unit): Account {
     val caller = currentCoroutineContext()
     // To the end even if nobody waits any more: otherwise a token that nobody knows of would stay valid.
     return withContext(NonCancellable) {
@@ -96,6 +96,11 @@ private suspend fun newToken(server: HttpUrl, email: String, cookie: String): Ac
             val id = (answer["token"] as? JsonObject)?.text("id").orEmpty()
             val api = Api(server, secret)
             try {
+                if (id.isNotEmpty()) try {
+                    created(Account(server, email, secret, id, userId = ""))
+                } catch (e: Exception) {
+                    throw NotStored(e)
+                }
                 val me = api.me()
                 if (!me.canWrite) throw ReadOnlyToken()
                 caller.ensureActive()

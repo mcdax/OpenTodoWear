@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -26,20 +27,25 @@ internal val PAGE_FILES = mapOf(
 /**
  * "On the same Wi-Fi": serves the page to the phone and carries the conversation itself, without a service in between.
  * Others in the Wi-Fi cannot read what is entered. It does not protect against somebody who actively replaces the page on
- * its way to the phone; see docs/privacy.md. [file] reads one of [PAGE_FILES].
+ * its way to the phone; see docs/privacy.md. A request may take [limitMs] altogether. [file] reads one of [PAGE_FILES].
  */
-internal class PhoneServer(address: InetAddress, private val dialogue: Dialogue, private val file: (String) -> ByteArray) {
+internal class PhoneServer(
+    address: InetAddress, private val dialogue: Dialogue, private val limitMs: Long = 10_000, private val file: (String) -> ByteArray,
+) {
     private val socket = ServerSocket().apply { bind(InetSocketAddress(address, 0), 8) }
+
+    /** The connections that are open. */
+    private val clients = HashSet<Socket>()
 
     val url: String = "http://${address.hostAddress}:${socket.localPort}/"
 
     suspend fun serve() {
-        // A few threads of its own: strangers who keep connections open must not hold up the rest of the app.
-        withContext(Dispatchers.IO.limitedParallelism(8)) {
+        // Threads of its own: strangers who keep connections open must not hold up the rest of the app. One is waiting for the next.
+        withContext(Dispatchers.IO.limitedParallelism(MAX_CLIENTS + 1)) {
             try {
                 coroutineScope {
                     // accept() does not notice a cancelled coroutine, closing the socket ends it.
-                    val closer = launch(Dispatchers.Default) { try { awaitCancellation() } finally { socket.close() } }
+                    val closer = launch(Dispatchers.Default) { try { awaitCancellation() } finally { close() } }
                     try {
                         while (true) accept(this)
                     } catch (e: IOException) {
@@ -49,34 +55,40 @@ internal class PhoneServer(address: InetAddress, private val dialogue: Dialogue,
                     }
                 }
             } finally {
-                socket.close()
+                close()
             }
         }
     }
 
-    fun close() = socket.close()
+    /** Also ends the connections that are open. */
+    fun close() {
+        socket.close()
+        synchronized(clients) { clients.toList() }.forEach { runCatching(it::close) }
+    }
 
     private fun accept(scope: CoroutineScope) {
         val client = socket.accept()
+        val room = synchronized(clients) { clients.size < MAX_CLIENTS && clients.add(client) }
+        if (!room || socket.isClosed) return client.close()
         scope.launch {
+            // Whoever sends a byte now and then never runs into the timeout of a socket.
+            val limit = launch(Dispatchers.Default) { delay(limitMs); client.close() }
             try {
                 client.use(::handle)
             } catch (e: Exception) {
                 log("Request not answered", e)
+            } finally {
+                limit.cancel()
+                synchronized(clients) { clients -= client }
             }
         }
     }
 
     private fun handle(client: Socket) {
-        client.soTimeout = 10_000
         val input = BufferedInputStream(client.getInputStream())
-        val request = input.line().split(' ')
-        var length = 0
-        while (true) {
-            val header = input.line()
-            if (header.isEmpty()) break
-            if (header.startsWith("content-length:", ignoreCase = true)) length = header.substringAfter(':').trim().toIntOrNull() ?: 0
-        }
+        val head = input.head()
+        val request = head.first().split(' ')
+        val length = head.firstOrNull { it.startsWith("content-length:", ignoreCase = true) }?.substringAfter(':')?.trim()?.toIntOrNull() ?: 0
         val get = request[0] == "GET"
         val path = request.getOrNull(1).orEmpty().substringBefore('?')
         val name = path.removePrefix("/").ifEmpty { "index.html" }
@@ -124,19 +136,28 @@ internal class PhoneServer(address: InetAddress, private val dialogue: Dialogue,
         getOutputStream().apply { write(head.encodeToByteArray()); write(body); flush() }
     }
 
-    /** One line of the request's head; a limit keeps a stranger from filling the memory. */
-    private fun InputStream.line(): String {
-        val out = StringBuilder()
-        while (true) {
+    /** The lines before the body; a limit keeps a stranger from filling the memory. */
+    private fun InputStream.head(): List<String> {
+        val lines = ArrayList<String>()
+        val line = StringBuilder()
+        repeat(MAX_HEAD) {
             val c = read()
-            if (c < 0) throw IOException("cut off")
-            if (c == '\n'.code) return out.toString().trimEnd('\r')
-            if (out.length > MAX_LINE) throw IOException("line too long")
-            out.append(c.toChar())
+            when {
+                c < 0 -> throw IOException("cut off")
+                c != '\n'.code -> line.append(c.toChar())
+                else -> {
+                    val text = line.toString().trimEnd('\r')
+                    if (text.isEmpty() && lines.isNotEmpty()) return lines
+                    lines += text
+                    line.clear()
+                }
+            }
         }
+        throw IOException("head too long")
     }
 
     private companion object {
-        const val MAX_LINE = 8 * 1024
+        const val MAX_HEAD = 16 * 1024
+        const val MAX_CLIENTS = 16
     }
 }

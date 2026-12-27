@@ -2,6 +2,7 @@ package de.mcdax.opentodowear
 
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -65,6 +66,8 @@ class Session private constructor(val context: Context) {
                     store = storedKey?.let(::storeOf)
                     account = accounts.load()
                     current.value = account?.let(::open)
+                    // From a sign-in that the end of the app has cut off.
+                    accounts.spares().forEach(::unused)
                 } finally {
                     known.value = true
                 }
@@ -130,11 +133,8 @@ class Session private constructor(val context: Context) {
             accountScope?.cancel()
             store?.close()
             try {
-                accounts.save(new)
-                if (key != null) accounts.keyStorage(new).saveKey(key)
+                accounts.save(new, key)
             } catch (e: Exception) {
-                // The preferences keep the new values in memory and would write them with the next change.
-                if (old != null) runCatching { accounts.save(old) }
                 store = storedKey?.let(::storeOf)
                 current.value = old?.let(::open)
                 if (new.token != old?.token) unused(new)
@@ -221,7 +221,16 @@ class Session private constructor(val context: Context) {
     private suspend fun revoke(account: Account) {
         if (account.tokenId.isEmpty()) return
         withTimeoutOrNull(10_000) {
-            runCatching { Api(account.server, account.token).deleteToken(account.tokenId) }.onFailure { log("Token not removed", it) }
+            try {
+                Api(account.server, account.token).deleteToken(account.tokenId)
+                accounts.forgetSpare(account)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Token not removed", e)
+                // It no longer works; otherwise the next start tries again if it was never in use.
+                if (e is ApiError && (e.signedOut || e.status == 404)) accounts.forgetSpare(account)
+            }
         }
     }
 

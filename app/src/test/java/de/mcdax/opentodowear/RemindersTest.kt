@@ -17,8 +17,8 @@ class RemindersTest {
     private val task = Task("t", title = "Bins", due = Due("2026-12-01", "09:00"))
     private val reminder = Reminder("r", "t", RELATIVE, 0, at("2026-12-01"))
     private fun snapshot(task: Task = this.task, vararg reminders: Reminder = arrayOf(reminder)) = Snapshot(tasks = listOf(task), reminders = reminders.toList())
-    private fun Snapshot.due(now: Long) = rings(now, zone).due.map { it.at }
-    private fun Snapshot.next(now: Long) = rings(now, zone).next
+    private fun Snapshot.due(now: Long) = rings(now, this@RemindersTest.zone).due.map { it.at }
+    private fun Snapshot.next(now: Long) = rings(now, this@RemindersTest.zone).next
 
     @Test
     fun `is due at the time of the task, before it, or in the morning`() {
@@ -95,6 +95,37 @@ class RemindersTest {
         val dismissed = snapshot(task.copy(recurrence = "every day"), reminder.copy(dismissedAt = at("2026-12-02", "09:05")))
         assertEquals(emptyList<Long>(), dismissed.due(at("2026-12-02", "10:00")))
         assertEquals(listOf(at("2026-12-03")), dismissed.due(at("2026-12-03", "10:00")))
+    }
+
+    @Test
+    fun `the dates of a repeating task are those of its own time zone`() {
+        fun utc(text: String) = java.time.Instant.parse(text).toEpochMilli()
+        val here = ZoneId.of("UTC")
+        fun daily(due: Due, first: String) = snapshot(Task("t", due = due, recurrence = "every day"), Reminder("r", "t", RELATIVE, 0, utc(first)))
+        // Half past midnight in Tokyo is the afternoon of the day before.
+        val tokyo = daily(Due("2026-12-01", "00:30", "Asia/Tokyo"), "2026-11-30T15:30:00Z")
+        assertEquals(listOf(utc("2026-12-02T15:30:00Z")), tokyo.rings(utc("2026-12-02T15:45:00Z"), here).due.map { it.at })
+        assertEquals(utc("2026-12-03T15:30:00Z"), tokyo.rings(utc("2026-12-02T15:45:00Z"), here).next)
+        // The evening in New York is the day after.
+        val newYork = daily(Due("2026-12-01", "20:00", "America/New_York"), "2026-12-02T01:00:00Z")
+        assertEquals(utc("2026-12-03T01:00:00Z"), newYork.rings(utc("2026-12-03T00:30:00Z"), here).next)
+        assertEquals(listOf(utc("2026-12-03T01:00:00Z")), newYork.rings(utc("2026-12-03T01:30:00Z"), here).due.map { it.at })
+    }
+
+    @Test
+    fun `reminders come along to another time zone`() {
+        val there = ZoneId.of("America/New_York")
+        val now = at("2026-11-30")
+        fun off(r: Reminder, task: Task = this.task, from: String = zone.id) = snapshot(task, r).leftBehind(now, from, there)
+        assertEquals(listOf("r" to at("2026-12-01", "15:00")), off(reminder))
+        assertEquals(listOf("r" to at("2026-12-01", "14:30")), off(reminder.copy(offset = -30, fireAt = at("2026-12-01", "08:30"))))
+        assertEquals(listOf("r" to at("2026-12-03", "15:00")), off(Reminder("r", "t", DEADLINE, 0, at("2026-12-03")), task.copy(deadline = "2026-12-03")))
+        assertEquals("a moment of its own", emptyList<Any>(), off(reminder.copy(kind = ABSOLUTE)))
+        assertEquals("put off", emptyList<Any>(), off(reminder.copy(fireAt = at("2026-12-01", "09:10"))))
+        assertEquals("a zone of its own", emptyList<Any>(), off(reminder, task.copy(due = Due("2026-12-01", "09:00", "Europe/Berlin"))))
+        assertEquals("over", emptyList<Any>(), off(reminder.copy(fireAt = at("2026-11-29")), task.copy(due = Due("2026-11-29", "09:00"))))
+        assertEquals("not moved at all", emptyList<Any>(), off(reminder, from = there.id))
+        assertEquals("not known where it was", emptyList<Any>(), off(reminder, from = ""))
     }
 
     @Test

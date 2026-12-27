@@ -165,6 +165,32 @@ class RelayLinkTest {
     }
 
     @Test
+    fun `comes back for an answer that is still missing, also while nobody looks`() = wait {
+        slow = CompletableDeferred()
+        run()
+        link.ready.await()
+        fake.connect()
+        ask(1, "1")
+        dialogue.started.await()
+        wanted.value = false
+        fake.hangUp()
+        assertEquals("resume", fake.connect().mode)
+        // The answer gets ready while there is no connection.
+        fake.refuse = 503
+        fake.hangUp()
+        fake.connect()
+        slow!!.complete(Unit)
+        kotlinx.coroutines.delay(100)
+        fake.refuse = null
+        assertEquals(PageAnswer("code"), phone.read(1, fake.answer().envelope))
+        assertEquals(listOf("1"), asked)
+        // Nothing is missing any more.
+        kotlinx.coroutines.delay(400)
+        fake.connects.clear()
+        assertNull(withTimeoutOrNull(300) { while (fake.connects.isEmpty()) kotlinx.coroutines.delay(10) })
+    }
+
+    @Test
     fun `the relay forgets a code that is given up`() = wait {
         run()
         link.ready.await()

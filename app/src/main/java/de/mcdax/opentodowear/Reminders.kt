@@ -38,12 +38,15 @@ private const val MISSED_MS = 400 * DAY_MS
 /** Only the phone knows where its owner is. */
 internal val Reminder.atPlace get() = kind in PLACES
 
+/** Where the time of this date counts; a day without a time is that of the calendar [here]. */
+private fun Due.zone(here: ZoneId): ZoneId =
+    tz?.takeIf { parseTime(time) != null }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: here
+
 /** Like the server: a time that a clock change skips means the moment of the change, one that comes twice the first. */
 private fun Due.instant(zone: ZoneId): Long? {
     val day = parseDate(date) ?: return null
-    val at = parseTime(time)
-    val from = tz?.takeIf { at != null }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
-    val wall = day.atTime(at ?: MORNING)
+    val from = zone(zone)
+    val wall = day.atTime(parseTime(time) ?: MORNING)
     val skipped = from.rules.getTransition(wall)?.takeIf { it.isGap }
     return (skipped?.instant ?: wall.atZone(from).toInstant()).toEpochMilli()
 }
@@ -131,8 +134,8 @@ private class Series(reminder: Reminder, val task: Task, val zone: ZoneId) {
 
     fun at(day: LocalDate): Long? = task.due?.copy(date = day.toString())?.instant(zone)?.plus(offset)
 
-    /** The last date after the task's own that can be due by [now], as a date of the calendar here. */
-    fun until(now: Long): LocalDate = Instant.ofEpochMilli(now - offset).atZone(zone).toLocalDate()
+    /** The last date after the task's own that can be due by [now], in the calendar that its dates are from. */
+    fun until(now: Long): LocalDate = Instant.ofEpochMilli(now - offset).atZone(task.due?.zone(zone) ?: zone).toLocalDate()
 }
 
 private fun Reminder.series(task: Task, now: Long, zone: ZoneId): Series? {
@@ -198,6 +201,22 @@ internal fun Snapshot.offByClockChange(now: Long, zone: ZoneId): List<Pair<Strin
         // One that is over by the right time has been put off by the user.
         val right = r.dueAt(task, zone)?.takeIf { it > now && it != r.fireAt } ?: return@mapNotNull null
         (r.id to right).takeIf { offsets.any { r.fireAt == r.dueAt(task, it) } }
+    }
+}
+
+/**
+ * Reminders that are still to come at the time of the zone [from], where the watch was before, with the moment they are
+ * due in the zone [to]: "9 o'clock" is that of the place one is at. The server does not know when somebody travels.
+ */
+internal fun Snapshot.leftBehind(now: Long, from: String, to: ZoneId): List<Pair<String, Long?>> {
+    if (from == to.id) return emptyList()
+    val before = runCatching { ZoneId.of(from) }.getOrNull() ?: return emptyList()
+    val byId = tasks.associateBy { it.id }
+    return reminders.mapNotNull { r ->
+        val task = byId[r.taskId] ?: return@mapNotNull null
+        // Put off by the user, or meant as a moment of its own: stays.
+        if (r.kind == ABSOLUTE || r.atPlace || (r.fireAt ?: 0) <= now || r.fireAt != r.dueAt(task, before)) return@mapNotNull null
+        r.dueAt(task, to).let { at -> (r.id to at).takeIf { at != r.fireAt } }
     }
 }
 

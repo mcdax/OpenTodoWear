@@ -213,6 +213,8 @@ data class Snapshot(
     val reminders: List<Reminder> = emptyList(),
     /** Reminders that were due before the watch knew of any are not made up for; server time, 0 = never loaded. */
     val remindersSince: Long = 0,
+    /** The time zone the watch was in at the last sync, "" = never. */
+    val zone: String = "",
     /** By reminder: the last time that this watch has reminded of. */
     val reminded: Map<String, Long> = emptyMap(),
     /** Comments of the tasks in [commentsOf], those of a task in the order they are read. */

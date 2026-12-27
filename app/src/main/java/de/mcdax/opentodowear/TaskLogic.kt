@@ -438,8 +438,30 @@ internal fun mergeText(before: String, mine: String, theirs: String): String {
 private fun together(first: List<String>, second: List<String>): List<String> =
     first + second.drop(first.zip(second).takeWhile { (x, y) -> x == y }.size)
 
-/** Where each line of [old] is in [new], -1 if it is gone: as many as possible, in the same order. */
+/** A comparison of more lines than this times this would take the watch too long and too much memory. */
+private const val MAX_COMPARED = 1_000L * 1_000
+
+/**
+ * Where each line of [old] is in [new], -1 if it is gone: as many as possible, in the same order. If too much in the
+ * middle is different, that counts as gone altogether.
+ */
 private fun sameLines(old: List<String>, new: List<String>): IntArray {
+    val start = old.zip(new).takeWhile { (x, y) -> x == y }.size
+    val rest = minOf(old.size, new.size) - start
+    val end = old.takeLast(rest).asReversed().zip(new.takeLast(rest).asReversed()).takeWhile { (x, y) -> x == y }.size
+    val middle = old.subList(start, old.size - end)
+    val other = new.subList(start, new.size - end)
+    val found = if (middle.size.toLong() * other.size > MAX_COMPARED) IntArray(middle.size) { -1 } else compare(middle, other)
+    return IntArray(old.size) {
+        when {
+            it < start -> it
+            it >= old.size - end -> it - old.size + new.size
+            else -> found[it - start].let { at -> if (at < 0) at else at + start }
+        }
+    }
+}
+
+private fun compare(old: List<String>, new: List<String>): IntArray {
     val common = Array(old.size + 1) { IntArray(new.size + 1) }
     for (i in old.indices.reversed()) for (j in new.indices.reversed()) {
         common[i][j] = if (old[i] == new[j]) common[i + 1][j + 1] + 1 else maxOf(common[i + 1][j], common[i][j + 1])

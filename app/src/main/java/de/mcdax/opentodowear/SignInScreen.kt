@@ -112,7 +112,7 @@ internal fun SignInScreen(session: Session) {
     val emailInput = rememberTextInput { email = it.filterNot(Char::isWhitespace); error = null }
     val passwordInput = rememberTextInput(trim = false) { password = it; error = null }
     val tokenInput = rememberTextInput { token = it.filterNot(Char::isWhitespace); error = null }
-    val codeInput = rememberTextInput { typed -> code?.let { step -> run { session.start(signInCode(step, typed)) } } }
+    val codeInput = rememberTextInput { typed -> code?.let { step -> run { session.start(signInCode(step, typed, session.accounts::keepSpare)) } } }
 
     val title = stringResource(R.string.sign_in)
     val serverTitle = stringResource(R.string.server)
@@ -140,7 +140,7 @@ internal fun SignInScreen(session: Session) {
     val ready = server.isNotEmpty() && if (withToken) token.isNotEmpty() else email.isNotEmpty() && password.isNotEmpty()
     fun submit() = run {
         if (withToken) session.start(signInToken(server, token))
-        else when (val step = signIn(server, email, password)) {
+        else when (val step = signIn(server, email, password, session.accounts::keepSpare)) {
             is SignInStep.Done -> session.start(step.account)
             is SignInStep.Code -> code = step
         }

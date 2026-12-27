@@ -7,6 +7,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,13 +94,13 @@ internal class PhoneModel(task: PhoneTask) : ViewModel() {
         unlock = task is PhoneTask.Unlock,
         language = context.getString(R.string.page_language),
         now = SystemClock::elapsedRealtime,
-        signIn = { confirm ->
+        signIn = { confirm, valid ->
             when (task) {
-                is PhoneTask.SignIn -> PageSignIn(texts::error, null, confirm, session::unused) { account, key ->
+                is PhoneTask.SignIn -> PageSignIn(texts::error, null, confirm, valid, session.accounts::keepSpare, session::unused) { account, key ->
                     session.start(account, key)
                     session.switching.value?.account?.token == account.token
                 }
-                is PhoneTask.Unlock -> PageSignIn(texts::error, task.account, confirm) { _, key ->
+                is PhoneTask.Unlock -> PageSignIn(texts::error, task.account, confirm, valid) { _, key ->
                     task.repo.unlock(key)
                     false
                 }
@@ -137,6 +139,7 @@ internal fun PhoneScreen(task: PhoneTask, onWatch: () -> Unit, onDone: () -> Uni
     }
     LaunchedEffect(current) { if (current == PhoneState.Done) onDone() }
     if (asked != null || current is PhoneState.Code || current == PhoneState.OnPhone) KeepScreenOn()
+    if (current is PhoneState.Code) NoScreenshots()
     val unlock = task is PhoneTask.Unlock
     when {
         asked != null -> QuestionPage(asked)
@@ -149,7 +152,9 @@ internal fun PhoneScreen(task: PhoneTask, onWatch: () -> Unit, onDone: () -> Uni
 @Composable
 private fun QuestionPage(question: Question) {
     val title = stringResource(R.string.phone_question)
-    val who = stringResource(R.string.phone_question_who, question.who.name, question.who.server)
+    val name = question.who.name
+    val who = if (name == null) stringResource(R.string.phone_question_token, question.who.server)
+    else stringResource(R.string.phone_question_who, name, question.who.server)
     val yes = stringResource(R.string.sign_in)
     val no = stringResource(R.string.phone_question_no)
     // Whoever is about to touch the screen for something else must not say yes by accident.
@@ -216,6 +221,17 @@ private fun KeepScreenOn() {
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** The code has a key in it, which does not belong in a screenshot or a recording. Those of a debug build are for the tests. */
+@Composable
+private fun NoScreenshots() {
+    if (BuildConfig.DEBUG) return
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }
 

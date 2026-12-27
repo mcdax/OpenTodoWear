@@ -28,8 +28,10 @@ class RepositoryTest {
     private val start = LocalDate.of(2026, 3, 11).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
     private val today = "2026-03-11"
 
-    private fun TestScope.repository(server: Server, store: MemoryStore = MemoryStore(), scope: CoroutineScope = backgroundScope) = Repository(
-        store, server, "device", scope, clock = { start + currentTime }, zone = { zone }, locale = { Locale.US },
+    private fun TestScope.repository(
+        server: Server, store: MemoryStore = MemoryStore(), scope: CoroutineScope = backgroundScope, place: () -> ZoneId = { zone },
+    ) = Repository(
+        store, server, "device", scope, clock = { start + currentTime }, zone = place, locale = { Locale.US },
         io = StandardTestDispatcher(testScheduler),
     )
 
@@ -1030,6 +1032,47 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a reminder the server did not take yet goes with a later date`() = runTest {
+        // The reminder is taken before the new date, or only after it.
+        for (times in 1..2) {
+            val server = Server(listOf(meeting)).apply {
+                reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+                time = { start + currentTime }
+            }
+            val repo = repository(server, scope = nothingInBackground)
+            repo.sync()
+            repeat(times) { server.answers += { ops -> Written(ops.associate { it.id to "limit_storage" }) } }
+            repo.changeReminder("m", "r", Reminder(offset = -60))
+            repo.sync()
+            assertEquals(emptyList<Any>(), server.written)
+            repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+            assertEquals(at("13:00"), repo.rings().next)
+            repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
+            assertEquals("$times", -60 to at("13:00"), server.reminders.single().run { offset to fireAt })
+            assertEquals("$times", at("13:00"), repo.state.value.data.reminders.single().fireAt)
+            assertEquals(0, repo.state.value.pending)
+        }
+    }
+
+    @Test
+    fun `reminds at the time of the place the watch has come to`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        var place = zone
+        val store = MemoryStore()
+        repository(server, store, nothingInBackground) { place }.sync()
+        place = ZoneId.of("Europe/London")
+        // Also if the watch was off meanwhile.
+        val repo = repository(server, store, nothingInBackground) { place }
+        repo.sync()
+        assertEquals("half past eleven in London", at("12:30"), repo.rings().next)
+        repo.sync()
+        assertEquals(at("12:30"), server.reminders.single().fireAt)
+        val sent = server.written.size
+        repo.sync()
+        assertEquals("once", sent, server.written.size)
+    }
+
+    @Test
     fun `an hour lost on the server to a clock change is put right`() = runTest {
         val noon = LocalDate.of(2026, 4, 1).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
         val server = Server(listOf(meeting.copy(due = Due("2026-04-01", "12:00")))).apply { reminders = listOf(Reminder("r", "m", RELATIVE, 0, noon + 3_600_000)) }
@@ -1331,6 +1374,19 @@ class RepositoryTest {
         assertEquals("the same line twice", "a\nb\na", mergeText("a", "a\na", "a\nb"))
         assertEquals("one place changed by both", "x\ntheirs\nmine\ny", mergeText("x\nold\ny", "x\nmine\ny", "x\ntheirs\ny"))
         assertEquals("both the same", "a\nb", mergeText("a", "a\nb", "a\nb"))
+        assertEquals("the same line above and below", "a\nx\na\na", mergeText("a\na", "a\na\na", "a\nx\na"))
+    }
+
+    @Test
+    fun `also texts that are too long to compare every line with every other`() {
+        val before = List(20_000) { "line $it" }
+        val mine = before.toMutableList().apply { this[9_000] = "mine" }
+        val theirs = before.toMutableList().apply { this[15_000] = "theirs"; add("below") }
+        val both = theirs.toMutableList().apply { this[9_000] = "mine" }
+        assertEquals(both, mergeText(before.joinToString("\n"), mine.joinToString("\n"), theirs.joinToString("\n")).lines())
+        val new = List(20_000) { "new $it" }
+        val merged = mergeText(before.joinToString("\n"), mine.joinToString("\n"), new.joinToString("\n")).lines().toSet()
+        assertTrue("nothing of either is lost", "mine" in merged && merged.containsAll(new))
     }
 
     @Test

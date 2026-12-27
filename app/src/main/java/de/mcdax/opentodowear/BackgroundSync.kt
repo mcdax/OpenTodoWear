@@ -106,8 +106,8 @@ class ScheduleReceiver : BroadcastReceiver() {
             try {
                 val repo = session.repository() ?: return@launch
                 repo.load()
-                // How far the clock is from the server's has changed with it.
-                if (intent.action == Intent.ACTION_TIME_CHANGED) repo.syncSoon()
+                // How far the clock is from the server's has changed with it, or what 9 o'clock means.
+                if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) repo.syncSoon()
                 FocusAlarm.update(context, repo)
                 ReminderAlarm.update(context, repo)
                 BackgroundSync.schedule(context)
