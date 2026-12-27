@@ -14,8 +14,6 @@
     <string name="evening">This evening</string>
     <string name="waiting">Waiting</string>
     <string name="favourites">Favourites</string>
-    <string name="more">More</string>
-    <string name="more_of_task">Name, project, labels, delete</string>
     <string name="projects">Projects</string>
     <string name="project">Project</string>
     <string name="labels">Labels</string>
@@ -219,7 +217,6 @@
     <string name="menu">Menu</string>
     <string name="display_options">Layout and shortcuts</string>
     <string name="start_today">Start on Today</string>
-    <string name="compact_task">Simplify task details</string>
     <string name="tile_times">Show times on the tile</string>
     <string name="tile_add_today">Tile adds to Today</string>
     <string name="shortcut_speech">Dictate from watch face</string>

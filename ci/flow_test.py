@@ -56,6 +56,31 @@ def tap(pattern):
     tap_text(pattern, size())
 
 
+def whole_page():
+    """Every text of the page on screen, from the top to its end."""
+    width, height = size()
+    seen, previous, unchanged = [], None, 0
+    for _ in range(40):
+        xml = screens.ui_dump()
+        seen += [t for t in screens.visible_texts(xml, None) if t not in seen]
+        unchanged = unchanged + 1 if xml == previous else 0
+        if unchanged == 2:
+            return seen
+        previous = xml
+        # Less than a screen, so that no entry is skipped.
+        sh(f"input swipe {width // 2} {int(height * 0.7)} {width // 2} {int(height * 0.4)} 1000")
+        time.sleep(0.8)
+    raise RuntimeError("the page never ends")
+
+
+def all_on_page(*entries):
+    """Fails unless the page itself has all of these, in this order, and no "More" that hides the rest."""
+    texts = whole_page()
+    found = [t for t in texts if t in entries]
+    if found != list(entries) or "More" in texts:
+        raise RuntimeError(f"expected {list(entries)} without More, on the page: {texts}")
+
+
 def code_address():
     """Address of the page behind the code on screen; the debug build logs it."""
     found = re.findall(r"sign-in page: (\S+)", sh(f"logcat -d -s {screens.LOG}"))
@@ -152,13 +177,13 @@ def phone_sign_in():
 
 @step
 def menu():
-    """The app starts with today's tasks; the menu is one tap away and leads to the lists under "More"."""
+    """The app starts with today's tasks; the menu is one tap away and leads to every list."""
     open_app()
     shown("^Overdue$")
     tap("^Menu$")
     shown("^Inbox$")
-    tap("^More$")
-    shown("^Upcoming$")
+    all_on_page("Inbox", "Today", "Upcoming", "Projects", "Labels", "Filters", "Settings")
+    open_app("--es route menu")
     tap("^Filters$")
     shown("^Errands$")
 
@@ -270,7 +295,6 @@ def edit_task():
     api.call("POST", "/tasks", {"title": "Clean bike"})
     open_app("--es list INBOX")
     tap("^Clean bike$")
-    tap("^More$")
     tap("^Name$")
     rewrite("^Name$", "Repair the bike")
     on_server("Repair the bike", lambda t: True)
@@ -465,18 +489,15 @@ def has_swipe():
 
 @step
 def delete_task():
-    """Deleting is under "More". "Undo" brings a deleted task back; without it, it is gone from the server too."""
+    """Deleting is the last entry of the page, with nothing hidden behind "More". "Undo" brings a deleted task back; without it, it is gone from the server too."""
     api.call("POST", "/tasks", {"title": "Old note"})
     for undo in (True, False):
         open_app("--es list INBOX")
         tap("^Old note$")
         shown("^Date$")
-        # It used to be the last entry of the page.
-        screens.scroll_to_end(size())
-        shown("^More$")
-        if screens.node_bounds("^Delete$"):
-            raise RuntimeError("Delete is not under More")
-        tap("^More$")
+        if undo:
+            all_on_page("Complete", "Date", "Reminders", "Priority", "Deadline", "Start timer", "Comments", "Name", "Description",
+                        "Project", "Labels", "Add sub-task", "Delete")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
         if undo:
@@ -542,7 +563,7 @@ def filter_opens():
 
 @step
 def layout_options():
-    """The start page and the short task page can be switched off, and that survives a restart. The menu hides nothing."""
+    """Starting on Today can be switched off, and that survives a restart."""
     def switch(on):
         open_app("--es route settings")
         tap("^Layout and shortcuts$")
@@ -551,16 +572,13 @@ def layout_options():
             stored(option, str(on).lower())
 
     api.call("POST", "/tasks", {"title": "Sort the photos"})
-    options = {"Start on Today": "startToday", "Simplify task details": "compactTask"}
+    options = {"Start on Today": "startToday"}
     switch(False)
     try:
         open_app()
         shown("^Inbox$")
         if screens.node_bounds("^Menu$"):
             raise RuntimeError("the app still starts with Today")
-        shown("^Upcoming$")
-        if screens.node_bounds("^More$"):
-            raise RuntimeError("the menu still hides lists behind More")
         tap("^Projects$")
         open_app("--es list INBOX")
         tap("^Sort the photos$")
@@ -716,7 +734,6 @@ def encrypted_account():
     tap("^Buy flowers$")
     # A new name, description and comment are sealed as well, and readable on the watch.
     before = vault.call("GET", "/tasks")["tasks"]
-    tap("^More$")
     tap("^Name$")
     rewrite("^Name$", "Buy tulips")
     tap("^Description$")

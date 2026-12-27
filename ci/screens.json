@@ -168,16 +168,6 @@
         ["to_end"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
-      "expect": "^Add sub-task$"
-    },
-    {
-      "name": "task more",
-      "group": "task",
-      "steps": [
-        ["tap_text", "^More$"],
-        ["to_end"]
-      ],
-      "extras": "--es task {task:Finish the slides for Monday's review}",
       "expect": "^Delete$"
     },
     {
@@ -252,7 +242,6 @@
       "name": "labels",
       "group": "task",
       "steps": [
-        ["tap_text", "^More$"],
         ["tap_text", "^Labels$"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",

@@ -228,7 +228,6 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         composable("task/{id}") { entry ->
             TaskScreen(
                 repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState(),
-                compact = settings.compactTask,
                 onTask = ::openTask,
                 onFocus = { running -> nav.navigate(if (running) Routes.FOCUS else Routes.startFocus(entry.arguments?.getString("id").orEmpty())) },
                 onComments = { nav.navigate(Routes.comments(it)) },
