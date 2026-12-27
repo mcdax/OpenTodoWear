@@ -32,7 +32,8 @@ http://<watch>:<port>/#<key>[u][.<language>]                                   i
 ```
 
 - Relay id: one letter, a fixed address in the app and in the page. `a` is `https://relay01.opentodowear.mcdax.de`, `b`
-  is `https://relay02.opentodowear.mcdax.de`. The address of an id never changes; a relay that moves gets a new id. The
+  is `https://relay02.opentodowear.mcdax.de`. A code with `b` opens the page at `https://signin2.opentodowear.mcdax.de/`,
+  so that it does not need the host of `a`. The address of an id never changes; a relay that moves gets a new id. The
   page never takes an address out of the code.
 - `u`: the watch is signed in and only asks for the passphrase of an encrypted account.
 - Language: two or three lower-case letters, left out for English.

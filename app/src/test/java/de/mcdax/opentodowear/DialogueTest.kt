@@ -76,8 +76,8 @@ class DialogueTest {
     fun `the code says which relay, session, key and language`() = runTest {
         val dialogue = Dialogue(backgroundScope, "s".repeat(22), { 0 }, ByteArray(16)) { PageAnswer("done") }
         val key = "A".repeat(22)
-        assertEquals("b${"s".repeat(22)}$key", codeFragment(dialogue, Relay('b', "https://example.org"), unlock = false, language = "en"))
-        assertEquals("b${"s".repeat(22)}${key}u.de", codeFragment(dialogue, Relay('b', "https://example.org"), unlock = true, language = "de"))
+        assertEquals("b${"s".repeat(22)}$key", codeFragment(dialogue, Relay('b', "https://example.org", "https://page.example/"), unlock = false, language = "en"))
+        assertEquals("b${"s".repeat(22)}${key}u.de", codeFragment(dialogue, Relay('b', "https://example.org", "https://page.example/"), unlock = true, language = "de"))
         assertEquals("$key.de", codeFragment(dialogue, null, unlock = false, language = "de"))
     }
 

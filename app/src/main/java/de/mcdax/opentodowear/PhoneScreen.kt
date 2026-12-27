@@ -88,7 +88,7 @@ internal class PhoneModel(task: PhoneTask) : ViewModel() {
     private val texts = Texts(context)
 
     val controller = PhoneController(
-        session.scope, DebugRelay.relays ?: RELAYS, SIGN_IN_PAGE,
+        session.scope, DebugRelay.relays ?: RELAYS,
         unlock = task is PhoneTask.Unlock,
         language = context.getString(R.string.page_language),
         now = SystemClock::elapsedRealtime,

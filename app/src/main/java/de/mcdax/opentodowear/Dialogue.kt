@@ -229,11 +229,14 @@ internal class Dialogue(
     }
 }
 
-/** Fixed addresses that carry the conversation over the internet; the page knows them by [id]. */
-internal class Relay(val id: Char, val url: String)
+/** Carries the conversation over the internet; the page knows it by [id]. [page] opens on the phone and has the same host as the relay. */
+internal class Relay(val id: Char, val url: String, val page: String)
 
-internal val RELAYS = listOf(Relay('b', "https://relay02.opentodowear.mcdax.de"))
-internal const val SIGN_IN_PAGE = "https://signin.opentodowear.mcdax.de/"
+/** Tried in order: Cloudflare, then the maintainer's server. */
+internal val RELAYS = listOf(
+    Relay('a', "https://relay01.opentodowear.mcdax.de", "https://signin.opentodowear.mcdax.de/"),
+    Relay('b', "https://relay02.opentodowear.mcdax.de", "https://signin2.opentodowear.mcdax.de/"),
+)
 
 /** Only the watch and the relay know the token; the public id of the session is made from it. */
 internal class RelayToken(private val bytes: ByteArray = randomBytes(32)) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Conversation, ENVELOPE_BYTES, PhoneError, ROUNDS, fromBase64, open, parseCode, seal } from '../../app/src/main/assets/signin/phone.js'
+import { Conversation, ENVELOPE_BYTES, PhoneError, RELAYS, ROUNDS, fromBase64, open, parseCode, seal } from '../../app/src/main/assets/signin/phone.js'
 import { languages } from '../../app/src/main/assets/signin/texts.js'
 import { startWatch } from './watch.mjs'
 
@@ -14,6 +14,18 @@ test('reads the codes of both ways and no others', () => {
   assert.deepEqual(parseCode(`#b${SID}${KEY}u.de`), { base: 'https://relay02.opentodowear.mcdax.de', sid: SID, key: fromBase64(KEY), unlock: true, language: 'de' })
   assert.equal(parseCode(`#b${SID}${KEY}`).unlock, false)
   for (const wrong of ['', '#', '#nonsense', `#z${SID}${KEY}`, `#${SID}${KEY}`, `#${KEY}x`, `#${KEY}.DE`]) assert.equal(parseCode(wrong), null, wrong)
+})
+
+test('app, page, headers and relay name the same addresses', () => {
+  const read = name => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8')
+  const inApp = [...read('app/src/main/java/de/mcdax/opentodowear/Dialogue.kt').matchAll(/^    Relay\('(\w)', "([^"]+)", "([^"]+)\/"\),$/gm)]
+  assert.equal(inApp.length, 2)
+  assert.deepEqual(Object.fromEntries(inApp.map(([, id, url]) => [id, url])), RELAYS)
+  assert.deepEqual(/connect-src ([^;]+);/.exec(read('signin-page/_headers'))[1].split(' '), Object.values(RELAYS))
+  const pages = inApp.map(([, , , page]) => page)
+  assert.deepEqual(/"PAGE_ORIGINS": "([^"]+)"/.exec(read('relay/wrangler.jsonc'))[1].split(' '), pages)
+  const [relay, page] = ['relay', 'signin-page'].map(dir => 'https://' + /"pattern": "([^"]+)"/.exec(read(`${dir}/wrangler.jsonc`))[1])
+  assert.deepEqual([relay, page], [RELAYS.a, pages[0]])
 })
 
 test('seals like the watch (shared vectors)', () => {

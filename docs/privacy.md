@@ -50,9 +50,10 @@ account, is encrypted on the phone with a key that is only in the code, and decr
 minutes at most. Before the watch signs in, it shows the account and the server and asks you. There are two ways:
 
 - **Over the internet** (the usual one): the page comes from `signin.opentodowear.mcdax.de`, and the encrypted messages
-  go through a relay, `relay02.opentodowear.mcdax.de`. The developer runs both. The relay gets the messages, the times and
-  the IP addresses of the watch and the phone. It cannot decrypt the messages, keeps them in memory for ten minutes at
-  most, and writes no log of requests. The host of the page sees the IP address of the phone, not what is in the code.
+  go through a relay, `relay01.opentodowear.mcdax.de`. The developer runs both at Cloudflare. If that relay cannot be
+  reached, the watch takes `signin2` and `relay02.opentodowear.mcdax.de` on the developer's own server. The relay gets the
+  messages, the times and the IP addresses of the watch and the phone. It cannot decrypt the messages, keeps them for ten
+  minutes at most, and writes no log of requests; Cloudflare may keep logs of its own. The host of the page sees the IP address of the phone, not what is in the code.
   Whoever controls that host could serve a different page; its files can be compared with the
   [published source](https://github.com/mcdax/OpenTodoWear/tree/main/signin-page).
 - **In the same Wi-Fi**: the page comes directly from the watch, and no other server is involved. The encryption protects

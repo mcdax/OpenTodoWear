@@ -25,13 +25,13 @@ import java.util.Base64
 class PhoneControllerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val fake = FakeRelay()
-    private val dead = Relay('d', "http://127.0.0.1:1")
+    private val dead = Relay('d', "http://127.0.0.1:1", "https://dead.example/")
     @Volatile private var now = 0L
     private var address: InetAddress? = InetAddress.getByName("127.0.0.1")
     private val confirmed = ArrayList<Who>()
 
     private fun controller(vararg relays: Relay = arrayOf(fake.relay)) = PhoneController(
-        scope, relays.toList(), "https://page.example/", unlock = false, language = "en", now = { now },
+        scope, relays.toList(), unlock = false, language = "en", now = { now },
         signIn = { confirm ->
             PageSignIn({ it.name }, confirm = { confirmed += it; confirm(it) }, finish = { _, _ -> false })
         },
@@ -93,10 +93,11 @@ class PhoneControllerTest {
     }
 
     @Test
-    fun `takes the next relay when one is away`() = wait {
+    fun `takes the next relay and its page when one is away`() = wait {
         val controller = controller(dead, fake.relay)
         controller.enter()
-        assertEquals('t', controller.reach<PhoneState.Code>().url.substringAfter('#')[0])
+        val url = controller.reach<PhoneState.Code>().url
+        assertTrue(url, url.startsWith("https://page.example/#t"))
     }
 
     @Test

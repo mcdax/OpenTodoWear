@@ -49,7 +49,6 @@ internal class Question(val who: Who) {
 internal class PhoneController(
     private val scope: CoroutineScope,
     private val relays: List<Relay>,
-    private val page: String,
     private val unlock: Boolean,
     private val language: String,
     private val now: () -> Long,
@@ -58,8 +57,8 @@ internal class PhoneController(
     private val file: (String) -> ByteArray,
     private val times: Times = Times(),
 ) {
-    /** [reach]: until the relays count as gone. [pause]: a wrist lowered for a moment. [leave]: a screen built anew. [deliver]: the last answer. */
-    class Times(val reach: Long = 8_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000)
+    /** [reach]: until the relays count as gone, all of them together. [pause]: a wrist lowered for a moment. [leave]: a screen built anew. [deliver]: the last answer. */
+    class Times(val reach: Long = 12_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000)
 
     private val current = MutableStateFlow<PhoneState>(PhoneState.Connecting(Way.INTERNET))
     private val asked = MutableStateFlow<Question?>(null)
@@ -159,7 +158,7 @@ internal class PhoneController(
                     val reached = withTimeoutOrNull(times.reach / relays.size) {
                         select { link.ready.onAwait { true }; running.onJoin { false } }
                     }
-                    if (reached == true) return converse(dialogue, running, page + "#" + codeFragment(dialogue, relay, unlock, language))
+                    if (reached == true) return converse(dialogue, running, relay.page + "#" + codeFragment(dialogue, relay, unlock, language))
                 } finally {
                     link.cancel()
                     dialogue.close()

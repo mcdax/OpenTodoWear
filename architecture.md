@@ -129,6 +129,7 @@ Unit tests cover the logic. `ci/` has the emulator tests:
 | File | Purpose |
 |---|---|
 | `demo_server.sh`, `seed_server.py`, `seed_encrypted.mjs` | A throwaway OpenTodo server with a demo account and an encrypted one. |
+| `on_cloudflare.sh` | Waits until an address is served by Cloudflare; for the workflow that deploys the phone sign-in. |
 | `flow_test.py`, `phone.mjs`, `demo_relay.sh` | End-to-end test: operates the app, checks the result on the server. `phone.mjs` plays the phone: the real page in Chrome, through a relay of its own. |
 | `round_test.py` | Nothing is cut off at the round edge and long pages have a scroll indicator. |
 | `screens.json`, `screens.py` | The screens of `/screens` and how to reach them. |

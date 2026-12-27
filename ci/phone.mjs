@@ -60,7 +60,7 @@ const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8'
 async function hosted(route) {
   const request = route.request()
   const target = new URL(request.url())
-  if (target.origin === RELAYS.b) return route.fulfill({ response: await route.fetch({ url: relay + target.pathname }) })
+  if (target.origin === RELAYS[url.hash[1]]) return route.fulfill({ response: await route.fetch({ url: relay + target.pathname }) })
   if (target.origin !== url.origin) {
     problems.push(`the page asked for ${target.origin}`)
     return route.abort()

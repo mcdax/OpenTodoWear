@@ -50,7 +50,7 @@ internal class FakeRelay : AutoCloseable {
 
     /** In between, because the server itself cannot let a connection break. */
     private val cable: Cable = Cable(server.port)
-    val relay: Relay = Relay('t', "http://127.0.0.1:${cable.port}")
+    val relay: Relay = Relay('t', "http://127.0.0.1:${cable.port}", "https://page.example/")
 
     private val listener: WebSocketListener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) = synchronized(this@FakeRelay) {

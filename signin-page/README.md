@@ -3,7 +3,8 @@
 The code on the watch opens this page on the phone. It asks for the account and hands it to the watch, sealed with a key
 that only the code has; [`relay/PROTOCOL.md`](../relay/PROTOCOL.md) says how. The page itself is part of the app,
 [`app/src/main/assets/signin`](../app/src/main/assets/signin): on the same Wi-Fi the watch serves it, over the internet it
-comes from `https://signin.opentodowear.mcdax.de`. Both are the same files. This directory has what builds, tests and
+comes from `https://signin.opentodowear.mcdax.de` (Cloudflare) or `https://signin2.opentodowear.mcdax.de` (the maintainer's
+server), depending on the relay. All of them are the same files. This directory has what builds, tests and
 hosts them.
 
 | File | Purpose |
@@ -12,7 +13,9 @@ hosts them.
 | `test/phone.test.mjs` | The conversation with the watch, without a page |
 | `test/page.test.mjs` | The page in Chromium |
 | `test/vectors.mjs` | Makes the test vectors that this page and the app both have to understand |
-| `Dockerfile`, `nginx.conf`, `_headers` | The page as a container |
+| `_headers` | The headers, on every host |
+| `Dockerfile`, `nginx.conf` | The page as a container |
+| `wrangler.jsonc`, `deploy.sh` | The page at Cloudflare; see [`relay/README.md`](../relay/README.md#deploy) |
 | `test/container.sh`, `verify.sh` | Compares what a host serves with a commit, byte for byte |
 
 ```sh
@@ -44,5 +47,5 @@ It listens on port 8080 (plain HTTP); a proxy in front of it terminates TLS and 
 controls this host could replace the page and read what is typed, so check it after every update, and any time:
 `signin-page/verify.sh`.
 
-A page at another address needs that address in `SIGN_IN_PAGE` (`Dialogue.kt`) and in the relay's `PAGE_ORIGINS`;
-another relay has to be in `RELAYS` (`Dialogue.kt`, `phone.js`) and in `_headers`.
+Another address for a page or a relay has to be in `RELAYS` (`Dialogue.kt`, for relays `phone.js` too), in the relays'
+`PAGE_ORIGINS` and in `_headers`. A test compares them.

@@ -30,10 +30,12 @@ fi
 page=app/src/main/assets/signin
 files=$(git ls-tree --name-only "$commit" "$page/")
 [ -n "$files" ] || fail "no page at $commit"
-for file in "" $files; do
+for file in $files; do
   name=${file#"$page/"}
+  # Cloudflare sends /index.html on to /.
+  [ "$name" != index.html ] || name=
   get "$name"
-  git show "$commit:${file:-$page/index.html}" | cmp -s - "$tmp/body" || fail "/$name is not the file of $commit"
+  git show "$commit:$file" | cmp -s - "$tmp/body" || fail "/$name is not the file of $commit"
   while IFS= read -r header; do
     tr -d '\r' < "$tmp/headers" | grep -qixF -- "$header" || fail "/$name: header missing: $header"
   done < <(git show "$commit:signin-page/_headers" | sed -n 's/^  //p')

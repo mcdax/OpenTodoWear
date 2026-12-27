@@ -13,7 +13,7 @@ class QrCodeTest {
     fun `the longest addresses give 33 modules in the Wi-Fi and 37 over the internet`() = runTest {
         val dialogue = Dialogue(backgroundScope, RelayToken().sid, { 0 }) { PageAnswer("done") }
         assertEquals(33, qrMatrix("http://192.168.178.123:65535/#" + codeFragment(dialogue, null, unlock = true, language = "de")).size)
-        for (relay in RELAYS) assertEquals(37, qrMatrix("$SIGN_IN_PAGE#" + codeFragment(dialogue, relay, unlock = true, language = "de")).size)
+        for (relay in RELAYS) assertEquals(37, qrMatrix("${relay.page}#" + codeFragment(dialogue, relay, unlock = true, language = "de")).size)
     }
 
     @Test

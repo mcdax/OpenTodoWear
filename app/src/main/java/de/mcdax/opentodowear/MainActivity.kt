@@ -124,7 +124,7 @@ internal object DebugExtras {
         val session = Session.get(activity)
         intent.getStringExtra("clock")?.let { FixedTime.time = LocalTime.parse(it) }
         if (intent.getStringExtra("nosync") != null) SyncOff.on = true
-        intent.getStringExtra("relay")?.let { DebugRelay.relays = listOf(Relay('b', it)) }
+        intent.getStringExtra("relay")?.let { DebugRelay.relays = RELAYS.take(1).map { real -> Relay(real.id, it, real.page) } }
         intent.getStringExtra("accent")?.let { name -> session.settings.update { it.copy(accent = Accent.valueOf(name)) } }
         // Only the app itself can press a button of its notification without knowing where the system shows it.
         intent.getStringExtra("press")?.let { label ->
