@@ -230,7 +230,7 @@
         <item quantity="other">%d changes waiting to sync</item>
     </plurals>
     <string name="in_minutes">In %1$d minutes</string>
-    <string name="behaviour">Times and notifications</string>
+    <string name="behaviour">Times and reminders</string>
     <string name="undo_time">Time to undo</string>
     <string name="put_off_by">Put off by</string>
     <string name="sync_every">Sync every</string>

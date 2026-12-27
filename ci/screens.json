@@ -232,7 +232,7 @@
         ["tap_text", "^Reminders$"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
-      "expect": "^Add reminder$"
+      "expect": "^Fixed time$"
     },
     {
       "name": "reminder choices",
@@ -343,7 +343,7 @@
       "name": "behaviour",
       "group": "setup",
       "steps": [
-        ["tap_text", "^Times and notifications$"]
+        ["tap_text", "^Times and reminders$"]
       ],
       "extras": "--es route settings",
       "expect": "^Time to undo$"

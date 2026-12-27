@@ -229,7 +229,7 @@
         <item quantity="other">%d Änderungen warten auf Übertragung</item>
     </plurals>
     <string name="in_minutes">In %1$d Minuten</string>
-    <string name="behaviour">Zeiten und Benachrichtigungen</string>
+    <string name="behaviour">Zeiten und Erinnerungen</string>
     <string name="undo_time">Zeit für Rückgängig</string>
     <string name="put_off_by">Verschieben um</string>
     <string name="sync_every">Abgleichen alle</string>

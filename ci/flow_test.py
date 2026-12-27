@@ -540,7 +540,7 @@ def behaviour_options():
     """The minutes a task is put off by are the ones chosen in the settings."""
     def choose(minutes):
         open_app("--es route settings")
-        tap("^Times and notifications$")
+        tap("^Times and reminders$")
         tap("^Put off by$")
         tap(f"^{minutes} minutes$")
         stored("putOffMinutes", minutes)

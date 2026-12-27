@@ -67,7 +67,7 @@ SCREENS = [
     {"name": "settings", "extras": "--es route settings", "steps": [], "shows": r"^Settings$"},
     {"name": "layout", "extras": "--es route settings", "steps": [["tap_text", "^Layout and shortcuts$"]],
      "shows": r"^Start on Today$"},
-    {"name": "behaviour", "extras": "--es route settings", "steps": [["tap_text", "^Times and notifications$"]],
+    {"name": "behaviour", "extras": "--es route settings", "steps": [["tap_text", "^Times and reminders$"]],
      "shows": r"^Time to undo$"},
     {"name": "sign out", "extras": "--es route settings", "steps": [["tap_text", "^Sign out$"]], "shows": r"^Sign out\?$"},
 ]

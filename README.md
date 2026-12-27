@@ -56,7 +56,7 @@ By default the app starts in Today, with Add and Menu above the list. The menu g
 and favourites under More. Task details keep uncommon actions under More; an active timer stays visible.
 Under **Settings → Layout and shortcuts** you can change the start screen, expand either menu, show or hide
 tile times, choose where the tile's plus adds a task, or turn the watch face shortcut into a dictation button.
-Dictation always opens a preview and never saves until you confirm. **Settings → Times and notifications** sets how
+Dictation always opens a preview and never saves until you confirm. **Settings → Times and reminders** sets how
 long "Undo" is offered, by how much a task is put off, how often the app syncs in the background, whether the watch
 reminds you, and whether notifications name the task.
 

@@ -156,7 +156,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
             },
             secondaryLabel = value?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
             label = {
-                Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(label, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (selected == true) Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(18.dp))
                 if (trailing != null) {
                     Text(trailing, Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)

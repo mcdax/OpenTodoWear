@@ -24,7 +24,8 @@ private val BEFORE_DEADLINE = listOf(0, -1440)
 
 /**
  * The quick choices for one reminder of [task]: only what is still to come at [now] (of the server), be it on a later
- * date of a repeating task, and is not set by one of the [others]. [current], the reminder to be changed, is always among them if it depends on a date.
+ * date of a repeating task, and is not set by one of the [others]. [current], the reminder to be changed, is always among
+ * them if it depends on a date.
  */
 internal fun reminderChoices(task: Task, current: Reminder?, others: List<Reminder>, now: Long, clock: Clock): List<Reminder> {
     fun Reminder.same(other: Reminder) = kind == other.kind && offset == other.offset
@@ -92,7 +93,7 @@ internal fun RemindersDialog(
             if (!on) note(off) else if (silent) note(blocked)
             for (r in reminders) {
                 button(
-                    texts.reminder(r, task), key = r.id, icon = R.drawable.ic_bell,
+                    texts.reminder(r, task), key = r.id, icon = if (r.kind == DEADLINE) R.drawable.ic_deadline else R.drawable.ic_bell,
                     value = if (r.atPlace) placeWhy else r.at(task, clock)?.let { texts.moment(it, clock) },
                 ) { editing = r.id }
             }
