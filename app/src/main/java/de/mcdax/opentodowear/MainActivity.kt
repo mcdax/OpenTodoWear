@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -105,6 +106,11 @@ internal object DebugExtras {
         intent.getStringExtra("clock")?.let { FixedTime.time = LocalTime.parse(it) }
         if (intent.getStringExtra("nosync") != null) SyncOff.on = true
         intent.getStringExtra("accent")?.let { name -> session.settings.update { it.copy(accent = Accent.valueOf(name)) } }
+        // Only the app itself can press a button of its notification without knowing where the system shows it.
+        intent.getStringExtra("press")?.let { label ->
+            NotificationManagerCompat.from(activity).activeNotifications.flatMap { it.notification.actions.orEmpty().asList() }
+                .first { it.title.startsWith(label) }.actionIntent.send()
+        }
         if (intent.getStringExtra("signout") != null) session.scope.launch { session.signOut() }
         val server = intent.getStringExtra("server") ?: return
         val email = intent.getStringExtra("email") ?: return

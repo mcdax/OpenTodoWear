@@ -29,6 +29,7 @@ never reach another one.
 | | `Store.kt` | Reads and writes the snapshot, the queue and the account; encrypts the token and the account key with a Keystore key. |
 | | `Session.kt` | Who is signed in: loads the account, changes it, signs out. |
 | | `Repository.kt` | The state every screen reads. Applies changes at once, queues, sends and replays them; undo. |
+| | `Reminders.kt` | When a task's reminders are due, by the rules of the server, and how they are changed. |
 | | `BackgroundSync.kt` | Syncing while the app is closed (WorkManager), and the start of the next day. |
 | Encryption | `Crypto.kt` | OpenTodo's end-to-end encryption: passphrase → account key, sealing and opening a field. Plain Kotlin. |
 | | `Encrypted.kt` | An encrypted account: unlocking it, opening what the server sent, sealing what is sent. |
@@ -37,11 +38,13 @@ never reach another one.
 | | `QrCode.kt` | QR code encoder. |
 | Screens | `MainActivity.kt`, `App.kt` | Start, extras of the debug build, navigation. |
 | | `Lists.kt` | Menu, task lists, "More", undo. |
-| | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt` | One task, adding a task, and the pages for date, priority and project. |
+| | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt`, `ReminderEditor.kt` | One task, adding a task, and the pages for date, priority, project, labels and reminders. |
+| | `CommentsScreen.kt` | The comments of a task. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |
 | | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt` | Signing in and unlocking on the watch or the phone, settings. |
 | | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Theme.kt` | Shared pieces: list frame, voice and keyboard input, dates as text, colours. |
 | Outside the app | `Tiles.kt`, `Complications.kt`, `Surfaces.kt` | Tiles and complications from stored data, and refreshing them. |
+| | `ReminderAlarm.kt` | The alarm for the next reminder, its notification and the buttons on it. |
 | | `FocusAlarm.kt` | The running session on the watch face, and the alarm at the end of a phase. |
 
 ## How a change travels

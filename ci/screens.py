@@ -313,6 +313,8 @@ def prepare(apk):
     # Languages per app exist since Android 13; the older images are in English anyway.
     if int(sh("getprop ro.build.version.sdk")) >= 33:
         sh(f"cmd locale set-app-locales {PKG} --locales en-US")
+        # Else the system asks for it above the lists as soon as the account has a reminder.
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     # Keep the display fully on: otherwise it dims after a few seconds and the screenshots come out grey,
     # and the first tap would only wake it instead of reaching the app.
     sh("svc power stayon true; settings put system screen_off_timeout 1800000; input keyevent WAKEUP")

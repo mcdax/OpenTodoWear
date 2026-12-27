@@ -226,6 +226,62 @@
       "expect": "^Priority 1$"
     },
     {
+      "name": "reminders",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^Reminders$"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^Add reminder$"
+    },
+    {
+      "name": "reminder choices",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^Reminders$"],
+        ["tap_text", "^Add reminder$"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^At the time"
+    },
+    {
+      "name": "change reminder",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^Reminders$"],
+        ["tap_text", "before the deadline$"],
+        ["to_end"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^Delete$"
+    },
+    {
+      "name": "labels",
+      "group": "task",
+      "steps": [
+        ["tap_text", "^More$"],
+        ["tap_text", "^Labels$"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^errand$"
+    },
+    {
+      "name": "comments",
+      "group": "task",
+      "steps": [],
+      "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+      "expect": "^Comments$"
+    },
+    {
+      "name": "comments scrolled",
+      "group": "task",
+      "steps": [
+        ["to_end"]
+      ],
+      "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+      "expect": "^Use the new template$"
+    },
+    {
       "name": "start focus",
       "group": "task",
       "steps": [],
@@ -287,7 +343,7 @@
       "name": "behaviour",
       "group": "setup",
       "steps": [
-        ["tap_text", "^Times and privacy$"]
+        ["tap_text", "^Times and notifications$"]
       ],
       "extras": "--es route settings",
       "expect": "^Time to undo$"

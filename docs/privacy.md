@@ -5,7 +5,7 @@ title: OpenTodoWear – Privacy policy
 # Privacy policy
 
 OpenTodoWear ("the app") is a Wear OS app for the tasks on your OpenTodo server. This policy describes what happens with
-your data. Last updated: 26 December 2026.
+your data. Last updated: 27 December 2026.
 
 ## Summary
 
@@ -14,7 +14,8 @@ advertising, no crash reporting and no tracking. It connects only to the server 
 
 ## What the app stores on your watch
 
-- Your tasks, projects, labels and filters, changes not yet sent, and the settings of the app.
+- Your tasks, reminders, projects, labels and filters, the comments you last read, changes not yet sent, and the
+  settings of the app.
 - The address of your server, your e-mail address or name, and an access token. The token is encrypted with a key from
   the Android Keystore; the rest is in the app's private storage, which other apps cannot read. Your password is never
   stored.
@@ -31,9 +32,9 @@ The app connects to the OpenTodo server that you enter. It sends your e-mail add
 two-factor code when you sign in, and when it syncs your changes, including focus sessions and the time logged with
 them. How that server handles your data is up to its operator.
 
-With end-to-end encryption, the watch encrypts names and descriptions before sending them, and your passphrase is never
-sent to the server. As in OpenTodo's own apps, dates, priorities,
-focus sessions and everything in shared projects are not encrypted.
+With end-to-end encryption, the watch encrypts names, descriptions and comments before sending them, and your
+passphrase is never sent to the server. As in OpenTodo's own apps, dates, priorities, the times of reminders, focus
+sessions and everything in shared projects are not encrypted.
 
 Unencrypted connections (`http://`) are only accepted for servers with a private address, such as those in your home network
 or in a VPN.

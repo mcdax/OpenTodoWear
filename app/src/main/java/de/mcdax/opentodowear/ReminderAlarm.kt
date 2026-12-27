@@ -84,10 +84,9 @@ internal object ReminderAlarm {
         extras.getCharSequence(it)?.toString() == other.extras.getCharSequence(it)?.toString()
     }
 
-    /** See [FocusAlarm]: anything less than an alarm clock may come minutes late. */
+    /** Not as an alarm clock like the [FocusAlarm]: the watch would show the next reminder as the alarm to wake up to. */
     private fun setAlarm(context: Context, alarms: AlarmManager, at: Long) = try {
-        val open = PendingIntent.getActivity(context, OPEN_REQUEST, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS)
-        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, open), alarm(context))
+        alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
     } catch (e: SecurityException) {
         log("No exact alarm", e)
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))

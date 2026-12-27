@@ -26,9 +26,13 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
   so it understands the same as in the web app, in the same languages. (With end-to-end encryption the watch reads it
   itself, in English and German.) Check and change the result before saving.
-- **Change tasks:** date and time, deadline, priority; add sub-tasks; highlight a task for today; delete it.
-  "Tomorrow", "Next week", "In 30 minutes" and skipping a repeating task's date are one tap away. Name, description and project can be set while adding a
-  task, labels by saying or typing `@label`.
+- **Change tasks:** name, description, date and time, deadline, priority, project and labels; add sub-tasks; highlight
+  a task for today; delete it. "Tomorrow", "Next week", "In 30 minutes" and skipping a repeating task's date are one
+  tap away.
+- **Reminders:** the watch vibrates by itself when a task is due, also offline and with the app closed. Every task can
+  have several: before its date or deadline, or at a fixed time. Tick the task off or put it off right in the
+  notification; what you answer on one device is gone from the others.
+- **Comments:** read those of a task and dictate or type your own.
 - **Focus timer:** pomodoro or stopwatch for a task, with breaks. The session belongs to your account: start it on
   the watch and stop it in the web app, or the other way round. The watch vibrates when a phase is over, and the time
   is logged on the task.
@@ -41,9 +45,10 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
   watch itself, no other server is involved. Two-factor codes and API tokens work too.
 - English and German; five accent colours; no analytics, no tracking.
 
-Not possible on the watch: comments, reminders, assigning tasks, and creating projects or filters. If you say a
-reminder or time spent while adding a task, the whole sentence is kept in its description; in an encrypted account
-those words stay in the name. An encrypted account is unlocked with its passphrase, not with the recovery key.
+Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say
+something the watch cannot set while adding a task, such as time spent, the whole sentence is kept in its description;
+in an encrypted account those words stay in the name. A reminder set on another device reaches the watch with its next
+sync, by default within half an hour. An encrypted account is unlocked with its passphrase, not with the recovery key.
 
 ### Layout and shortcuts
 
@@ -51,9 +56,9 @@ By default the app starts in Today, with Add and Menu above the list. The menu g
 and favourites under More. Task details keep uncommon actions under More; an active timer stays visible.
 Under **Settings → Layout and shortcuts** you can change the start screen, expand either menu, show or hide
 tile times, choose where the tile's plus adds a task, or turn the watch face shortcut into a dictation button.
-Dictation always opens a preview and never saves until you confirm. **Settings → Times and privacy** sets how long
-"Undo" is offered, by how much a task is put off, how often the app syncs in the background, and whether the timer's
-notification names the task.
+Dictation always opens a preview and never saves until you confirm. **Settings → Times and notifications** sets how
+long "Undo" is offered, by how much a task is put off, how often the app syncs in the background, whether the watch
+reminds you, and whether notifications name the task.
 
 ## Install
 
@@ -86,7 +91,7 @@ Release builds are signed with the key named in `local.properties` (`signing.sto
   request ([Tests](.github/workflows/tests.yml)). Pull requests that only change documentation need no tests.
 - **Emulator tests:** a maintainer comments `/test` on a pull request. The app then runs on Wear OS 7, 5, 4 and 3, on
   Android 11 without Wear OS and on a round display, against a throwaway OpenTodo server: signing in from the phone,
-  ticking off, undo, repeating tasks, adding, changing, deleting, filters, the focus timer, offline use, an encrypted
+  ticking off, undo, repeating tasks, adding, changing, deleting, reminders, comments, filters, the focus timer, offline use, an encrypted
   account, signing out. The full run is required
   before merging; `/test wear-os-7` runs one job as a quick check.
 - **Screenshots:** `/screens` posts before/after collages of every screen in [`ci/screens.json`](ci/screens.json) on

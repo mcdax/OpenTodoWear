@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -228,6 +229,167 @@ def change_task():
     shown("^Inbox$")
 
 
+def dump(entity):
+    """What the account's change log says about every reminder or comment, by id: field to value."""
+    found, cursor = {}, 0
+    while True:
+        page = api.call("POST", "/sync", {"device": "flow-test", "cursor": cursor, "ops": []})
+        for op in page["ops"]:
+            if op["entity"] == entity:
+                found.setdefault(op["entityId"], {})[op["field"]] = op["value"]
+        cursor = page["cursor"]
+        if not page["hasMore"]:
+            return found
+
+
+def write(entity, entity_id, **fields):
+    """Changes something the way another device of the account would: not the one of dump(), nobody is told his own changes."""
+    now = int(time.time() * 1000)
+    answer = api.call("POST", "/sync", {"device": "flow-other", "cursor": 0, "ops": [
+        {"id": str(uuid.uuid4()), "entity": entity, "entityId": entity_id, "field": f, "value": v, "ts": now, "device": "flow-other"}
+        for f, v in fields.items()]})
+    if answer.get("rejected"):
+        raise RuntimeError(f"rejected: {answer['rejected']}")
+
+
+def rewrite(pattern, text):
+    """Replaces what is in the text field [pattern] and saves it."""
+    shown(pattern)
+    sh("input keyevent MOVE_END; input keyevent " + " ".join(["DEL"] * 40))
+    sh(f"input text '{text.replace(' ', '%s')}'")
+    # The keyboard of the watch covers the button.
+    if "mImeShowing=true" in sh("dumpsys window"):
+        sh("input keyevent BACK")
+        wait_for("the keyboard to go", lambda: "mImeShowing=true" not in sh("dumpsys window"), 10)
+    tap("^OK$")
+
+
+@step
+def edit_task():
+    """Name, description, project and labels of a task that is already there."""
+    api.call("POST", "/tasks", {"title": "Clean bike"})
+    open_app("--es list INBOX")
+    tap("^Clean bike$")
+    tap("^More$")
+    tap("^Name$")
+    rewrite("^Name$", "Repair the bike")
+    on_server("Repair the bike", lambda t: True)
+    tap("^Description$")
+    rewrite("^Description$", "Front brake")
+    on_server("Repair the bike", lambda t: t.get("description") == "Front brake")
+    tap("^Project$")
+    tap("^Home$")
+    projects = {p["id"]: p["name"] for p in api.call("GET", "/projects")["projects"]}
+    on_server("Repair the bike", lambda t: projects.get(t.get("project_id")) == "Home")
+    tap("^Labels$")
+    tap("^errand$")
+    tap("^waiting$")
+    tap("^OK$")
+    labels = {x["id"]: x["name"] for x in api.call("GET", "/labels")["labels"]}
+    on_server("Repair the bike", lambda t: {labels[i] for i in t.get("labels") or []} == {"errand", "waiting"})
+
+
+@step
+def edit_reminders():
+    """A reminder of a task is added, changed and deleted."""
+    task = api.call("POST", "/tasks", {"title": "Dress rehearsal", "due": {"date": today(1), "time": "12:00"}})["id"]
+
+    def reminders():
+        return [(r["kind"], r.get("offset_minutes")) for r in dump("reminder").values() if r.get("task_id") == task and not r.get("deleted_at")]
+
+    def wait(*expected):
+        wait_for(f"{expected}; there are {reminders()}", lambda: reminders() == list(expected), 30)
+
+    open_app("--es list UPCOMING")
+    tap("^Dress rehearsal$")
+    # Without a reminder the choices come right away.
+    tap("^Reminders$")
+    tap("^30 min before$")
+    wait(("relative", -30))
+    tap("^Reminders$")
+    tap("^30 min before$")
+    tap("^1 hour before$")
+    wait(("relative", -60))
+    shown("^1 hour before$")
+    tap("^Reminders$")
+    tap("^1 hour before$")
+    tap("^Delete$")
+    wait()
+    shown("^Date$")
+
+
+@step
+def reminder_rings():
+    """A reminder set elsewhere goes off while the app is closed; answering it reaches the server, answering it there takes
+    it from the watch."""
+    def told(title):
+        return title in sh(f"dumpsys notification --noredact | grep -A60 'pkg={PKG} ' || true")
+
+    def ring(title):
+        task = api.call("POST", "/tasks", {"title": title})["id"]
+        reminder = str(uuid.uuid4())
+        # By the watch's clock: the one of this machine may differ a little.
+        at = (int(sh("date +%s")) + 40) * 1000
+        write("reminder", reminder, task_id=task, kind="absolute", offset_minutes=None, fire_at=at, created_at=at - 60_000)
+        open_app("--es list INBOX")
+
+        def alarm():
+            """Its time may differ by what the clocks of server and watch do."""
+            found = re.findall(rf"origWhen (\d+) whenElapsed \d+ {re.escape(PKG)}}}", sh("dumpsys alarm"))
+            return any(abs(int(when) - at) < 10_000 for when in found)
+
+        wait_for("the alarm", alarm, 25)
+        if "triggerTime=" in sh("dumpsys alarm"):
+            raise RuntimeError("the watch shows the reminder as its next alarm clock")
+        sh("input keyevent HOME")
+        if told(title):
+            raise RuntimeError("reminds too early")
+        wait_for("the reminder", lambda: told(title), 90)
+        return task, reminder
+
+    task, reminder = ring("Take the bread out")
+    start_app("--es press In")
+    wait_for("the reminder put off", lambda: dump("reminder")[reminder]["fire_at"] > (int(sh("date +%s")) + 25 * 60) * 1000, 30)
+    wait_for("the notification to go", lambda: not told("Take the bread out"), 15)
+    task, reminder = ring("Turn off the oven")
+    start_app("--es press Complete")
+    on_server("Turn off the oven", lambda t: t.get("completed_at"))
+    wait_for("the notification to go", lambda: not told("Turn off the oven"), 15)
+    task, reminder = ring("Close the window")
+    write("reminder", reminder, dismissed_at=int(time.time() * 1000) + 5000)
+    open_app()
+    wait_for("the notification to go", lambda: not told("Close the window"), 30)
+
+
+@step
+def comments():
+    """The comments of a task are shown; one is written, changed and deleted."""
+    task = tasks()["Compare phone plans"]["id"]
+    api.call("POST", f"/tasks/{task}/comments", {"body": "The old one ends in March"})
+
+    def bodies():
+        return [c["body"] for c in api.call("GET", f"/tasks/{task}/comments")["comments"] if not c.get("deleted_at")]
+
+    def wait(*expected):
+        wait_for(f"{expected}; there are {bodies()}", lambda: sorted(bodies()) == sorted(expected), 30)
+
+    open_app(f"--es task {task}")
+    tap("^Comments$")
+    shown("^The old one ends in March$")
+    # Without speech recognition there is only one button.
+    tap("^Type$|^Add comment$")
+    rewrite("^Comment$", "Ask Kim")
+    wait("The old one ends in March", "Ask Kim")
+    tap("^Ask Kim$")
+    tap("^Edit$")
+    rewrite("^Comment$", "Ask Kim and Sam")
+    wait("The old one ends in March", "Ask Kim and Sam")
+    tap("^Ask Kim and Sam$")
+    tap("^Delete$")
+    wait("The old one ends in March")
+    gone("^Ask Kim and Sam$")
+
+
 @step
 def in_thirty_minutes():
     """A task put off by half an hour has that time on the server."""
@@ -306,8 +468,6 @@ def focus_timer():
                 return ops
 
     task = tasks()["Pick up the parcel"]["id"]
-    if int(sh("getprop ro.build.version.sdk")) >= 33:  # else the system asks for it over the running session
-        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     open_app(f"--es route startfocus/{task}")
     tap("^Pomodoro$")
     shown("^Take a break$", 30)
@@ -380,7 +540,7 @@ def behaviour_options():
     """The minutes a task is put off by are the ones chosen in the settings."""
     def choose(minutes):
         open_app("--es route settings")
-        tap("^Times and privacy$")
+        tap("^Times and notifications$")
         tap("^Put off by$")
         tap(f"^{minutes} minutes$")
         stored("putOffMinutes", minutes)
@@ -517,7 +677,34 @@ def encrypted_account():
     if any(not t.startswith("enc:") for t in titles()):
         raise RuntimeError(f"readable on the server: {titles()}")
     open_app("--es list UPCOMING")
-    shown("^Buy flowers$")
+    tap("^Buy flowers$")
+    # A new name, description and comment are sealed as well, and readable on the watch.
+    before = vault.call("GET", "/tasks")["tasks"]
+    tap("^More$")
+    tap("^Name$")
+    rewrite("^Name$", "Buy tulips")
+    tap("^Description$")
+    rewrite("^Description$", "Two dozen red ones")
+
+    def new():
+        """The fields of the task that are not as before."""
+        old = {t["id"]: t for t in before}
+        return [t[f] for t in vault.call("GET", "/tasks")["tasks"] for f in ("title", "description") if t[f] != old[t["id"]][f]]
+
+    wait_for("the new name and description on the server", lambda: len(new()) == 2, 30)
+    task = next(t["id"] for t in vault.call("GET", "/tasks")["tasks"] if t["title"] in new())
+    open_app(f"--es task {task}")
+    shown("^Buy tulips$")
+    tap("^Comments$")
+    tap("^Type$|^Add comment$")
+    rewrite("^Comment$", "From the market")
+    shown("^From the market$")
+    comments = wait_for("the comment on the server", lambda: vault.call("GET", f"/tasks/{task}/comments")["comments"], 30)
+    if any(not text.startswith("enc:") for text in new() + [c["body"] for c in comments]):
+        raise RuntimeError(f"readable on the server: {new()} {comments}")
+    open_app(f"--es task {task}")
+    tap("^Comments$")
+    shown("^From the market$")
 
 
 def clickable_right():
