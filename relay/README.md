@@ -22,9 +22,6 @@ npm test
 npx wrangler deploy --dry-run    # checks the configuration, uploads nothing
 ```
 
-A run may print `Network connection lost` for the tests that stop reading a body that is too large. That is not a
-failure.
-
 ## Addresses
 
 | Id in the code | Address | Runs on |
