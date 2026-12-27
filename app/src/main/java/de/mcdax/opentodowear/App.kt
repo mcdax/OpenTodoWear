@@ -64,6 +64,8 @@ internal object Routes {
     fun browse(what: Browse) = "browse/$what"
     fun task(id: String) = "task/${Uri.encode(id)}"
     fun comments(id: String) = "comments/${Uri.encode(id)}"
+    /** Not for an account that is locked, whose tasks nobody is to see; a notification may still ask for it. */
+    fun showsTask(route: String) = listOf("task/", "comments/", "startfocus/").any(route::startsWith)
     fun add(ref: ListRef, parent: String? = null, line: String? = null, dictate: Boolean = false) =
         "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}&dictate=${if (dictate) 1 else 0}"
 }
@@ -134,7 +136,8 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     val wanted by open.collectAsState()
     val settings by session.settings.flow.collectAsState()
     LaunchedEffect(wanted) {
-        val route = wanted ?: return@LaunchedEffect
+        val asked = wanted ?: return@LaunchedEffect
+        val route = if (state.halted && Routes.showsTask(asked)) Routes.HOME else asked
         nav.popBackStack(Routes.HOME, inclusive = false)
         if (route != Routes.HOME && (route != Routes.list(ListRef(ListKind.TODAY)) || !settings.startToday || state.halted || state.problem == Problem.SIGNED_OUT)) {
             nav.navigate(route)

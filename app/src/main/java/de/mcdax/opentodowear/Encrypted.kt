@@ -102,13 +102,13 @@ internal class SealedBackend(
         return server.comments(taskId).map { it.copy(body = open(COMMENT, it.id, "body", it.body, projectId)) }
     }
 
-    override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
+    override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
         // Where the task is now, or where this puts it.
         val projectId = (data().tasks.firstOrNull { it.id == id && Field.PROJECT !in fields } ?: from).projectId
         var sent = from
         if (Field.TITLE in fields) sent = sent.copy(title = text(id, "title", from.title, projectId))
         if (Field.DESCRIPTION in fields) sent = sent.copy(description = text(id, "description", from.description, projectId))
-        server.patch(id, fields, sent)
+        return server.patch(id, fields, sent)
     }
 
     /** A comment is as private as its task. */

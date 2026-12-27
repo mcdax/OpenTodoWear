@@ -22,6 +22,9 @@ advertising, no crash reporting and no tracking. It connects only to the server 
 - If your account uses end-to-end encryption: the key of your account, encrypted with a key from the Android Keystore.
   Your passphrase is never stored. The decrypted tasks are in the app's private storage like those of other accounts.
 
+Reminders and the focus timer show the name of the task in a notification on the watch. You can turn the names off under
+**Settings → Times and reminders**; an account that is locked shows none.
+
 This data stays on the watch. It is excluded from Android backups. Signing out deletes all of it except the
 app's settings and revokes the token on the server if it can be reached. An API token that you entered yourself is not
 revoked: you manage it on your server. Uninstalling the app deletes everything on the watch.

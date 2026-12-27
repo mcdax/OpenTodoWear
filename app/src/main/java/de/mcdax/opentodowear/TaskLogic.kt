@@ -389,6 +389,19 @@ internal fun Task.with(fields: Set<Field>, from: Task): Task {
     return t
 }
 
+/**
+ * What was changed from [before] to [mine], line by line, in a text that is [theirs] by now. Nothing that somebody wrote
+ * gets lost; lines added here come last.
+ */
+internal fun mergeText(before: String, mine: String, theirs: String): String {
+    if (theirs == before || theirs == mine) return mine
+    val old = before.lines().toSet()
+    val new = mine.lines().toSet()
+    val removed = old.filterTo(HashSet()) { it !in new && it.isNotBlank() }
+    val kept = theirs.lines().filterNot { it in removed }
+    return (kept + mine.lines().filter { it.isNotBlank() && it !in old && it !in kept }).joinToString("\n").trim()
+}
+
 /** After the server has given a new task its id: later changes on the watch must name that id. */
 internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = ops.map { op ->
     fun Task.fixed() = if (parentId == temp) copy(parentId = real) else this

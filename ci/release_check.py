@@ -10,8 +10,9 @@ import re
 import sys
 import zipfile
 
-# The extra that stops syncing, and the log lines of the sign-in without typing and of the page address with its key.
-CODE = ("nosync", "debug sign-in", "sign-in page: ")
+# The extra that stops syncing, and the log lines of the sign-in without typing, of the button of a notification pressed
+# from outside, and of the page address with its key.
+CODE = ("nosync", "debug sign-in", "debug press: ", "sign-in page: ")
 
 
 def contains(data, text):

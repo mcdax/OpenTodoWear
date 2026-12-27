@@ -55,6 +55,8 @@ data class Task(
     val energy: JsonElement? = null,
     /** Set once a habit has become second nature; it no longer reminds. */
     @SerialName("habit_graduated_at") val habitGraduatedAt: JsonElement? = null,
+    /** Which [description] this is, for the server to tell whether somebody has changed it since. */
+    @SerialName("body_version") val bodyVersion: String = "",
 )
 
 /**
@@ -262,10 +264,10 @@ sealed interface Op {
         val task: Task,
     ) : Op
 
-    /** Changed fields; those named in [fields] are taken from [task]. */
+    /** Changed fields; those named in [fields] are taken from [task]. [before]: the description that was changed. */
     @Serializable
     @SerialName("patch")
-    data class Patch(override val opId: String, val taskId: String, val fields: Set<Field>, val task: Task) : Op
+    data class Patch(override val opId: String, val taskId: String, val fields: Set<Field>, val task: Task, val before: String = "") : Op
 
     /** Completes a task; [date]: the date of a repeating task this was, [at]: when it was ticked off. */
     @Serializable

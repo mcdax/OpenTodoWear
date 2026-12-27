@@ -21,7 +21,7 @@ never reach another one.
 | Layer | Files | Purpose |
 |---|---|---|
 | Server | `Api.kt` | The OpenTodo REST API: requests, answers, stable error codes. The only file that talks to the server. |
-| | `ChangeLog.kt` | The server's change log (`/sync`), for what REST does not offer: preferences, focus, encrypted texts. |
+| | `ChangeLog.kt` | The server's change log (`/sync`), for what REST does not offer: preferences, focus, reminders, comments, new encrypted tasks. |
 | Data | `Model.kt` | Tasks, projects, labels, filters, completions, and the queued changes (`Op`). |
 | | `TaskLogic.kt` | What a list contains and in which order, repeating tasks, postponing, goals. Plain Kotlin. |
 | | `Filter.kt`, `QuickAdd.kt` | Saved filters and the line typed for a new task, read on the watch: for encrypted accounts, whose texts the server cannot read. |
@@ -30,6 +30,7 @@ never reach another one.
 | | `Session.kt` | Who is signed in: loads the account, changes it, signs out. |
 | | `Repository.kt` | The state every screen reads. Applies changes at once, queues, sends and replays them; undo. |
 | | `Reminders.kt` | When a task's reminders are due, by the rules of the server, and how they are changed. |
+| | `Repeats.kt` | The dates of a repeating task, by the rules of the server: to remind of one while the last is still open. Plain Kotlin. |
 | | `BackgroundSync.kt` | Syncing while the app is closed (WorkManager), and the start of the next day. |
 | Encryption | `Crypto.kt` | OpenTodo's end-to-end encryption: passphrase → account key, sealing and opening a field. Plain Kotlin. |
 | | `Encrypted.kt` | An encrypted account: unlocking it, opening what the server sent, sealing what is sent. |
@@ -75,8 +76,9 @@ reads the line itself (`QuickAdd.kt`), as the web app does.
 
 The passphrase unwraps the account key that the server stores wrapped (`GET /encryption/keys`). It is used once and
 not kept; the account key is stored next to the token, encrypted with a Keystore key. Names, descriptions and queries
-are opened when the lists are loaded and sealed right before they are sent. They go through `/sync`; everything that is
-not encrypted (dates, priority, ticking off) uses the same REST calls as for other accounts.
+are opened when the lists are loaded and sealed right before they are sent. New tasks, new labels and
+comments go through `/sync`; changes to a task use the same REST calls as for other accounts, a changed name or
+description sealed.
 
 Without the key the account is locked: the app shows no lists and sends nothing, so that no text ever reaches the
 server unsealed. The same happens if the server says that encryption is off for an account the watch knows as

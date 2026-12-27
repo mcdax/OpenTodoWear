@@ -196,9 +196,11 @@ internal fun LabelsDialog(visible: Boolean, onDismiss: () -> Unit, labels: List<
     val title = stringResource(R.string.labels)
     val ok = stringResource(R.string.ok)
     var chosen by rememberSaveable(visible) { mutableStateOf(current) }
+    // Labels given or taken elsewhere while the page is open are not the user's choice here.
+    val before by rememberSaveable(visible) { mutableStateOf(current) }
     fun close() {
-        val added = chosen - current.toSet()
-        val removed = current - chosen.toSet()
+        val added = chosen - before.toSet()
+        val removed = before - chosen.toSet()
         if (added.isNotEmpty() || removed.isNotEmpty()) onChoice(added, removed)
         onDismiss()
     }

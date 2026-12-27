@@ -33,7 +33,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val session = Session.get(this)
-        session.scope.launch { session.repository()?.syncSoon() }
+        session.scope.launch {
+            val repo = session.repository() ?: return@launch
+            repo.syncSoon()
+            repo.load()
+            // Notifications may have been allowed in the settings of the watch.
+            ReminderAlarm.update(applicationContext, repo)
+        }
     }
 
     override fun onStop() {
@@ -108,6 +114,7 @@ internal object DebugExtras {
         intent.getStringExtra("accent")?.let { name -> session.settings.update { it.copy(accent = Accent.valueOf(name)) } }
         // Only the app itself can press a button of its notification without knowing where the system shows it.
         intent.getStringExtra("press")?.let { label ->
+            android.util.Log.i(LOG, "debug press: $label")
             NotificationManagerCompat.from(activity).activeNotifications.flatMap { it.notification.actions.orEmpty().asList() }
                 .first { it.title.startsWith(label) }.actionIntent.send()
         }

@@ -128,7 +128,11 @@ interface Backend {
     /** [key]: the same for every attempt, so that a label is not created twice when an answer gets lost. */
     suspend fun createLabel(name: String, key: String): String
     suspend fun create(task: Task, key: String): Created
-    suspend fun patch(id: String, fields: Set<Field>, from: Task)
+    /**
+     * Returns the new [Task.bodyVersion]. A description is only changed if the server still has the version of [from],
+     * else this fails with [BODY_CHANGED].
+     */
+    suspend fun patch(id: String, fields: Set<Field>, from: Task): String
     suspend fun complete(id: String, at: Long)
     suspend fun completeOccurrence(id: String, date: String, at: Long)
     suspend fun skipOccurrence(id: String, date: String)
@@ -149,6 +153,9 @@ interface Backend {
     /** How an encrypted account can be unlocked; null if it is not encrypted. */
     suspend fun keySet(): KeySet?
 }
+
+/** The server's answer if somebody else has changed the description since. */
+internal const val BODY_CHANGED = "body_changed"
 
 private val JSON_TYPE = "application/json".toMediaType()
 
@@ -314,8 +321,10 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
         return Created(AppJson.decodeFromJsonElement(answer))
     }
 
-    override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
-        call("PATCH", "tasks/$id", patchBody(fields, from))
+    override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
+        val version = from.bodyVersion.takeIf { Field.DESCRIPTION in fields && it.isNotEmpty() }
+        val answer = call("PATCH", "tasks/$id", patchBody(fields, from), headers = version?.let { mapOf("If-Match" to "\"$it\"") }.orEmpty())
+        return (answer as? JsonObject)?.text("body_version").orEmpty()
     }
 
     override suspend fun complete(id: String, at: Long) {

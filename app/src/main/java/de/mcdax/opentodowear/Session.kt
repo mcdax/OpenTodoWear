@@ -103,7 +103,11 @@ class Session private constructor(val context: Context) {
         scope.launch { states.map { Surfaces.content(repo) }.distinctUntilChanged().collect { Surfaces.update(context) } }
         scope.launch { states.map { it.data.prefs.dayStart }.distinctUntilChanged().drop(1).collect { BackgroundSync.scheduleNewDay(context) } }
         scope.launch { states.map { FocusAlarm.content(repo) }.distinctUntilChanged().collect { FocusAlarm.update(context, repo) } }
-        scope.launch { states.map { ReminderAlarm.content(repo) }.distinctUntilChanged().collect { ReminderAlarm.update(context, repo) } }
+        scope.launch {
+            // Only the account that is signed in reminds, and that it is only becomes known after this.
+            repository.first { it === repo }
+            states.map { ReminderAlarm.content(repo) }.distinctUntilChanged().collect { ReminderAlarm.update(context, repo) }
+        }
         return repo
     }
 

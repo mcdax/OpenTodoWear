@@ -31,6 +31,31 @@ class RemindersTest {
     }
 
     @Test
+    fun `a time that a clock change skips or repeats is the server's`() {
+        fun utc(text: String) = java.time.Instant.parse(text).toEpochMilli()
+        fun due(due: Due) = Reminder(offset = 0).dueAt(Task("t", due = due), zone)
+        assertEquals("skipped: when the clock changes", utc("2026-03-29T01:00:00Z"), due(Due("2026-03-29", "02:30")))
+        assertEquals("twice: the first", utc("2026-10-25T00:30:00Z"), due(Due("2026-10-25", "02:30")))
+        assertEquals("in the zone of the task", utc("2026-03-08T07:00:00Z"), due(Due("2026-03-08", "02:30", "America/New_York")))
+    }
+
+    @Test
+    fun `a reminder beyond a clock change is put right, others are left alone`() {
+        val now = at("2026-03-11")
+        val beyond = Task("t", due = Due("2026-04-01", "12:00"), deadline = "2026-04-02")
+        // Reckoned by the server with the offset of today, an hour late.
+        val late = at("2026-04-01", "13:00")
+        val timed = Reminder("r", "t", RELATIVE, 0, late)
+        fun off(vararg r: Reminder, task: Task = beyond) = snapshot(task, *r).offByClockChange(now, zone)
+        assertEquals(listOf("r" to at("2026-04-01", "12:00")), off(timed))
+        assertEquals(listOf("d" to at("2026-04-02")), off(Reminder("d", "t", DEADLINE, 0, at("2026-04-02", "10:00"))))
+        assertEquals("right already", emptyList<Any>(), off(timed.copy(fireAt = at("2026-04-01", "12:00"))))
+        assertEquals("put off by the user", emptyList<Any>(), off(timed.copy(fireAt = at("2026-04-01", "12:10"))))
+        assertEquals("a time of its own", emptyList<Any>(), off(timed.copy(kind = ABSOLUTE)))
+        assertEquals("a zone of its own", emptyList<Any>(), off(timed, task = beyond.copy(due = Due("2026-04-01", "13:00", "Europe/Berlin"))))
+    }
+
+    @Test
     fun `reminds once, until somebody has reacted`() {
         val data = snapshot()
         assertEquals(emptyList<Long>(), data.due(at("2026-12-01", "08:59")))

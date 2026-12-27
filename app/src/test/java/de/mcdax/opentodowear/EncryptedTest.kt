@@ -239,11 +239,12 @@ class EncryptedTest {
         val store = MemoryStore()
         lateinit var repo: Repository
         val server = object : Server(listOf(Task("a", title = "A"))) {
-            override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
-                super.patch(id, fields, from)
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
+                val version = super.patch(id, fields, from)
                 encrypted = true
                 keySet = KeySet(createdAt = 5)
                 repo.add(Task("", title = "Secret"))
+                return version
             }
         }
         repo = repository(server, MemoryKeys(), store)
@@ -257,10 +258,11 @@ class EncryptedTest {
     @Test
     fun `nor does what was added before if the account is encrypted while a sync is under way`() = runTest {
         val server = object : Server(listOf(Task("a", title = "A"))) {
-            override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
-                super.patch(id, fields, from)
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
+                val version = super.patch(id, fields, from)
                 encrypted = true
                 keySet = KeySet(createdAt = 5)
+                return version
             }
         }
         val repo = repository(server, MemoryKeys())
@@ -412,7 +414,7 @@ class EncryptedTest {
         }
         val patches = ArrayList<Task>()
         val backend = object : Backend by server {
-            override suspend fun patch(id: String, fields: Set<Field>, from: Task) { patches += from; server.patch(id, fields, from) }
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task): String { patches += from; return server.patch(id, fields, from) }
         }
         val repo = Repository(
             MemoryStore(), backend, "device", backgroundScope, clock = { start + currentTime }, zone = { zone }, locale = { Locale.US },
@@ -434,6 +436,20 @@ class EncryptedTest {
         val body = server.requests.flatten().first { it.entity == COMMENT && it.field == "body" }
         assertEquals("She is back on Monday", vault.open(COMMENT, body.entityId, "body", (body.value as JsonPrimitive).content))
         assertEquals("Call Ms Smith", repo.titles.first())
+    }
+
+    @Test
+    fun `a description changed elsewhere is opened to put both together`() = runTest {
+        val server = SealedServer()
+        fun sealed(text: String, version: String) { server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", "a", "description", text), bodyVersion = version)) }
+        sealed("Mon", "1:web")
+        val repo = repository(server)
+        repo.sync()
+        sealed("Mon\nTue", "2:web")
+        repo.describe("a", "Mon\nWed", "Mon", "1:web")
+        assertTrue(repo.sync())
+        assertEquals("Mon\nTue\nWed", vault.open("task", "a", "description", server.tasks.single().description))
+        assertEquals("Mon\nTue\nWed", repo.state.value.data.tasks.single().description)
     }
 
     @Test

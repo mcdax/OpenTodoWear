@@ -18,8 +18,10 @@ class ApiTest {
     private var status = 200
     private var body = "{}"
     private val requests = ArrayList<String>()
+    private var condition: String? = null
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { x ->
+            condition = x.requestHeaders.getFirst("If-Match")
             requests += "${x.requestMethod} ${x.requestURI} ${x.requestHeaders.getFirst("Authorization")} ${x.requestBody.readBytes().decodeToString()}"
             if (status == 302) x.responseHeaders.add("Location", "http://127.0.0.1:${address.port}/elsewhere")
             x.sendResponseHeaders(status, 0)
@@ -36,6 +38,19 @@ class ApiTest {
         body = """{"projects":[{"id":"p","name":"Home","unknown":1}]}"""
         assertEquals(listOf(Project("p", "Home")), api.projects())
         assertEquals(listOf("GET /todo/api/v1/projects Bearer secret "), requests)
+    }
+
+    @Test
+    fun `a description is only changed if it is still the known one`() = runBlocking {
+        body = """{"id":"a","body_version":"7:watch"}"""
+        val task = Task("a", description = "x", bodyVersion = "5:web")
+        assertEquals("7:watch", api.patch("a", setOf(Field.DESCRIPTION), task))
+        assertEquals("\"5:web\"", condition)
+        api.patch("a", setOf(Field.PRIORITY), task)
+        assertEquals(null, condition)
+        status = 409
+        body = """{"error":{"code":"body_changed","message":"changed"}}"""
+        assertEquals(BODY_CHANGED, assertThrows(ApiError::class.java) { runBlocking { api.patch("a", setOf(Field.DESCRIPTION), task) } }.code)
     }
 
     @Test

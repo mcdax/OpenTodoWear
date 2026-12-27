@@ -190,8 +190,10 @@ internal fun TaskScreen(
     TextDialog(editor == Editor.NAME, { editor = null }, name, task.title, required = true) { t ->
         if (t != task.title) repo.launch { repo.edit(taskId, setOf(Field.TITLE)) { it.copy(title = t) } }
     }
-    TextDialog(editor == Editor.DESCRIPTION, { editor = null }, description, task.description, required = false) { t ->
-        if (t != task.description) repo.launch { repo.edit(taskId, setOf(Field.DESCRIPTION)) { it.copy(description = t) } }
+    // As it was when the page was opened: it may change elsewhere meanwhile.
+    val (before, version) = rememberSaveable(editor == Editor.DESCRIPTION) { arrayListOf(task.description, task.bodyVersion) }
+    TextDialog(editor == Editor.DESCRIPTION, { editor = null }, description, before, required = false) { t ->
+        if (t != before) repo.launch { repo.describe(taskId, t, before, version) }
     }
     ProjectDialog(editor == Editor.PROJECT, { editor = null }, projects, task.projectId) { p -> repo.launch { repo.move(taskId, p) } }
     LabelsDialog(editor == Editor.LABELS, { editor = null }, data.labels, task.labels) { added, removed ->

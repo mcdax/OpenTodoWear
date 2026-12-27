@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,11 +38,14 @@ internal object ReminderAlarm {
     /** One change at a time: two at once would both remind of the same. */
     private val lock = Mutex()
 
+    /** An alarm has started the app and wants to sync first; until then nothing reminds. */
+    @Volatile var waking: Job? = null
+
     /** Everything [update] depends on, apart from the time. */
     fun content(repo: Repository): Any {
         val state = repo.state.value
         val rings = repo.rings()
-        return listOf(rings.due.map { listOf(it.reminder.id, it.at, it.task.title, it.task.due, it.task.deadline) }, rings.next, state.data.serverOffset, state.locked)
+        return listOf(rings.due.map { listOf(it.reminder.id, it.at, it.task.title, it.task.due, it.task.deadline) }, rings.next, state.data.serverOffset, state.halted)
     }
 
     /** False if the watch cannot remind. */
@@ -51,9 +55,21 @@ internal object ReminderAlarm {
         return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
-    /** Reminds of what is due, takes back what is not any more and sets the next alarm. [first] runs before that. */
-    suspend fun update(context: Context, repo: Repository, first: suspend () -> Unit = {}) = lock.withLock {
+    /** Reminds of what is due, takes back what is not any more and sets the next alarm. */
+    suspend fun update(context: Context, repo: Repository) {
+        waking?.join()
+        lock.withLock { remind(context, repo) }
+    }
+
+    /** [update] for the alarm itself: [first] runs before that, and everybody else waits for it. */
+    suspend fun wake(context: Context, repo: Repository, first: suspend () -> Unit) = lock.withLock {
         first()
+        remind(context, repo)
+    }
+
+    private suspend fun remind(context: Context, repo: Repository) {
+        // Signed out or somebody else by now.
+        if (Session.get(context).repository.value !== repo) return
         val rings = if (SettingsStore.get(context).flow.value.reminders) repo.rings() else Rings()
         val data = repo.state.value.data
         val alarms = context.getSystemService(AlarmManager::class.java)
@@ -63,24 +79,25 @@ internal object ReminderAlarm {
         val shown = manager.activeNotifications.filter { it.id == ID }.associateBy({ it.tag }, { it.notification })
         val due = rings.due.takeLast(MAX_SHOWN)
         for (tag in shown.keys - due.mapTo(HashSet()) { it.reminder.id }) manager.cancel(tag, ID)
+        val told = ArrayList<Ring>()
         for (ring in due) {
             val new = ring.at > (data.reminded[ring.reminder.id] ?: 0)
             val before = shown[ring.reminder.id]
             val next = build(context, repo, ring, silent = !new)
             // Told already: only put back after a restart, or with another text.
-            if (new || before == null || !before.reads(next)) show(context, ring.reminder.id, next)
+            val shows = (new || before == null || !before.reads(next)) && show(context, ring.reminder.id, next)
+            if (new && shows) told += ring
         }
-        repo.saved { repo.told(rings.due.filter { it.at > (data.reminded[it.reminder.id] ?: 0) }) }
-        Unit
+        repo.saved { repo.told(told) }
     }
 
-    fun cancel(context: Context) {
+    suspend fun cancel(context: Context) = lock.withLock {
         context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
         val manager = NotificationManagerCompat.from(context)
         manager.activeNotifications.filter { it.id == ID }.forEach { manager.cancel(it.tag, ID) }
     }
 
-    private fun Notification.reads(other: Notification) = listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT).all {
+    private fun Notification.reads(other: Notification) = actions?.size == other.actions?.size && listOf(NotificationCompat.EXTRA_TITLE, NotificationCompat.EXTRA_TEXT).all {
         extras.getCharSequence(it)?.toString() == other.extras.getCharSequence(it)?.toString()
     }
 
@@ -107,9 +124,12 @@ internal object ReminderAlarm {
         val settings = SettingsStore.get(context).flow.value
         val state = repo.state.value
         val texts = Texts(context)
-        val open = !state.locked && settings.titleInNotification
+        // Nothing of an account that is locked, not even by the buttons.
+        val locked = state.halted
+        val open = !locked && settings.titleInNotification
         val clock = repo.now()
-        val date = if (ring.reminder.kind == DEADLINE) parseDate(ring.task.deadline)?.let { "${context.getString(R.string.deadline)}: ${texts.day(it, clock.today)}" }
+        val date = if (locked) null
+        else if (ring.reminder.kind == DEADLINE) parseDate(ring.task.deadline)?.let { "${context.getString(R.string.deadline)}: ${texts.day(it, clock.today)}" }
         else ring.task.due?.moment(ZoneId.systemDefault())?.let { texts.moment(it, clock.today) }
         val screen = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).about(ring)
         fun NotificationCompat.Builder.button(@DrawableRes icon: Int, label: String, name: String) =
@@ -126,17 +146,23 @@ internal object ReminderAlarm {
             .setWhen(ring.at - state.data.serverOffset).setShowWhen(true)
             .setAutoCancel(true)
             .setSilent(silent)
-            .button(R.drawable.ic_check, context.getString(R.string.complete), ReminderReceiver.COMPLETE)
-            .button(R.drawable.ic_timer, context.getString(R.string.in_minutes, settings.putOffMinutes), ReminderReceiver.LATER)
+            .apply {
+                if (locked) return@apply
+                button(R.drawable.ic_check, context.getString(R.string.complete), ReminderReceiver.COMPLETE)
+                button(R.drawable.ic_timer, context.getString(R.string.in_minutes, settings.putOffMinutes), ReminderReceiver.LATER)
+            }
             .build()
     }
 
-    private fun show(context: Context, tag: String, notification: Notification) {
-        if (!canNotify(context)) return
-        try {
+    /** False if the watch does not let the app show anything: then nobody has been told. */
+    private fun show(context: Context, tag: String, notification: Notification): Boolean {
+        if (!canNotify(context)) return false
+        return try {
             NotificationManagerCompat.from(context).notify(tag, ID, notification)
+            true
         } catch (e: SecurityException) {
             log("Notification not allowed", e)
+            false
         }
     }
 
@@ -171,6 +197,8 @@ internal fun rememberReminderPermission(repo: Repository): () -> Unit {
 /** A reminder may be due, or somebody has reacted to one. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Before anything of the account is read, which would remind at once.
+        val waking = if (intent.action == ALARM) Job().also { ReminderAlarm.waking = it } else null
         val session = Session.get(context)
         val pending = goAsync()
         session.scope.launch {
@@ -181,7 +209,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val at = intent.getLongExtra(EXTRA_AT, 0)
                 when (intent.action) {
                     ALARM -> {
-                        ReminderAlarm.update(context, repo) {
+                        ReminderAlarm.wake(context, repo) {
                             // The task may be done or moved already, but nobody should wait long to find out.
                             val sync = session.scope.launch { repo.sync() }
                             withTimeoutOrNull(SYNC_MS) { sync.join() }
@@ -194,6 +222,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
                 ReminderAlarm.update(context, repo)
             } finally {
+                waking?.complete()
                 pending.finish()
             }
         }

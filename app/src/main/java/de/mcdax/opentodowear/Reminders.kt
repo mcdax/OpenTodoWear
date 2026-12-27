@@ -38,9 +38,14 @@ private const val MISSED_MS = 400 * DAY_MS
 /** Only the phone knows where its owner is. */
 internal val Reminder.atPlace get() = kind in PLACES
 
+/** Like the server: a time that a clock change skips means the moment of the change, one that comes twice the first. */
 private fun Due.instant(zone: ZoneId): Long? {
-    val at = moment(zone) ?: return null
-    return at.date.atTime(at.time ?: MORNING).atZone(zone).toInstant().toEpochMilli()
+    val day = parseDate(date) ?: return null
+    val at = parseTime(time)
+    val from = tz?.takeIf { at != null }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: zone
+    val wall = day.atTime(at ?: MORNING)
+    val skipped = from.rules.getTransition(wall)?.takeIf { it.isGap }
+    return (skipped?.instant ?: wall.atZone(from).toInstant()).toEpochMilli()
 }
 
 /** When this reminder of [task] is due for the first time; null if the task has no such date. */
@@ -178,6 +183,20 @@ internal fun movedByOthers(old: Snapshot, new: Snapshot, zone: ZoneId): List<Pai
     }
 }
 
+/**
+ * Reminders the server has put an hour off, with the moment they are really due. It reckons a date without a time zone
+ * with the offset the watch has today, although a clock change may lie in between.
+ */
+internal fun Snapshot.offByClockChange(now: Long, zone: ZoneId): List<Pair<String, Long?>> {
+    val today = zone.rules.getOffset(Instant.ofEpochMilli(now))
+    val byId = tasks.associateBy { it.id }
+    return reminders.mapNotNull { r ->
+        val task = byId[r.taskId] ?: return@mapNotNull null
+        if (r.kind == ABSOLUTE || r.atPlace || (r.fireAt ?: 0) <= now || r.fireAt != r.dueAt(task, today)) return@mapNotNull null
+        (r.id to r.dueAt(task, zone)).takeIf { it.second != r.fireAt }
+    }
+}
+
 // --- Changes ---
 
 /** A new reminder of a task; [Reminder.kind], [Reminder.offset] and [Reminder.repeat] of [new] count. Returns its id. */
@@ -185,7 +204,7 @@ internal fun Stamper.addReminder(task: Task, new: Reminder, zone: ZoneId): Strin
     val id = java.util.UUID.randomUUID().toString()
     // The task first, see [Snapshot.with].
     set(REMINDER, id, "task_id", task.id)
-    times(id, new.copy(fireAt = new.dueAt(task, zone)))
+    times(id, new.copy(fireAt = new.dueAt(task, zone), dismissedAt = null))
     if (new.repeat != null) set(REMINDER, id, "repeat_minutes", JsonPrimitive(new.repeat))
     set(REMINDER, id, "created_at", JsonPrimitive(ts))
     set(REMINDER, id, "deleted_at", JsonNull)
@@ -194,22 +213,21 @@ internal fun Stamper.addReminder(task: Task, new: Reminder, zone: ZoneId): Strin
 
 internal fun Stamper.changeReminder(task: Task, id: String, new: Reminder, zone: ZoneId) {
     val at = new.dueAt(task, zone)
-    times(id, new.copy(fireAt = at))
     // Over already: nobody wants to be told now, neither here nor by the server.
-    if (at != null && at <= ts) set(REMINDER, id, "dismissed_at", JsonPrimitive(ts))
+    times(id, new.copy(fireAt = at, dismissedAt = ts.takeIf { at != null && at <= it }))
 }
 
 private fun Stamper.times(id: String, new: Reminder) {
     set(REMINDER, id, "kind", new.kind)
     set(REMINDER, id, "offset_minutes", JsonPrimitive(new.offset.takeIf { new.kind != ABSOLUTE }))
-    ringAt(id, new.fireAt)
+    ringAt(id, new.fireAt, new.dismissedAt)
 }
 
-/** Reminds at [at], whatever happened before. */
-internal fun Stamper.ringAt(id: String, at: Long?) {
+/** Reminds at [at], whatever happened before. A field is set only once: of two values with one stamp the server keeps the first. */
+internal fun Stamper.ringAt(id: String, at: Long?, dismissedAt: Long? = null) {
     set(REMINDER, id, "fire_at", JsonPrimitive(at))
     set(REMINDER, id, "delivered_at", JsonNull)
-    set(REMINDER, id, "dismissed_at", JsonNull)
+    set(REMINDER, id, "dismissed_at", JsonPrimitive(dismissedAt))
 }
 
 /** The offset the account wants a new task with [due] to remind at. */

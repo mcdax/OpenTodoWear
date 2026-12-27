@@ -280,8 +280,24 @@ class Repository(
         syncSoon()
     }
 
+    /**
+     * Sets a description to [text]. It was [before], of the version [version], when the user began to change it; what
+     * somebody else writes meanwhile is kept.
+     */
+    suspend fun describe(taskId: String, text: String, before: String, version: String) {
+        load()
+        change {
+            val id = currentId(taskId)
+            val task = overlay(base, ops, zone()).tasks.firstOrNull { it.id == id } ?: return@change
+            // Still the same text: what the user changed may have been sent in the meantime and have a new version.
+            val from = if (task.description == before) task.bodyVersion else version
+            patch(id, setOf(Field.DESCRIPTION), task.copy(description = text, bodyVersion = from), before)
+        }
+        syncSoon()
+    }
+
     /** Only within [change]. */
-    private fun patch(id: String, fields: Set<Field>, changed: Task) {
+    private fun patch(id: String, fields: Set<Field>, changed: Task, before: String = "") {
         val waiting = ops.firstOrNull { it is Op.Create && it.tempId == id && !it.tried } as? Op.Create
         // Its reminders were set for the old date and have to see that it changes.
         val reminds = (Field.DUE in fields || Field.DEADLINE in fields) && ops.any { op ->
@@ -291,7 +307,7 @@ class Repository(
             // Never sent: simply a different new task.
             ops.map { if (it === waiting) waiting.copy(task = waiting.task.with(fields, changed)) else it }
         } else {
-            ops + Op.Patch(UUID.randomUUID().toString(), id, fields, changed)
+            ops + Op.Patch(UUID.randomUUID().toString(), id, fields, changed, before)
         }
     }
 
@@ -347,7 +363,8 @@ class Repository(
     suspend fun told(rings: List<Ring>) {
         if (rings.isEmpty()) return
         change(saveBase = true) {
-            val known = base.reminders.mapTo(HashSet()) { it.id }
+            // Also those that wait to be sent.
+            val known = overlay(base, ops, zone()).reminders.mapTo(HashSet()) { it.id }
             base = base.copy(reminded = base.reminded.filterKeys { it in known } + rings.associate { it.reminder.id to it.at })
         }
     }
@@ -842,7 +859,27 @@ class Repository(
     private fun waitingFor(held: List<Op>): Set<String> {
         if (held.isEmpty()) return emptySet()
         val tasks = held.mapNotNullTo(HashSet()) { it.onTask }
-        return held.flatMap { split(ops, it).first }.plus(ops.filter { it.onTask in tasks }).mapTo(HashSet()) { it.opId }
+        // A comment is not changed before it is there, and a date that comes later would move the reminders once more.
+        val entries = held.flatMapTo(HashSet()) { (it as? Op.Write)?.entries.orEmpty() }
+        val dated = held.filter { it is Op.Patch && it.movesReminders }.mapNotNullTo(HashSet()) { it.onTask }
+        return held.flatMap { split(ops, it).first }.plus(ops.filter { op ->
+            op.onTask in tasks || op is Op.Write && (op.entries.any { it in entries } || dated.any { op.reminds(it) })
+        }).mapTo(HashSet()) { it.opId }
+    }
+
+    /** The reminders and comments this changes. */
+    private val Op.Write.entries: Set<String>
+        get() = changes.filter { it.entity == REMINDER || it.entity == COMMENT }.mapTo(HashSet()) { it.entityId }
+
+    private val Op.Patch.movesReminders get() = Field.DUE in fields || Field.DEADLINE in fields
+
+    /** Changes a reminder of this task. */
+    private fun Op.Write.reminds(taskId: String): Boolean {
+        val id = JsonPrimitive(taskId)
+        val own = base.reminders.filter { it.taskId == taskId }.mapTo(HashSet()) { it.id } + ops.flatMap { op ->
+            (op as? Op.Write)?.changes.orEmpty().filter { it.entity == REMINDER && it.field == "task_id" && it.value == id }.map { it.entityId }
+        }
+        return changes.any { it.entity == REMINDER && it.entityId in own }
     }
 
     /** The task on the server that this changes. */
@@ -881,10 +918,7 @@ class Repository(
                 }
                 sent(op)
             }
-            is Op.Patch -> {
-                content.patch(op.taskId, op.fields, op.task)
-                sent(op)
-            }
+            is Op.Patch -> sendPatch(op)
             is Op.Complete -> {
                 if (op.date == null) content.complete(op.taskId, op.at) else completeDate(op, op.date)
                 sent(op)
@@ -899,6 +933,52 @@ class Repository(
                 sent(op)
             }
             is Op.Write -> sendWrite(op)
+        }
+    }
+
+    private suspend fun sendPatch(first: Op.Patch) {
+        var op = first
+        var version: String? = null
+        while (version == null) try {
+            version = content.patch(op.taskId, op.fields, op.task)
+        } catch (e: ApiError) {
+            // Somebody else has changed the description since: both changes count. An answer that got lost looks the same.
+            if (e.code != BODY_CHANGED) throw e
+            val there = content.task(op.taskId)
+            // Without its version, or if it cannot be read, there is nothing to go by.
+            if (there.bodyVersion.isEmpty() || there.bodyVersion == op.task.bodyVersion || there.description == UNREADABLE) throw e
+            stillReadable()
+            val text = mergeText(op.before, op.task.description, there.description)
+            val merged = op.copy(task = op.task.copy(description = text, bodyVersion = there.bodyVersion), before = there.description)
+            change { ops = ops.map { if (it.opId == op.opId) merged else it } }
+            op = merged
+        }
+        val new = version
+        change(saveBase = true) {
+            base = overlay(base, listOf(op), zone())
+            ops = ops.filterNot { it.opId == op.opId }
+            if (Field.DESCRIPTION in op.fields) {
+                base = base.copy(tasks = base.tasks.map { if (it.id == op.taskId) it.copy(bodyVersion = new) else it })
+                // What was changed further on the watch builds on this, unless something from elsewhere has come in.
+                if (op === first) ops = ops.map {
+                    if (it is Op.Patch && it.taskId == op.taskId && it.task.bodyVersion == first.task.bodyVersion) it.copy(task = it.task.copy(bodyVersion = new)) else it
+                }
+            }
+            if (op.movesReminders) restamp(op.taskId)
+        }
+    }
+
+    /**
+     * The server has just moved the reminders of the task along with its date. Those changed on the watch after that
+     * have an older stamp and would lose; only within [change].
+     */
+    private fun restamp(taskId: String) {
+        // Differences this small between the clocks are not known, see [serverOffset].
+        var ts = maxOf(serverNow() + 3_000, base.lastStamp)
+        ops = ops.map { op ->
+            if (op !is Op.Write || !op.reminds(taskId)) return@map op
+            ts = maxOf(ts + 1, op.changes.maxOf { it.ts })
+            op.copy(changes = op.changes.map { it.copy(ts = ts) })
         }
     }
 
@@ -938,6 +1018,8 @@ class Repository(
         val later = op.changes.filter { it in held || it.entity == COMMENT && it.entityId in comments }
         val taken = op.changes - refused.toSet() - later.toSet()
         val title = if (lost.isEmpty()) null else titleOf(op, lost)
+        // What was changed about a comment that will never exist goes with it.
+        val never = lost.filter { it.entity == COMMENT }.mapTo(HashSet()) { it.entityId }.filter { id -> op.changes.any { it.entityId == id && it.field == "task_id" } }
         // The server does not send back what came from here, so what it took is kept.
         change(saveBase = true) {
             base = overlay(base, listOf(op.copy(changes = taken)), zone()).copy(
@@ -946,7 +1028,11 @@ class Repository(
                 // Ended here already: stopping the session must not make it longer again.
                 focusClosed = end?.entityId?.takeIf { id -> op.changes.any { it.entityId == id } } ?: base.focusClosed,
             )
-            ops = if (later.isEmpty()) ops.filterNot { it.opId == op.opId } else ops.map { if (it.opId == op.opId) op.copy(changes = later) else it }
+            ops = ops.mapNotNull { other ->
+                if (other !is Op.Write) return@mapNotNull other
+                val left = if (other.opId == op.opId) later else other.changes.filterNot { it.entity == COMMENT && it.entityId in never }
+                if (left == other.changes) other else other.copy(changes = left).takeIf { left.isNotEmpty() }
+            }
         }
         if (held.isNotEmpty()) throw ApiError(400, answer.rejected.getValue(held.first().id), "")
     }
@@ -1095,7 +1181,11 @@ class Repository(
                 reminders = reminders?.filter { it.deletedAt == null } ?: new.reminders,
                 remindersSince = new.remindersSince.takeIf { it > 0 } ?: serverNow(),
             ).withOwn()
-            val moved = movedByOthers(old, base, zone())
+            // What was changed on the watch in the meantime counts more.
+            val shown = overlay(base, ops, zone()).reminders.associate { it.id to it.fireAt }
+            val loaded = base.reminders.associate { it.id to it.fireAt }
+            val moved = (movedByOthers(old, base, zone()) + base.offByClockChange(serverNow(), zone())).distinctBy { it.first }
+                .filter { (id) -> id in shown && shown[id] == loaded[id] }
             if (moved.isNotEmpty()) stamp { for ((id, fireAt) in moved) ringAt(id, fireAt) }
         }
         if (me != null) fullLoadAt = at
