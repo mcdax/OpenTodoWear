@@ -116,6 +116,7 @@ internal object ReminderAlarm {
     private fun setAlarm(context: Context, alarms: AlarmManager, at: Long) = try {
         alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
     } catch (e: SecurityException) {
+        // Not allowed, see [ExactAlarms]; better late than never.
         log("No exact alarm", e)
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
     }

@@ -9,9 +9,9 @@ import androidx.compose.ui.graphics.Color
 data class Look(
     val accent: Accent = Accent.GREEN,
     val backdrop: Backdrop = Backdrop.BLACK,
-    val buttons: Buttons = Buttons.NAVY,
-    val corners: Corners = Corners.SOFT,
-    val typeface: Typeface = Typeface.INTER,
+    val buttons: Buttons = Buttons.GREY,
+    val corners: Corners = Corners.ROUND,
+    val typeface: Typeface = Typeface.SYSTEM,
     val textSize: TextSize = TextSize.NORMAL,
     val icons: Icons = Icons.LINE,
     val colouredIcons: Boolean = false,

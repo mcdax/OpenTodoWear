@@ -318,6 +318,8 @@
     <string name="reminders_off">Przypomnienia są wyłączone na tym zegarku</string>
     <string name="allow_notifications">Zezwól na powiadomienia</string>
     <string name="allow_notifications_why">Potrzebne do przypomnień</string>
+    <string name="allow_exact_alarms">Zezwól na dokładne alarmy</string>
+    <string name="allow_exact_alarms_why">Inaczej alerty mogą się spóźniać</string>
     <string name="delete_reminder">Usunąć przypomnienie?</string>
     <string name="pick_date_time">Wybierz datę i godzinę</string>
     <plurals name="n_days">

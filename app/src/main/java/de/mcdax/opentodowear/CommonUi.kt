@@ -218,7 +218,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
                     )
                 }
             },
-            secondaryLabel = value?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+            secondaryLabel = value?.let { { Text(it, maxLines = 4, overflow = TextOverflow.Ellipsis) } },
             label = {
                 Text(label, Modifier.weight(1f), fontFamily = font, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (selected == true) Icon(iconPainter(R.drawable.ic_check), contentDescription = null, Modifier.size(18.dp))

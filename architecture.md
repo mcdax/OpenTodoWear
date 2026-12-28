@@ -50,6 +50,7 @@ never reach another one.
 | Outside the app | `Tiles.kt`, `Complications.kt`, `Surfaces.kt` | Tiles and complications from stored data, and refreshing them. |
 | | `ReminderAlarm.kt` | The alarm for the next reminder, its notification and the buttons on it. |
 | | `FocusAlarm.kt` | The running session on the watch face, and the alarm at the end of a phase. |
+| | `ExactAlarms.kt` | Whether both may ring on the minute, and the way to the system's page for it. |
 
 ## How a change travels
 
@@ -106,7 +107,7 @@ photographed the code.
 ## Focus timer
 
 A session is one preference of the account (`focus_run`) and a time entry, both in the change log, so every app of the
-account shows the same one. The timer is computed from its start time; nothing runs in the background. An exact alarm
+account shows the same one. The timer is computed from its start time; nothing runs in the background. An alarm
 vibrates at the end of a phase, but only for sessions this watch changed last. The sound and alert settings of the web
 app are not used.
 

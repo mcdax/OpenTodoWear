@@ -318,6 +318,8 @@
     <string name="reminders_off">Напоминания на этих часах выключены</string>
     <string name="allow_notifications">Разрешить уведомления</string>
     <string name="allow_notifications_why">Нужны для напоминаний</string>
+    <string name="allow_exact_alarms">Разрешить точные будильники</string>
+    <string name="allow_exact_alarms_why">Иначе сигналы могут запаздывать</string>
     <string name="delete_reminder">Удалить напоминание?</string>
     <string name="pick_date_time">Выбрать дату и время</string>
     <plurals name="n_days">

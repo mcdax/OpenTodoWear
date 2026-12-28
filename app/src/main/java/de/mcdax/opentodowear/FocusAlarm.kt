@@ -71,7 +71,7 @@ internal object FocusAlarm {
     private fun setAlarm(context: Context, alarms: AlarmManager, at: Long) = try {
         alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, screen(context)), alarm(context))
     } catch (e: SecurityException) {
-        // Taken away in the system settings (Android 12); better late than never.
+        // Not allowed, see [ExactAlarms]; better late than never.
         log("No exact alarm", e)
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context))
     }

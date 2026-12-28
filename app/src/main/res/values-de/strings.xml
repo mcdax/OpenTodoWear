@@ -306,6 +306,8 @@
     <string name="reminders_off">Erinnerungen sind auf dieser Uhr ausgeschaltet</string>
     <string name="allow_notifications">Benachrichtigungen erlauben</string>
     <string name="allow_notifications_why">Nötig, um dich zu erinnern</string>
+    <string name="allow_exact_alarms">Genaue Wecker erlauben</string>
+    <string name="allow_exact_alarms_why">Sonst kommen Hinweise evtl. zu spät</string>
     <string name="delete_reminder">Erinnerung löschen?</string>
     <string name="pick_date_time">Datum und Uhrzeit wählen</string>
     <plurals name="n_days">

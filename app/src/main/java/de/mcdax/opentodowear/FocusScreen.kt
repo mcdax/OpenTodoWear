@@ -317,10 +317,14 @@ internal fun FocusStartScreen(repo: Repository, state: AppState, id: String, lis
     val openEnd = stringResource(R.string.flowtime_what)
     val replaces = stringResource(R.string.focus_replaces)
     val off = stringResource(R.string.notifications_off)
+    val allowExact = rememberAllowExactAlarms()
+    val exact = stringResource(R.string.allow_exact_alarms)
+    val exactWhy = stringResource(R.string.allow_exact_alarms_why)
     val minutes = (prefs.presets + prefs.workMinutes).associateWith { stringResource(R.string.minutes, it) }
     Page(list) {
         title(title)
         if (other != null) note(replaces)
+        if (!silent && allowExact != null) button(exact, icon = R.drawable.ic_bell, value = exactWhy, onClick = allowExact)
         for (mode in listOf(prefs.mode) + (FocusMode.entries - prefs.mode)) when (mode) {
             FocusMode.POMODORO -> button(pomodoro, icon = R.drawable.ic_timer, iconColor = FocusColor, value = minutes[prefs.workMinutes]) { start(mode) }
             FocusMode.FLOWTIME -> button(flowtime, icon = R.drawable.ic_play, iconColor = FocusColor, value = openEnd) { start(mode) }

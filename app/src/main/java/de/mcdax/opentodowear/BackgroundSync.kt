@@ -96,10 +96,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** An update of the app or a changed clock moves the start of the next day; the alarms of timer and reminders are gone after a restart. */
+/**
+ * An update of the app or a changed clock moves the start of the next day; the alarms of timer and reminders are gone after a restart,
+ * and may be exact from the moment that is allowed.
+ */
 class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action !in setOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) return
+        if (intent.action !in ACTIONS) return
         val session = Session.get(context)
         val pending = goAsync()
         session.scope.launch {
@@ -117,5 +120,12 @@ class ScheduleReceiver : BroadcastReceiver() {
                 pending.finish()
             }
         }
+    }
+
+    private companion object {
+        val ACTIONS = setOf(
+            Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        )
     }
 }

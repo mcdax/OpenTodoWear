@@ -175,8 +175,9 @@ def open_until(pattern, extras="", timeout=60):
 
 
 def forget():
-    """Like freshly installed, but without the question about notifications in front of what the step is about."""
+    """Like freshly installed, but without the questions about notifications and alarms in front of what the step is about."""
     sh(f"pm clear {PKG}; pm grant {PKG} android.permission.POST_NOTIFICATIONS 2>/dev/null || true")
+    screens.allow_exact_alarms()
 
 
 def network(on):
@@ -456,7 +457,8 @@ def answer(prompt, text):
         for attempt in range(3):  # Where it has just given up listening ("Didn't catch that"), the first one gets lost.
             sh("input keyevent BACK")
             try:
-                wait_for("the watch to stop listening", lambda: not front(), 6)
+                # Long enough for a slow machine: a second one that comes too early closes the page of the app behind it.
+                wait_for("the watch to stop listening", lambda: not front(), 15)
                 break
             except RuntimeError:
                 if attempt == 2:
@@ -766,6 +768,48 @@ def focus_timer():
     wait_for("the end of the session on the server", lambda: phase() == "done", 30)
     if api.call("GET", "/time-entries/running")["entry"]:
         raise RuntimeError("the time is still running")
+
+
+@step
+def exact_alarms():
+    """Not allowed to ring on the minute, the watch still reminds and offers to change that; allowed, the alarm that is
+    already set becomes exact without the app being opened."""
+    if sdk() < 31:  # Before, every app was.
+        return
+    task = api.call("POST", "/tasks", {"title": "Leave for the train"})["id"]
+    # Only the next one has an alarm: before whatever the other steps have put off by half an hour.
+    at = (int(sh("date +%s")) + 15 * 60) * 1000
+    write("reminder", str(uuid.uuid4()), task_id=task, kind="absolute", offset_minutes=None, fire_at=at, created_at=at - 3600_000)
+
+    def exact():
+        """Whether the alarm for the reminder is, None if there is none."""
+        found = re.search(rf"Alarm{{\S+ type 0 (?:origWhen|when) (\d+)[^\n]* {re.escape(PKG)}}}\s+tag=\*walarm\*:alarm\s[^\n]*?window=(\S+)", sh("dumpsys alarm"))
+        return found[2] == "0" if found and abs(int(found[1]) - at) < 10_000 else None
+
+    offer = "^Allow exact alarms$"
+    page = PKG not in (there := sh(f"cmd package resolve-activity --brief -a android.settings.REQUEST_SCHEDULE_EXACT_ALARM -d package:{PKG}")) and "/" in there
+    try:
+        open_app("--es list INBOX")
+        wait_for("the exact alarm", exact, 30)
+        screens.allow_exact_alarms(False)
+        open_app(f"--es task {task}")
+        wait_for("the alarm that may be late", lambda: exact() is False, 30)
+        tap("^Reminders$")
+        if page:
+            tap(offer)
+            wait_for("the page of the system", lambda: f"{PKG}/" not in sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true"), 20)
+        else:
+            shown("^Add reminder$")
+            if screens.node_bounds(offer):
+                raise RuntimeError("offers a page the watch does not have")
+    finally:
+        screens.allow_exact_alarms()
+    wait_for("the alarm to become exact", exact, 30)
+    open_app(f"--es task {task}")
+    tap("^Reminders$")
+    shown("^Add reminder$")
+    if screens.node_bounds(offer):
+        raise RuntimeError("asks for what it has")
 
 
 @step

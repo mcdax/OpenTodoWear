@@ -306,6 +306,8 @@
     <string name="reminders_off">Påminnelser är avstängda på klockan</string>
     <string name="allow_notifications">Tillåt aviseringar</string>
     <string name="allow_notifications_why">Behövs för att påminna dig</string>
+    <string name="allow_exact_alarms">Tillåt exakta alarm</string>
+    <string name="allow_exact_alarms_why">Annars kan aviseringar komma för sent</string>
     <string name="delete_reminder">Radera påminnelsen?</string>
     <string name="pick_date_time">Välj datum och tid</string>
     <plurals name="n_days">

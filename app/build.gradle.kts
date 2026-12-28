@@ -24,7 +24,7 @@ android {
         minSdk = 30
         targetSdk = 36
         // Raise versionCode for every release.
-        versionCode = 4
+        versionCode = 5
         versionName = "0.4.0"
     }
 

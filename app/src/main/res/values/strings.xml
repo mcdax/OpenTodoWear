@@ -307,6 +307,8 @@
     <string name="reminders_off">Reminders are switched off on this watch</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="allow_notifications_why">Needed to remind you</string>
+    <string name="allow_exact_alarms">Allow exact alarms</string>
+    <string name="allow_exact_alarms_why">Otherwise alerts may come late</string>
     <string name="delete_reminder">Delete reminder?</string>
     <string name="pick_date_time">Pick date and time</string>
     <plurals name="n_days">

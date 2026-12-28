@@ -424,7 +424,7 @@
       "name": "look largest list",
       "group": "look",
       "steps": [],
-      "extras": "--es look accentColour=YELLOW,typeface=SYSTEM,textSize=LARGEST",
+      "extras": "--es look accentColour=YELLOW,buttons=NAVY,corners=SOFT,typeface=INTER,textSize=LARGEST",
       "expect": "^Today$"
     },
     {

@@ -306,6 +306,8 @@
     <string name="reminders_off">Herinneringen staan uit op dit horloge</string>
     <string name="allow_notifications">Meldingen toestaan</string>
     <string name="allow_notifications_why">Nodig voor herinneringen</string>
+    <string name="allow_exact_alarms">Exacte wekkers toestaan</string>
+    <string name="allow_exact_alarms_why">Anders komen meldingen mogelijk te laat</string>
     <string name="delete_reminder">Herinnering verwijderen?</string>
     <string name="pick_date_time">Datum en tijd kiezen</string>
     <plurals name="n_days">

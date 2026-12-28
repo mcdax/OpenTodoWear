@@ -318,6 +318,8 @@
     <string name="reminders_off">Нагадування на цьому годиннику вимкнено</string>
     <string name="allow_notifications">Дозволити сповіщення</string>
     <string name="allow_notifications_why">Потрібні для нагадувань</string>
+    <string name="allow_exact_alarms">Дозволити точні будильники</string>
+    <string name="allow_exact_alarms_why">Інакше сигнали можуть запізнюватися</string>
     <string name="delete_reminder">Видалити нагадування?</string>
     <string name="pick_date_time">Вибрати дату й час</string>
     <plurals name="n_days">

@@ -312,6 +312,8 @@
     <string name="reminders_off">Les rappels sont désactivés sur cette montre</string>
     <string name="allow_notifications">Autoriser les notifications</string>
     <string name="allow_notifications_why">Nécessaire pour les rappels</string>
+    <string name="allow_exact_alarms">Autoriser les alarmes exactes</string>
+    <string name="allow_exact_alarms_why">Sinon, les alertes peuvent arriver en retard</string>
     <string name="delete_reminder">Supprimer le rappel ?</string>
     <string name="pick_date_time">Choisir la date et l’heure</string>
     <plurals name="n_days">

@@ -312,6 +312,8 @@
     <string name="reminders_off">I promemoria sono disattivati su questo orologio</string>
     <string name="allow_notifications">Consenti notifiche</string>
     <string name="allow_notifications_why">Servono per avvisarti</string>
+    <string name="allow_exact_alarms">Consenti sveglie esatte</string>
+    <string name="allow_exact_alarms_why">Altrimenti gli avvisi possono tardare</string>
     <string name="delete_reminder">Eliminare il promemoria?</string>
     <string name="pick_date_time">Scegli data e ora</string>
     <plurals name="n_days">

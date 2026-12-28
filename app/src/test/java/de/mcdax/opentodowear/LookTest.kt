@@ -78,6 +78,12 @@ class LookTest {
     }
 
     @Test
+    fun `a new app is black with round, dark grey buttons and the font of the watch`() {
+        val look = Look.read { null }
+        assertEquals(listOf(Backdrop.BLACK, Buttons.GREY, Corners.ROUND, Typeface.SYSTEM), listOf(look.backdrop, look.buttons, look.corners, look.typeface))
+    }
+
+    @Test
     fun `everybody starts with the new accent whatever an earlier version had`() {
         assertEquals(Accent.GREEN, Look.read(mapOf("accent" to "BLUE")::get).accent)
         assertEquals(Accent.RED, Look.read(mapOf("accent" to "BLUE", "accentColour" to "RED")::get).accent)

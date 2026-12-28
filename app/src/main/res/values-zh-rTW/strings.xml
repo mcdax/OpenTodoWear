@@ -300,6 +300,8 @@
     <string name="reminders_off">這支手錶上的提醒已關閉</string>
     <string name="allow_notifications">允許通知</string>
     <string name="allow_notifications_why">提醒需要這項權限</string>
+    <string name="allow_exact_alarms">允許精確鬧鐘</string>
+    <string name="allow_exact_alarms_why">否則提醒可能會延遲</string>
     <string name="delete_reminder">要刪除提醒嗎？</string>
     <string name="pick_date_time">選擇日期與時間</string>
     <plurals name="n_days">

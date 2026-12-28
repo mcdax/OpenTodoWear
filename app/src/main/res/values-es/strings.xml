@@ -312,6 +312,8 @@
     <string name="reminders_off">Los recordatorios están desactivados en este reloj</string>
     <string name="allow_notifications">Permitir notificaciones</string>
     <string name="allow_notifications_why">Necesario para avisarte</string>
+    <string name="allow_exact_alarms">Permitir alarmas exactas</string>
+    <string name="allow_exact_alarms_why">Si no, los avisos pueden retrasarse</string>
     <string name="delete_reminder">¿Eliminar recordatorio?</string>
     <string name="pick_date_time">Elegir fecha y hora</string>
     <plurals name="n_days">

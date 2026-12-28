@@ -300,6 +300,8 @@
     <string name="reminders_off">这块手表上的提醒已关闭</string>
     <string name="allow_notifications">允许通知</string>
     <string name="allow_notifications_why">提醒需要此权限</string>
+    <string name="allow_exact_alarms">允许精确闹钟</string>
+    <string name="allow_exact_alarms_why">否则提醒可能会延迟</string>
     <string name="delete_reminder">要删除提醒吗？</string>
     <string name="pick_date_time">选择日期和时间</string>
     <plurals name="n_days">

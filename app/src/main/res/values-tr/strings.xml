@@ -306,6 +306,8 @@
     <string name="reminders_off">Bu saatte hatırlatıcılar kapalı</string>
     <string name="allow_notifications">Bildirimlere izin ver</string>
     <string name="allow_notifications_why">Sana hatırlatmak için gerekli</string>
+    <string name="allow_exact_alarms">Tam zamanlı alarmlara izin ver</string>
+    <string name="allow_exact_alarms_why">Yoksa uyarılar gecikebilir</string>
     <string name="delete_reminder">Hatırlatıcı silinsin mi?</string>
     <string name="pick_date_time">Tarih ve saat seç</string>
     <plurals name="n_days">

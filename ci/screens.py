@@ -307,6 +307,12 @@ def install(apk, server):
     sh(f"run-as {PKG} sh -c 'rm -rf saved && mkdir saved && cp -r files shared_prefs saved/'")
 
 
+def allow_exact_alarms(yes=True):
+    """Since Android 14 only the user can; before, it goes without saying."""
+    if int(sh("getprop ro.build.version.sdk")) >= 31:
+        sh(f"cmd appops set {PKG} SCHEDULE_EXACT_ALARM {'allow' if yes else 'deny'}")
+
+
 def prepare(apk):
     """Installs the APK without any data, English UI, display on."""
     subprocess.run(["adb", "-s", SERIAL, "uninstall", PKG], capture_output=True)
@@ -316,6 +322,7 @@ def prepare(apk):
         sh(f"cmd locale set-app-locales {PKG} --locales en-US")
         # Else the system asks for it above the lists as soon as the account has a reminder.
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    allow_exact_alarms()
     # Keep the display fully on: otherwise it dims after a few seconds and the screenshots come out grey,
     # and the first tap would only wake it instead of reaching the app.
     sh("svc power stayon true; settings put system screen_off_timeout 1800000; input keyevent WAKEUP")

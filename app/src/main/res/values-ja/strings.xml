@@ -300,6 +300,8 @@
     <string name="reminders_off">このウォッチのリマインダーはオフです</string>
     <string name="allow_notifications">通知を許可</string>
     <string name="allow_notifications_why">リマインダーに必要です</string>
+    <string name="allow_exact_alarms">正確なアラームを許可</string>
+    <string name="allow_exact_alarms_why">許可しないと通知が遅れることがあります</string>
     <string name="delete_reminder">リマインダーを削除しますか？</string>
     <string name="pick_date_time">日付と時刻を選択</string>
     <plurals name="n_days">

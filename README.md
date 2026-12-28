@@ -55,7 +55,8 @@ Not affiliated with OpenTodo, Todoist or Google.
 - 16 languages: Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean,
   Polish, Portuguese (Brazil), Russian, Spanish, Swedish, Turkish and Ukrainian. Tell me if a translation sounds off.
 - **Your colours, your font:** eight accent colours, vivid or toned down, three backgrounds, buttons, corners, five fonts,
-  four text sizes, two sets of icons, and the app's own icon in eight colours. A new app looks like OpenTodo's own dark theme.
+  four text sizes, two sets of icons, and the app's own icon in eight colours. A new app is black, with round
+  dark grey buttons and the watch's own font.
 - No analytics, no tracking.
 
 Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say
@@ -73,6 +74,8 @@ tile times, choose where the tile's plus adds a task, or turn the watch face sho
 Dictation always opens a preview and never saves until you confirm. **Settings → Times and reminders** sets how
 long "Undo" is offered, by how much a task is put off, whether the watch reminds you, and whether notifications name
 the task. About how often the app syncs in the background is set right below that switch; Android decides when exactly.
+From Android 14 on an app may only ring on the minute if you let it. The watch offers **Allow exact alarms** with the
+reminders of a task and before the timer starts; without it, both may come late.
 
 ## Install
 

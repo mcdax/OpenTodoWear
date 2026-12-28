@@ -35,6 +35,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     var choice by rememberSaveable { mutableStateOf<Choice?>(null) }
     val account = session.account
     val permission = rememberReminderPermission(repo)
+    val allowExact = rememberAllowExactAlarms()
 
     val title = stringResource(R.string.settings)
     val look = stringResource(R.string.look)
@@ -102,6 +103,8 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     Dialog(visible = choice == Choice.BEHAVIOUR, onDismissRequest = { choice = null }) {
         val allow = stringResource(R.string.allow_notifications)
         val allowWhy = stringResource(R.string.allow_notifications_why)
+        val exact = stringResource(R.string.allow_exact_alarms)
+        val exactWhy = stringResource(R.string.allow_exact_alarms_why)
         val remindersOn = stringResource(R.string.reminders_on_watch)
         val titles = stringResource(R.string.title_in_notification)
         val rows = (Pick.entries - Pick.SYNC).map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
@@ -112,6 +115,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
                 if (on) permission.ask()
             }
             if (settings.reminders && !permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
+            else if (settings.reminders && allowExact != null) button(exact, icon = R.drawable.ic_timer, value = exactWhy, onClick = allowExact)
             switch(titles, "title in notification", settings.titleInNotification, session::setTitleInNotification)
             rows.forEach { (p, label, value) -> button(label, value = value) { pick = p } }
         }

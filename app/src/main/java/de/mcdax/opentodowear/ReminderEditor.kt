@@ -59,6 +59,7 @@ internal fun RemindersDialog(
     val texts = rememberTexts()
     val context = LocalContext.current
     val permission = rememberReminderPermission(repo)
+    val allowExact = rememberAllowExactAlarms()
     // The reminder being changed; "" is a new one.
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     // A fixed time is chosen in two steps.
@@ -90,10 +91,14 @@ internal fun RemindersDialog(
     val off = stringResource(R.string.reminders_off)
     val allow = stringResource(R.string.allow_notifications)
     val allowWhy = stringResource(R.string.allow_notifications_why)
+    val exact = stringResource(R.string.allow_exact_alarms)
+    val exactWhy = stringResource(R.string.allow_exact_alarms_why)
     val placeWhy = stringResource(R.string.reminder_place_why)
-    /** Why the watch will not remind, if so. */
+    /** Why the watch will not remind, or not on time, if so. */
     fun PageScope.obstacle(on: Boolean) {
-        if (!on) note(off) else if (!permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
+        if (!on) note(off)
+        else if (!permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
+        else if (allowExact != null) button(exact, icon = R.drawable.ic_timer, value = exactWhy, onClick = allowExact)
     }
     Dialog(visible = visible && !empty, onDismissRequest = onDismiss) {
         val on = remember { SettingsStore.get(context).flow.value.reminders }
