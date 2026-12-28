@@ -49,8 +49,13 @@ test('a message counts only for its round, its direction and its session, and un
   assert.throws(() => seal(key, SID, 'q', 1, 'x'.repeat(ENVELOPE_BYTES)), e => e.kind === 'long')
 })
 
-test('both languages have the same texts', () => {
-  assert.deepEqual(Object.keys(languages.de), Object.keys(languages.en))
+test('all languages have the same texts', () => {
+  assert.equal(Object.keys(languages).length, 16)
+  for (const [name, texts] of Object.entries(languages)) {
+    assert.deepEqual(Object.keys(texts), Object.keys(languages.en), name)
+    for (const [key, text] of Object.entries(texts)) assert.ok(text.trim(), `${name}: ${key}`)
+    assert.equal(parseCode(`#${KEY}.${name}`).language, name)
+  }
 })
 
 /** A watch and a conversation whose clock and pauses pass at once. */

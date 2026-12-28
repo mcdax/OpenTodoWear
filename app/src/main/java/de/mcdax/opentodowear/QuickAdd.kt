@@ -17,6 +17,9 @@ import kotlin.math.roundToInt
  * German and only what people say to a watch. What it does not understand stays in the title, so nothing gets lost.
  */
 
+/** Whether the watch knows the words of this language itself. */
+internal fun readsHere(locale: Locale) = locale.language in setOf("en", "de")
+
 /** [today]: the day the account is in, [now]: HH:MM, see [Repository]. */
 internal fun readLine(line: String, today: String, now: String, data: Snapshot, locale: Locale): Parsed {
     val languages = if (locale.language == "de") listOf(GERMAN, ENGLISH) else listOf(ENGLISH)

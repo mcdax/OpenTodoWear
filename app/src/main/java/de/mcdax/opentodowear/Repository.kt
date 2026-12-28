@@ -193,18 +193,21 @@ class Repository(
 
     /**
      * Changes [ops] (and [base]) and writes them down before anybody sees the result. If they cannot be written,
-     * nothing has changed and the caller gets the exception.
+     * nothing has changed and the caller gets the exception. [opsFirst]: [base] says that something has been done which
+     * only [ops] will do; after a crash in between it is done again.
      */
-    private suspend fun change(saveBase: Boolean = false, block: () -> Unit) = withContext(NonCancellable) {
+    private suspend fun change(saveBase: Boolean = false, opsFirst: Boolean = false, block: () -> Unit) = withContext(NonCancellable) {
         val more = stateLock.withLock {
             val oldOps = ops
             val oldBase = base
             try {
                 block()
                 withContext(io) {
-                    // The base first: a crash in between then repeats a change (the server recognises it) instead of losing it.
+                    val saveOps = { if (ops !== oldOps) store.saveQueue(ops) }
+                    if (opsFirst) saveOps()
+                    // Else the base first: a crash in between then repeats a change (the server recognises it) instead of losing it.
                     if (saveBase) store.save(base)
-                    if (ops !== oldOps) store.saveQueue(ops)
+                    if (!opsFirst) saveOps()
                 }
             } catch (e: Exception) {
                 ops = oldOps
@@ -362,15 +365,20 @@ class Repository(
 
     /**
      * Lets reminders go off at the time of the place the watch has come to, also without a connection: [pull] does the
-     * same, but may have to wait for one until it is too late.
+     * same, but may have to wait for one until it is too late. If it cannot be saved, it is left to the next sync: whoever
+     * asks still has the alarms to set.
      */
     suspend fun settleZone() {
         load()
         if (base.zone.isEmpty() || base.zone == zone().id) return
-        change(saveBase = true) {
-            val moved = overlay(base, ops, zone()).leftBehind(serverNow(), base.zone, zone())
-            base = base.copy(zone = zone().id)
-            if (moved.isNotEmpty()) stamp { for ((id, fireAt) in moved) ringAt(id, fireAt) }
+        try {
+            change(saveBase = true, opsFirst = true) {
+                val moved = overlay(base, ops, zone()).leftBehind(serverNow(), base.zone, zone())
+                base = base.copy(zone = zone().id)
+                if (moved.isNotEmpty()) stamp { for ((id, fireAt) in moved) ringAt(id, fireAt) }
+            }
+        } catch (e: IOException) {
+            log("Reminders not moved to this time zone", e)
         }
     }
 
@@ -1219,7 +1227,7 @@ class Repository(
             val rest = async { me?.let { loadRest(it) } }
             Triple(tasks.await(), done.await(), rest.await())
         }
-        change(saveBase = true) {
+        change(saveBase = true, opsFirst = true) {
             val old = base
             val new = rest?.invoke(base) ?: base
             base = new.copy(
@@ -1335,7 +1343,7 @@ class Repository(
                 change(saveBase = true) { base = base.withoutChangeLog(page.generation) }
                 return@repeat
             }
-            change(saveBase = true) {
+            change(saveBase = true, opsFirst = true) {
                 base = page.ops.fold(base, Snapshot::with).seen(page.serverTime, page.newest)
                     .copy(cursor = page.cursor, generation = page.generation, shared = page.shared ?: base.shared)
                 if (!page.hasMore && base.movedReminders.isNotEmpty()) restamp()

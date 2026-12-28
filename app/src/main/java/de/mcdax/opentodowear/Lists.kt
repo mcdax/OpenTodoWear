@@ -270,7 +270,7 @@ internal fun ListScreen(
     LaunchedEffect(state.restored) {
         val id = state.restored ?: return@LaunchedEffect
         val row = rows.indexOfFirst { it is Row.Item && it.task.id == id }
-        val at = row + 1 + listOf(start, start && timer, start && status != null).count { it } // after the title and what else is above
+        val at = row + 1 + listOf(true, start && timer, status != null).count { it } // after the title and what else is above
         // Left out if it is on screen anyway. Coming back above the first visible task, it would go unnoticed.
         if (row >= 0 && list.layoutInfo.visibleItems.none { it.index == at }) list.animateScrollToItem(at)
         repo.seenRestored()
@@ -296,8 +296,9 @@ internal fun ListScreen(
     Page(list) {
         title(texts.title(ref, data))
         if (onMenu != null) pair("shortcuts", Action(add, R.drawable.ic_add, onAdd), Action(menu, R.drawable.ic_menu, onMenu))
+        else button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
         if (start && timer) focusEntry(focus, focusPrefs, onFocus)
-        if (start && status != null) note(status, "status")
+        if (status != null) note(status, "status")
         if (rows.isEmpty()) note(empty, "empty")
         rows.forEachIndexed { i, row ->
             when (row) {
@@ -307,7 +308,6 @@ internal fun ListScreen(
                 }
             }
         }
-        if (onMenu == null) button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
     }
 }
 

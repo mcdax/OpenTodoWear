@@ -146,7 +146,7 @@ $('form').onsubmit = event => {
           : { server: value('server'), email: value('email'), password: value('password') }))
 }
 
-document.documentElement.lang = languages[code?.language] ? code.language : 'en'
+document.documentElement.lang = languages[code?.language] ? { zh: 'zh-Hans', zht: 'zh-Hant' }[code.language] ?? code.language : 'en'
 for (const e of document.querySelectorAll('[data-text]')) e.textContent = texts[e.dataset.text]
 $('server').placeholder = texts.serverExample
 if (!code) {

@@ -1,11 +1,11 @@
 ---
-title: OpenTodoWear – Privacy policy
+title: OpenTodo Wear – Privacy policy
 ---
 
 # Privacy policy
 
-OpenTodoWear ("the app") is a Wear OS app for the tasks on your OpenTodo server. This policy describes what happens with
-your data. Last updated: 27 December 2026.
+OpenTodo Wear ("the app", also written OpenTodoWear, and "OpenTodo" on the watch) is an unofficial Wear OS app for the
+tasks on your OpenTodo server. This policy describes what happens with your data. Last updated: 28 December 2026.
 
 ## Summary
 

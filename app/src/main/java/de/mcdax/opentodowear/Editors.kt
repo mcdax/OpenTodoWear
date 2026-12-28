@@ -2,6 +2,7 @@ package de.mcdax.opentodowear
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -114,7 +115,12 @@ internal fun DateDialog(
         )
         val postpone = stringResource(R.string.postpone)
         val postponeWhy = stringResource(R.string.postpone_why)
-        val example = stringResource(if (deadline) R.string.deadline_example else R.string.date_example)
+        val encrypted = repo.state.collectAsState().value.data.encrypted
+        val example = exampleText(if (deadline) R.string.deadline_example else R.string.date_example, encrypted)
+        val repeat = stringResource(R.string.repeat)
+        val every = exampleText(R.string.repeat_example, encrypted)
+        val noTime = stringResource(R.string.remove_time)
+        val texts = rememberTexts()
         val message = problem?.let { stringResource(it) } ?: if (reading != null) stringResource(R.string.reading) else null
         val error = MaterialTheme.colorScheme.error
         if (pickingTime) {
@@ -140,19 +146,22 @@ internal fun DateDialog(
             if (s == null) button(type, icon = R.drawable.ic_keyboard, value = example) { input.type(example) }
             // One row for both: on a small watch the quick choices should show without scrolling.
             else pair("input", Action(speak, R.drawable.ic_mic) { s(example) }, Action(type, R.drawable.ic_keyboard) { input.type(example) })
+            // Says which day it is for: without a date that is today.
+            if (!deadline) button(pickTime, icon = R.drawable.ic_timer, value = task.due?.moment(clock.zone)?.let { texts.moment(it, today) } ?: todayText) { pickingTime = true }
             fun PageScope.todayButton() = button(todayText, icon = R.drawable.ic_today, iconColor = TodayColor) { choose(at(today)) }
             // What is due today already is opened to move it away.
             if (current != today) todayButton()
             button(tomorrow, icon = R.drawable.ic_next) { choose(at(today.plusDays(1))) }
             nextWeek(today)?.let { button(nextWeek, icon = R.drawable.ic_upcoming) { choose(at(it)) } }
             if (current == today) todayButton()
+            button(pick, icon = R.drawable.ic_edit) { picking = true }
+            // Below the quick choices: it is not another date for this one.
+            if (onSkip != null) button(postpone, icon = R.drawable.ic_repeat, value = postponeWhy) { onSkip(); onDismiss() }
             if (!deadline) {
                 button(inMinutes, icon = R.drawable.ic_timer) { choose(DateChoice(dueIn(putOff, repo.instant()))) }
-                button(pickTime, icon = R.drawable.ic_timer) { pickingTime = true }
+                button(repeat, icon = R.drawable.ic_repeat, value = every) { if (s != null) s(every) else input.type(every) }
+                if (current != null && due?.time != null) button(noTime, icon = R.drawable.ic_clear) { choose(DateChoice(Due(current.toString()))) }
             }
-            button(pick, icon = R.drawable.ic_edit) { picking = true }
-            // Away from the quick choices: it is not another date for this one.
-            if (onSkip != null) button(postpone, icon = R.drawable.ic_repeat, value = postponeWhy) { onSkip(); onDismiss() }
             if (current != null) button(none, icon = R.drawable.ic_clear) { choose(DateChoice(null)) }
         }
     }

@@ -9,10 +9,13 @@ import java.time.ZoneId
 internal class MemoryStore(var base: Snapshot? = null, var ops: List<Op> = emptyList()) : Store {
     override fun snapshot() = base
     var full = false
-    override fun save(snapshot: Snapshot) { base = snapshot }
+    /** The process ends after this many writes. */
+    var writesLeft = Int.MAX_VALUE
+    private fun written() { if (writesLeft <= 0) throw IOException("dead") else writesLeft-- }
+    override fun save(snapshot: Snapshot) { written(); base = snapshot }
     var unreadable = false
     override fun queue() = if (unreadable) throw UnreadableQueue(IOException("broken")) else ops
-    override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); this.ops = ops }
+    override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); written(); this.ops = ops }
 }
 
 /** Plays the server; [calls] are the changes it received. */
@@ -68,6 +71,7 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
     /** The clock of the server, which is never behind a stamp it has seen. */
     var time: () -> Long = { 0 }
     private val stamps = HashMap<Pair<String, String>, Long>()
+    private val known = HashSet<String>()
     /** Answers to the next writes; the others are taken. */
     var answers = ArrayDeque<(List<SyncOp>) -> Written>()
     override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written {
@@ -75,8 +79,8 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
         val answer = answers.removeFirstOrNull()?.invoke(ops) ?: Written()
         val taken = ops.filter { it.id !in answer.rejected }
         written += taken
-        // The later stamp wins, of two equal ones the first.
-        val newer = taken.filter { op ->
+        // A change it has seen before is ignored, else the later stamp wins, of two equal ones the first.
+        val newer = taken.filter { known.add(it.id) }.filter { op ->
             val key = op.entityId to op.field
             (op.ts > (stamps[key] ?: -1)).also { if (it) stamps[key] = op.ts }
         }

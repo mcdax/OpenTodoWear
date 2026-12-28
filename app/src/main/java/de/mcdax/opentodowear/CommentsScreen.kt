@@ -66,7 +66,7 @@ internal fun CommentsScreen(repo: Repository, state: AppState, id: String, list:
         title(title)
         val s = input.speak
         if (s == null) button(add, icon = R.drawable.ic_keyboard) { write() }
-        else pair("input", Action(speak, R.drawable.ic_mic) { s(add) }, Action(type, R.drawable.ic_keyboard) { write() })
+        else pair("input", Action("$comment: $speak", R.drawable.ic_mic) { s(add) }, Action("$comment: $type", R.drawable.ic_keyboard) { write() })
         when {
             comments.isEmpty() -> note(if (known) none else if (failed) offline else loading, "state", live = true)
             !known && failed -> note(offline, "state", live = true)

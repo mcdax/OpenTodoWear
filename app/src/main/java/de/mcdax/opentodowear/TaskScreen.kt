@@ -76,7 +76,7 @@ internal fun TaskScreen(
     val focus = stringResource(if (focused) R.string.focus_remove else R.string.focus_add)
     val session = remember(data, clock, taskId) { repo.focusView()?.run?.takeIf { it.taskId == taskId && it.active } }
     val timer = stringResource(if (session != null) phaseName(session) else R.string.focus_start)
-    val delete = stringResource(R.string.delete)
+    val delete = stringResource(if (subtasks.isEmpty()) R.string.delete else R.string.delete_with_subtasks)
     val reminders = remember(data.reminders, taskId) { data.remindersOf(taskId) }
     val remindersTitle = stringResource(R.string.reminders)
     val commentsTitle = stringResource(R.string.comments)
@@ -136,25 +136,23 @@ internal fun TaskScreen(
             }
         }
         button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
-        // Of any length, so it comes after what is changed most often.
-        val about = plainText(task.description)
-        val describe = { editor = Editor.DESCRIPTION }.takeIf { task.description != UNREADABLE }
-        if (about.isBlank()) button(description, key = "description", icon = R.drawable.ic_notes, value = none) { describe?.invoke() }
-        else card(description, about, "description", clickLabel = edit, onClick = describe)
         if (projects.isNotEmpty()) button(
             projectTitle, icon = if (project == null) R.drawable.ic_inbox else R.drawable.ic_project,
             iconColor = if (project == null) InboxColor else listColor(project.color), value = project?.name ?: inbox,
         ) { editor = Editor.PROJECT }
         if (data.labels.isNotEmpty()) button(labelsTitle, icon = R.drawable.ic_label, value = labels.joinToString(", ").ifEmpty { none }) { editor = Editor.LABELS }
-        if (subtasks.isNotEmpty()) {
-            heading(subtasksTitle, "subtasks")
-            subtasks.forEach { row ->
-                entry(row.task.id) { modifier, transformation ->
-                    TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
-                }
+        // Of any length, so it comes after what is changed most often.
+        val about = plainText(task.description)
+        val describe = { editor = Editor.DESCRIPTION }.takeIf { task.description != UNREADABLE }
+        if (about.isBlank()) button(description, key = "description", icon = R.drawable.ic_notes, value = none) { describe?.invoke() }
+        else card(description, about, "description", clickLabel = edit, onClick = describe)
+        if (subtasks.isNotEmpty()) heading(subtasksTitle, "subtasks")
+        button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
+        subtasks.forEach { row ->
+            entry(row.task.id) { modifier, transformation ->
+                TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
             }
         }
-        button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
         // Last, where nobody gets by accident; "Undo" brings it back.
         button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { finish { repo.delete(taskId) } }
     }

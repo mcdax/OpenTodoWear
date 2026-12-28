@@ -335,6 +335,37 @@ def rewrite(pattern, text):
     tap("^OK$")
 
 
+def answer(prompt, text):
+    """Types [text] where the app asks for it: on the watch's own screen, or in the app where there is none."""
+    front = lambda: "WearRemoteInputActivity" in sh("dumpsys activity activities | grep topResumedActivity || true")
+    try:
+        wait_for("the keyboard of the watch", front, 8)
+    except RuntimeError:
+        return rewrite(prompt, text)
+    time.sleep(1)
+    sh(f"input text '{text.replace(' ', '%s')}'; sleep 1; input keyevent ENTER")
+
+
+@step
+def time_and_repeat():
+    """The time is on the first screen of the page, can be removed without the day, and a rule is typed there too."""
+    title = "Call the dentist"
+    api.call("POST", "/tasks", {"title": title, "due": {"date": today(1), "time": "09:00"}})
+    task = lambda check: on_server(title, lambda t: check(t.get("due") or {}, t.get("recurrence")))
+    open_app("--es list UPCOMING")
+    tap(f"^{title}$")
+    tap("^Date & time$")
+    shown("^Speak$|^Type$")
+    if not screens.node_bounds("^Pick time$"):
+        raise RuntimeError("the time is not on the first screen of the page")
+    tap("^Remove time$")
+    task(lambda due, _: due.get("date") == today(1) and not due.get("time"))
+    tap("^Date & time$")
+    tap("^Repeat$")
+    answer("every Monday 9am", "every day 7am")
+    task(lambda due, rule: due.get("time") == "07:00" and rule == "every day")
+
+
 @step
 def edit_task():
     """Name, description, project and labels of a task that is already there."""
@@ -543,8 +574,8 @@ def delete_task():
         tap("^Old note$")
         shown("^Date & time$")
         if undo:
-            all_on_page("Complete", "Date & time", "Reminders", "Deadline", "Priority", "Comments", "Start timer", "Description",
-                        "Project", "Labels", "Add sub-task", "Delete")
+            all_on_page("Complete", "Date & time", "Reminders", "Deadline", "Priority", "Comments", "Start timer",
+                        "Project", "Labels", "Description", "Add sub-task", "Delete")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
         if undo:
@@ -659,7 +690,7 @@ def behaviour_options():
     def choose(minutes):
         open_app("--es route settings")
         tap("^Times and reminders$")
-        tap("^Put off by$")
+        tap("^Snooze and postpone by$")
         tap(f"^{minutes} minutes$")
         stored("putOffMinutes", minutes)
 

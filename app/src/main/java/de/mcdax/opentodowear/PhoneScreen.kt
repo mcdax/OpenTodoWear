@@ -187,12 +187,12 @@ private fun StatePage(state: PhoneState, unlock: Boolean, onWatch: () -> Unit, s
                 Stop.FAILED -> R.string.phone_failed
             }
             PhoneState.Done -> R.string.phone_done
-            else -> R.string.phone_continue_why
+            else -> if (unlock) R.string.phone_unlock_why else R.string.phone_continue_why
         },
     )
     val again = stringResource(R.string.try_again)
     val new = stringResource(R.string.phone_new_code)
-    val wifi = stringResource(R.string.phone_show_wifi)
+    val wifi = stringResource(if (unlock) R.string.phone_unlock_wifi else R.string.phone_show_wifi)
     val trusted = stringResource(R.string.phone_trusted)
     val internet = stringResource(R.string.phone_over_internet)
     val watch = stringResource(if (unlock) R.string.unlock_watch else R.string.sign_in_watch)

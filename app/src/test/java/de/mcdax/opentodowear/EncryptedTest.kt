@@ -486,26 +486,29 @@ class EncryptedTest {
 
     @Test
     fun `nor by a second change that waited behind the first`() = runTest {
-        val server = SealedServer()
-        fun sealed(owner: String, text: String, version: String) {
-            server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", owner, "description", text), bodyVersion = version))
+        for (seen in listOf(false, true)) {
+            val server = SealedServer()
+            fun sealed(owner: String, text: String, version: String) {
+                server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", owner, "description", text), bodyVersion = version))
+            }
+            sealed("a", "Mon", "1:web")
+            val repo = repository(server)
+            repo.sync()
+            server.refuse = "patch a" to ApiError(400, "limit_storage", "")
+            repo.describe("a", "Mon\nWed", "Mon", "1:web")
+            repo.sync()
+            assertEquals(1, repo.state.value.pending)
+            sealed("other", "Mon\nTue", "2:web")
+            val there = server.tasks.single().description
+            if (seen) repo.sync()
+            val shown = repo.state.value.data.tasks.single()
+            assertEquals("the version of what is shown", if (seen) "2:web" else "1:web", shown.bodyVersion)
+            repo.describe("a", shown.description + "\nThu", shown.description, shown.bodyVersion)
+            server.refuse = null
+            repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
+            assertEquals(there, server.tasks.single().description)
+            assertEquals("Call", repo.state.value.refused?.title)
         }
-        sealed("a", "Mon", "1:web")
-        val repo = repository(server)
-        repo.sync()
-        server.refuse = "patch a" to ApiError(400, "limit_storage", "")
-        repo.describe("a", "Mon\nWed", "Mon", "1:web")
-        repo.sync()
-        assertEquals(1, repo.state.value.pending)
-        sealed("other", "Mon\nTue", "2:web")
-        val there = server.tasks.single().description
-        repo.sync()
-        val shown = repo.state.value.data.tasks.single()
-        repo.describe("a", shown.description + "\nThu", shown.description, shown.bodyVersion)
-        server.refuse = null
-        repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
-        assertEquals(there, server.tasks.single().description)
-        assertEquals("Call", repo.state.value.refused?.title)
     }
 
     @Test

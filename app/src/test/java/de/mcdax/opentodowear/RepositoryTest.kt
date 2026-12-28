@@ -1132,6 +1132,40 @@ class RepositoryTest {
     }
 
     @Test
+    fun `also if the watch dies while it moves them`() = runTest {
+        for (online in listOf(false, true)) for (writes in 0..12) {
+            val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+            var place = zone
+            val store = MemoryStore()
+            repository(server, store, nothingInBackground) { place }.sync()
+            place = ZoneId.of("Europe/London")
+            store.writesLeft = writes
+            repository(server, store, nothingInBackground) { place }.run { if (online) runCatching { sync() } else settleZone() }
+            store.writesLeft = Int.MAX_VALUE
+            val repo = repository(server, store, nothingInBackground) { place }
+            repo.settleZone()
+            assertEquals("online $online, after $writes writes", at("12:30"), repo.rings().next)
+            repeat(2) { repo.sync() }
+            assertEquals("online $online, after $writes writes", at("12:30"), server.reminders.single().fireAt)
+        }
+    }
+
+    @Test
+    fun `a full watch does not keep the alarms from being set`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        var place = zone
+        val store = MemoryStore()
+        val repo = repository(server, store, nothingInBackground) { place }
+        repo.sync()
+        place = ZoneId.of("Europe/London")
+        store.full = true
+        repo.settleZone()
+        store.full = false
+        repo.settleZone()
+        assertEquals(at("12:30"), repo.rings().next)
+    }
+
+    @Test
     fun `and also while there is no connection`() = runTest {
         val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
         var place = zone

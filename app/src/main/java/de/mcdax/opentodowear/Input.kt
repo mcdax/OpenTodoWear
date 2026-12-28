@@ -4,10 +4,12 @@ import android.app.Activity
 import android.app.RemoteInput
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.speech.RecognizerIntent
 import android.view.inputmethod.EditorInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -46,8 +49,21 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
+import java.util.Locale
 
 private const val KEY = "text"
+
+/**
+ * What can be said or typed, in the language it is understood in: the server knows that of every text, but for an
+ * [encrypted] account the watch reads by itself, see [readsHere].
+ */
+@Composable
+internal fun exampleText(@StringRes id: Int, encrypted: Boolean): String {
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    if (!encrypted || readsHere(config.locales[0])) return stringResource(id)
+    return remember(id, config) { context.createConfigurationContext(Configuration(config).apply { setLocale(Locale.ENGLISH) }).getString(id) }
+}
 
 /** The watch's own screens for speaking and typing. [speak] is null on a watch without speech recognition. */
 internal class TextInput(val speak: ((prompt: String) -> Unit)?, val type: (label: String) -> Unit)

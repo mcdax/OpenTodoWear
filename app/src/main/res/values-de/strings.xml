@@ -39,6 +39,8 @@
     <string name="type">Tippen</string>
     <string name="pick_date">Datum wählen</string>
     <string name="date_example">„morgen 9 Uhr“</string>
+    <string name="repeat">Wiederholen</string>
+    <string name="repeat_example">„jeden Montag 9 Uhr“</string>
     <string name="deadline_example">„nächsten Freitag“</string>
     <string name="task_example">Zum Beispiel: „Milch kaufen morgen um 18 Uhr p1“</string>
     <string name="task_example_short">Milch kaufen</string>
@@ -66,7 +68,7 @@
     <string name="weekly_goal">Wochenziel</string>
     <string name="less">Weniger</string>
     <string name="more_of">Mehr</string>
-    <string name="background_sync">Im Hintergrund</string>
+    <string name="background_sync">Hintergrundabgleich</string>
     <string name="sync_now">Jetzt abgleichen</string>
     <string name="syncing">Läuft …</string>
     <string name="up_to_date">Auf aktuellem Stand</string>
@@ -106,9 +108,11 @@
     <string name="phone_connecting">Wird verbunden …</string>
     <string name="phone_no_relay">Der Anmeldedienst ist nicht erreichbar.</string>
     <string name="phone_show_wifi">Per WLAN anmelden</string>
+    <string name="phone_unlock_wifi">Per WLAN entsperren</string>
     <string name="phone_trusted">Nur in einem WLAN, dem du vertraust</string>
     <string name="phone_continue">Am Handy weiter</string>
     <string name="phone_continue_why">Lass diese Seite offen, bis die Anmeldung am Handy abgeschlossen ist.</string>
+    <string name="phone_unlock_why">Lass diese Seite offen, bis die Uhr entsperrt ist.</string>
     <string name="phone_new_code">Neuer Code</string>
     <string name="phone_question">Anmelden?</string>
     <string name="phone_question_who">%1$s auf %2$s</string>
@@ -181,6 +185,7 @@
     <string name="focus_remove">Hervorhebung entfernen</string>
     <string name="focus_full">%1$d Aufgaben sind schon hervorgehoben. Nimm zuerst eine heraus.</string>
     <string name="delete">Löschen</string>
+    <string name="delete_with_subtasks">Mit Unteraufgaben löschen</string>
     <string name="undo_delete">„%1$s“ zurückholen</string>
     <string name="focus">Fokus</string>
     <string name="focus_start">Timer starten</string>
@@ -235,6 +240,7 @@
     <string name="reminder_text_only">Erinnerung nicht erkannt</string>
     <string name="tile_overdue">Überfällig</string>
     <string name="pick_time">Uhrzeit wählen</string>
+    <string name="remove_time">Uhrzeit entfernen</string>
     <plurals name="changes_pending">
         <item quantity="one">%d Änderung wartet auf Übertragung</item>
         <item quantity="other">%d Änderungen warten auf Übertragung</item>
@@ -243,7 +249,7 @@
     <string name="snooze_minutes">In %1$d Min. erinnern</string>
     <string name="behaviour">Zeiten und Erinnerungen</string>
     <string name="undo_time">Rückgängig für</string>
-    <string name="put_off_by">Verschieben um</string>
+    <string name="put_off_by">Schlummern und Verschieben</string>
     <string name="sync_every">Abgleichintervall</string>
     <string name="title_in_notification">Aufgabennamen in Benachrichtigungen</string>
     <string name="n_seconds">%1$d Sekunden</string>
@@ -263,6 +269,7 @@
     <string name="reminder_place">An einem Ort</string>
     <string name="reminder_place_why">Daran erinnert nur dein Handy</string>
     <string name="reminder_passed">Dieser Zeitpunkt ist schon vorbei</string>
+    <string name="reminder_needs_date">Für Erinnerungen vorab zuerst Zeitpunkt oder Deadline festlegen</string>
     <string name="reminder_over">schon vorbei</string>
     <string name="reminders_on_watch">Erinnerungen auf der Uhr</string>
     <string name="reminders_off">Erinnerungen sind auf dieser Uhr ausgeschaltet</string>

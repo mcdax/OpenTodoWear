@@ -232,8 +232,23 @@ class RemindersTest {
         assertFalse("on the next date", over(-60, task.copy(recurrence = "every day")))
         assertFalse("again until the task is done", over(-60, repeat = 30))
         assertFalse("without a date", over(-60, Task("t")))
+        assertTrue("the last date", over(-60, task.copy(recurrence = "every day until 2026-12-01")))
+        assertFalse("the next date comes when it is done", over(-60, task.copy(recurrence = "every day after completion")))
+        assertFalse("not a rule the watch knows", over(-60, task.copy(recurrence = "whenever")))
+        assertTrue("a fixed time does not come again with the task", Reminder(kind = ABSOLUTE, fireAt = at("2026-12-01", "08:00"), repeat = 30).over(task.copy(recurrence = "every day"), clock))
         assertTrue(Reminder(kind = ABSOLUTE, fireAt = at("2026-12-01", "08:00")).over(task, clock))
         assertFalse("put off", Reminder(kind = RELATIVE, offset = -60, fireAt = at("2026-12-01", "08:45")).over(task, clock))
+    }
+
+    @Test
+    fun `the choices show when a reminder that was put off comes`() {
+        val now = at("2026-12-01", "08:40")
+        val clock = Clock(LocalDate.parse("2026-12-01"), LocalDateTime.parse("2026-12-01T08:40"), zone)
+        val later = at("2026-12-01", "08:55")
+        fun first(current: Reminder) = reminderChoices(task, current, emptyList(), now, clock).single { it.kind == RELATIVE && it.offset == current.offset }
+        assertEquals("over before it was put off", later, first(reminder.copy(offset = -60, fireAt = later)).at(task, clock))
+        assertEquals("still to come", later, first(reminder.copy(offset = -10, fireAt = later)).at(task, clock))
+        assertNull("goes with the date", first(reminder).fireAt)
     }
 
     @Test

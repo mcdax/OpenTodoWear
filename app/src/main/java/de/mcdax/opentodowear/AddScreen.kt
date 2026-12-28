@@ -78,7 +78,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     val save = stringResource(R.string.save)
     val speak = stringResource(R.string.speak)
     val type = stringResource(R.string.type)
-    val example = stringResource(R.string.task_example)
+    val example = exampleText(R.string.task_example, state.data.encrypted)
     val name = stringResource(R.string.name)
     val none = stringResource(R.string.none)
     val noDate = stringResource(R.string.no_date)

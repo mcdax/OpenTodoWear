@@ -26,7 +26,8 @@ Not affiliated with OpenTodo, Todoist or Google.
   next date.
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
   so it understands the same as in the web app, in the same languages. (With end-to-end encryption the watch reads it
-  itself, in English and German.) Check and change the result before saving.
+  itself, in English and German. OpenTodo itself does not read Japanese, Korean, Chinese and Ukrainian dates; use
+  English ones there: "tomorrow 6pm".) Check and change the result before saving.
 - **Change tasks:** name, description, date and time, deadline, priority, project and labels; add sub-tasks; highlight
   a task for today; delete it. "Tomorrow", "Next week", "In 30 minutes" and skipping a repeating task's date are one
   tap away.
@@ -45,7 +46,9 @@ Not affiliated with OpenTodo, Todoist or Google.
 - **Sign in on the phone:** scan the code on the watch and type the password on the phone. It works on any network,
   through a relay that cannot read what it passes on, or without any other server if both are in the same Wi-Fi.
   Two-factor codes and API tokens work too.
-- English and German; five accent colours; no analytics, no tracking.
+- 16 languages: Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean,
+  Polish, Portuguese (Brazil), Russian, Spanish, Swedish, Turkish and Ukrainian. Tell me if a translation sounds off.
+- Five accent colours; no analytics, no tracking.
 
 Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say
 something the watch cannot set while adding a task, such as time spent, the whole sentence is kept in its description;

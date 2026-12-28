@@ -168,7 +168,7 @@
         ["to_end"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
-      "expect": "^Delete$"
+      "expect": "^Delete with sub-tasks$"
     },
     {
       "name": "date",

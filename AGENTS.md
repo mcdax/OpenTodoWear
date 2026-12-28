@@ -44,7 +44,8 @@ You cannot run the emulator tests by pushing: a maintainer comments `/test` on t
 - The password is used once to create an API token, the passphrase once to unwrap the account key; neither is ever
   stored. Token and account key are encrypted with a Keystore key.
 - Nothing of an encrypted account may reach the server readable: without the key the app sends nothing.
-- Everything a user can read is in `strings.xml`.
+- Everything a user can read is in `strings.xml`, that of the page on the phone in `assets/signin/texts.js`, both in all
+  16 languages (`TranslationsTest`).
 - On round displays nothing may be cut off at the sides, at any scroll position (`ci/round_test.py`).
 - Test hooks belong into the debug build only: behind `BuildConfig.DEBUG`, and `ci/release_check.py` looks for them.
 

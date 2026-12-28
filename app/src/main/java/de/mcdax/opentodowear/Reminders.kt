@@ -66,9 +66,13 @@ internal fun Reminder.at(task: Task, clock: Clock): Long? = fireAt ?: dueAt(task
 
 /** Whether its time has passed and it does not come again by itself: it only reminds if the task gets a later date. */
 internal fun Reminder.over(task: Task, clock: Clock): Boolean {
-    if (repeat != null || kind == RELATIVE && task.recurrence != null) return false
     val at = at(task, clock) ?: return false
-    return at <= clock.now.atZone(clock.zone).toInstant().toEpochMilli()
+    val now = clock.now.atZone(clock.zone).toInstant().toEpochMilli()
+    if (at > now) return false
+    val set = copy(fireAt = at)
+    if (set.again(task, now) != null || set.nextMissed(task, now, clock.zone) != null) return false
+    // The next date is only known once the task is done, or its rule not known to the watch.
+    return kind != RELATIVE || task.recurrence?.let { Repeats.parse(it)?.afterCompletion ?: true } != true
 }
 
 /** Reminders after the dates of [task] have changed: they go with them, and count as new. */

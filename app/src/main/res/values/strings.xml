@@ -40,6 +40,8 @@
     <string name="type">Type</string>
     <string name="pick_date">Pick a date</string>
     <string name="date_example">“tomorrow 9am”</string>
+    <string name="repeat">Repeat</string>
+    <string name="repeat_example">“every Monday 9am”</string>
     <string name="deadline_example">“next Friday”</string>
     <string name="task_example">For example: “Buy milk tomorrow at 6pm p1”</string>
     <string name="task_example_short">Buy milk</string>
@@ -107,9 +109,11 @@
     <string name="phone_connecting">Connecting…</string>
     <string name="phone_no_relay">The sign-in service cannot be reached.</string>
     <string name="phone_show_wifi">Sign in over Wi-Fi</string>
+    <string name="phone_unlock_wifi">Unlock over Wi-Fi</string>
     <string name="phone_trusted">Only on a Wi-Fi you trust</string>
     <string name="phone_continue">Continue on phone</string>
     <string name="phone_continue_why">Keep this page open until the sign-in on your phone is complete.</string>
+    <string name="phone_unlock_why">Keep this page open until the watch is unlocked.</string>
     <string name="phone_new_code">New code</string>
     <string name="phone_question">Sign in?</string>
     <string name="phone_question_who">%1$s on %2$s</string>
@@ -182,6 +186,7 @@
     <string name="focus_remove">Remove highlight</string>
     <string name="focus_full">%1$d tasks are highlighted already. Remove one first.</string>
     <string name="delete">Delete</string>
+    <string name="delete_with_subtasks">Delete with sub-tasks</string>
     <string name="undo_delete">Bring back “%1$s”</string>
     <string name="focus">Focus</string>
     <string name="focus_start">Start timer</string>
@@ -236,6 +241,7 @@
     <string name="reminder_text_only">Reminder not recognized</string>
     <string name="tile_overdue">Overdue</string>
     <string name="pick_time">Pick time</string>
+    <string name="remove_time">Remove time</string>
     <plurals name="changes_pending">
         <item quantity="one">%d change waiting to sync</item>
         <item quantity="other">%d changes waiting to sync</item>
@@ -244,7 +250,7 @@
     <string name="snooze_minutes">Snooze %1$d min</string>
     <string name="behaviour">Times and reminders</string>
     <string name="undo_time">Undo for</string>
-    <string name="put_off_by">Put off by</string>
+    <string name="put_off_by">Snooze and postpone by</string>
     <string name="sync_every">Sync interval</string>
     <string name="title_in_notification">Task names in notifications</string>
     <string name="n_seconds">%1$d seconds</string>
@@ -264,6 +270,7 @@
     <string name="reminder_place">At a place</string>
     <string name="reminder_place_why">Only your phone can remind you there</string>
     <string name="reminder_passed">This time has already passed</string>
+    <string name="reminder_needs_date">To be reminded in advance, set a date or deadline first</string>
     <string name="reminder_over">already over</string>
     <string name="reminders_on_watch">Reminders on the watch</string>
     <string name="reminders_off">Reminders are switched off on this watch</string>

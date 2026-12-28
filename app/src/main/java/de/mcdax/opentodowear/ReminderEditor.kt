@@ -27,7 +27,7 @@ private val BEFORE_DEADLINE = listOf(0, -1440)
 /**
  * The quick choices for one reminder of [task]: only what is still to come at [now] (of the server), be it on a later
  * date of a repeating task, and is not set by one of the [others]. [current], the reminder to be changed, is always among
- * them if it depends on a date.
+ * them if it depends on a date, with the time it was put off to.
  */
 internal fun reminderChoices(task: Task, current: Reminder?, others: List<Reminder>, now: Long, clock: Clock): List<Reminder> {
     fun Reminder.same(other: Reminder) = kind == other.kind && offset == other.offset
@@ -36,8 +36,9 @@ internal fun reminderChoices(task: Task, current: Reminder?, others: List<Remind
         val at = r.dueAt(task, clock.zone)
         at != null && (at > now || r.kind == RELATIVE && task.recurrence != null) && others.none { it.same(r) }
     }
-    return if (current == null || current.kind !in setOf(RELATIVE, DEADLINE) || open.any { it.same(current) }) open
-    else listOf(Reminder(kind = current.kind, offset = current.offset ?: 0)) + open
+    if (current == null || current.kind !in setOf(RELATIVE, DEADLINE)) return open
+    val shown = Reminder(kind = current.kind, offset = current.offset ?: 0, fireAt = current.fireAt.takeIf { it != current.dueAt(task, clock.zone) })
+    return if (open.any { it.same(shown) }) open.map { if (it.same(shown)) shown else it } else listOf(shown) + open
 }
 
 /**
@@ -74,8 +75,9 @@ internal fun RemindersDialog(
         if (empty) onDismiss()
     }
 
-    fun choose(new: Reminder) {
-        onChange(open?.ifEmpty { null }, new)
+    /** [new]: null leaves it as it is. */
+    fun choose(new: Reminder?) {
+        if (new != null) onChange(open?.ifEmpty { null }, new)
         permission.ask()
         editing = null
         passed = false
@@ -112,6 +114,7 @@ internal fun RemindersDialog(
     val change = stringResource(R.string.change_reminder)
     val fixed = stringResource(R.string.reminder_fixed)
     val pick = stringResource(R.string.pick_date_time)
+    val needsDate = stringResource(R.string.reminder_needs_date)
     val tooLate = stringResource(R.string.reminder_passed)
     val delete = stringResource(R.string.delete)
     val error = MaterialTheme.colorScheme.error
@@ -128,19 +131,22 @@ internal fun RemindersDialog(
             if (passed) note(tooLate, "passed", error, live = true)
             if (shown?.atPlace == true) note(placeWhy) else {
                 val now = repo.serverNow()
+                val dated = task.due != null || task.deadline != null
                 for (r in reminderChoices(task, shown, reminders.filter { it.id != shown?.id }, now, clock)) {
+                    val same = shown != null && r.kind == shown.kind && r.offset == (shown.offset ?: 0)
                     button(
                         texts.reminder(r, task), key = "${r.kind} ${r.offset}", icon = if (r.kind == DEADLINE) R.drawable.ic_deadline else R.drawable.ic_bell,
                         // A repeating task has another date to come.
                         value = if ((r.at(task, clock) ?: 0) > now || r.over(task, clock)) texts.due(r, task, clock) else null,
-                        selected = if (shown == null) null else r.kind == shown.kind && r.offset == shown.offset,
-                    ) { choose(r) }
+                        selected = if (shown == null) null else same,
+                    ) { choose(r.takeUnless { same }) }
                 }
                 val at = shown?.takeIf { it.kind == ABSOLUTE }?.at(task, clock)
                 button(fixed, icon = R.drawable.ic_edit, value = shown?.takeIf { at != null }?.let { texts.due(it, task, clock) } ?: pick, selected = if (shown == null) null else at != null) {
                     passed = false
                     picking = true
                 }
+                if (!dated) note(needsDate)
             }
             if (shown != null) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { deleting = true }
         }
