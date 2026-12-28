@@ -167,8 +167,9 @@ def tap_text(pattern, size):
             top, bottom = max(y1, int(height * 0.15)), min(y2, int(height * 0.85))
             if not in_list(xml, pattern) and height * 0.05 <= (y1 + y2) / 2 <= height * 0.95:
                 top, bottom = y1, y2
-            # A row that only just looks in is missed at its edge: scroll on, unless the list ends here.
-            if bottom - top >= min(y2 - y1, height * 0.08) or top < bottom and unchanged:
+            # A row that only just looks in is missed at its edge: scroll on, unless its middle is well inside (a title of
+            # one line) or the list ends here.
+            if bottom - top >= min(y2 - y1, height * 0.08) or top < bottom and (unchanged or top <= (y1 + y2) / 2 <= bottom):
                 sh(f"input tap {(x1 + x2) // 2} {(top + bottom) // 2}")
                 return
         unchanged = unchanged + 1 if xml == previous else 0

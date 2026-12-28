@@ -285,10 +285,10 @@ def change_task():
     """Date and priority of a task, from the list and back with a swipe."""
     open_app("--es list INBOX")
     tap("^Compare phone plans$")
-    tap("^Priority$")
-    tap("^Priority 2$")
     tap("^Date & time$")
     tap("^Tomorrow$")
+    tap("^Priority$")
+    tap("^Priority 2$")
     on_server("Compare phone plans", lambda t: t["priority"] == 2 and (t.get("due") or {}).get("date") == today(1))
     shown("^Priority 2$")  # the open page follows the change
     time.sleep(1)
@@ -445,7 +445,7 @@ def reminder_rings():
         return task, reminder
 
     task, reminder = ring("Take the bread out")
-    start_app("--es press In")
+    start_app("--es press Snooze")
     wait_for("the reminder put off", lambda: dump("reminder")[reminder]["fire_at"] > (int(sh("date +%s")) + 25 * 60) * 1000, 30)
     wait_for("the notification to go", lambda: not told("Take the bread out"), 15)
     task, reminder = ring("Turn off the oven")
