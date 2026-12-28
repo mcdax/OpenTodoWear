@@ -28,6 +28,27 @@ internal class Texts(private val context: Context) {
         }
     }
 
+    /** What was written down for a habit, unless it is simply done or open. */
+    fun habitState(habit: Habit): String? = when (habit.state) {
+        HabitState.TINY -> context.getString(R.string.tiny_version)
+        HabitState.SKIPPED -> context.getString(R.string.skipped)
+        HabitState.SLIPPED -> context.getString(R.string.slipped)
+        else -> null
+    }
+
+    fun habitTime(habit: Habit): String? = runCatching { LocalTime.parse(habit.time) }.getOrNull()?.let(::time)
+
+    /** "2 of 8 glasses" today, or "1 of 3 this week". */
+    fun habitCount(habit: Habit): String? = when {
+        habit.counted -> context.getString(R.string.x_of_y, amountText(habit.amount, locale), "${amountText(habit.goal, locale)} ${habit.text.unit}".trim())
+        habit.target > 0 -> context.getString(if (habit.period == "month") R.string.x_of_y_month else R.string.x_of_y_week, habit.kept, habit.target)
+        else -> null
+    }
+
+    /** [length] of a streak: in days, or in weeks or months for a habit with a target in each of them. */
+    fun streak(habit: Habit, length: Int): String =
+        if (habit.target > 0) amountText(length.toDouble(), locale) else context.resources.getQuantityString(R.plurals.n_days, length, length)
+
     /** Heading of a day in "Upcoming": short enough for one line, which the round edge cuts off least. */
     fun heading(date: LocalDate, today: LocalDate): String =
         if (date == today.plusDays(1)) context.getString(R.string.tomorrow) + " · " + date.format(pattern("EEE"))

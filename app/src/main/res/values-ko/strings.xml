@@ -323,4 +323,21 @@
     <string name="edited">수정됨</string>
     <string name="reply">답글</string>
     <string name="edit">수정</string>
+    <string name="habits">습관</string>
+    <string name="habits_done">오늘 습관 %2$d개 중 %1$d개 완료</string>
+    <string name="no_habits_today">오늘은 습관이 없습니다</string>
+    <string name="not_today">오늘 아님</string>
+    <string name="tile_habits_what">앱을 열지 않고 습관을 기록하세요</string>
+    <string name="tiny_version">미니 버전</string>
+    <string name="habit_skip">건너뛰기</string>
+    <string name="log_slip">실수 기록</string>
+    <string name="clear_slip">실수 지우기</string>
+    <string name="streak">연속 기록</string>
+    <string name="best_streak">최고 기록</string>
+    <string name="skipped">건너뜀</string>
+    <string name="slipped">실수함</string>
+    <string name="x_of_y">%1$s / %2$s</string>
+    <string name="x_of_y_week">이번 주 %2$d회 중 %1$d회</string>
+    <string name="x_of_y_month">이번 달 %2$d회 중 %1$d회</string>
+    <string name="open_as_task">할 일로 열기</string>
 </resources>

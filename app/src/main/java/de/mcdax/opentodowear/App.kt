@@ -58,14 +58,16 @@ internal object Routes {
     const val SETTINGS = "settings"
     const val LOOK = "look"
     const val FOCUS = "focus"
+    const val HABITS = "habits"
     const val UNLOCK = "unlock"
     fun startFocus(id: String) = "startfocus/${Uri.encode(id)}"
     fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
     fun browse(what: Browse) = "browse/$what"
     fun task(id: String) = "task/${Uri.encode(id)}"
+    fun habit(id: String) = "habit/${Uri.encode(id)}"
     fun comments(id: String) = "comments/${Uri.encode(id)}"
     /** Not for an account that is locked, whose tasks nobody is to see; a notification may still ask for it. */
-    fun showsTask(route: String) = listOf("task/", "comments/", "startfocus/").any(route::startsWith)
+    fun showsTask(route: String) = listOf("task/", "comments/", "startfocus/", "habit/", HABITS).any(route::startsWith)
     fun add(ref: ListRef, parent: String? = null, line: String? = null, dictate: Boolean = false) =
         "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}&dictate=${if (dictate) 1 else 0}"
 }
@@ -196,6 +198,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
     fun openTask(id: String) = nav.navigate(Routes.task(id))
     val settings by session.settings.flow.collectAsState()
     fun menu() = nav.navigate(Routes.MENU) { launchSingleTop = true }
+    fun habits() = nav.navigate(Routes.HABITS)
     @Composable fun Menu() {
         HomeScreen(
             repo, current.value, rememberTransformingLazyColumnState(),
@@ -204,6 +207,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             onBrowse = { nav.navigate(Routes.browse(it)) },
             onSettings = { nav.navigate(Routes.SETTINGS) },
             onFocus = { nav.navigate(Routes.FOCUS) },
+            onHabits = ::habits,
             onSignIn = { nav.navigate("signin") },
             onUnlock = { nav.navigate(Routes.UNLOCK) },
         )
@@ -214,7 +218,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             if (settings.startToday && !state.halted && state.problem != Problem.SIGNED_OUT) {
                 val ref = ListRef(ListKind.TODAY)
                 ListScreen(repo, state, ref, rememberTransformingLazyColumnState(), ::openTask,
-                    onAdd = { nav.navigate(Routes.add(ref)) }, onMenu = ::menu, onFocus = { nav.navigate(Routes.FOCUS) })
+                    onAdd = { nav.navigate(Routes.add(ref)) }, onMenu = ::menu, onFocus = { nav.navigate(Routes.FOCUS) }, onHabits = ::habits)
             } else Menu()
         }
         composable(Routes.MENU) { Menu() }
@@ -223,7 +227,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         }
         composable("list/{kind}?id={id}") { entry ->
             val ref = entry.ref()
-            ListScreen(repo, current.value, ref, rememberTransformingLazyColumnState(), ::openTask, onAdd = { nav.navigate(Routes.add(ref)) })
+            ListScreen(repo, current.value, ref, rememberTransformingLazyColumnState(), ::openTask, onAdd = { nav.navigate(Routes.add(ref)) }, onHabits = ::habits)
         }
         composable("task/{id}") { entry ->
             TaskScreen(
@@ -234,6 +238,14 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
                 onAddSubtask = { nav.navigate(Routes.add(ListRef(ListKind.INBOX), parent = it)) },
                 onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
             )
+        }
+        composable(Routes.HABITS) {
+            HabitsScreen(repo, current.value, rememberTransformingLazyColumnState()) { nav.navigate(Routes.habit(it)) }
+        }
+        composable("habit/{id}") { entry ->
+            HabitScreen(repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState(), ::openTask) {
+                if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+            }
         }
         composable("comments/{id}") { entry ->
             CommentsScreen(repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState()) {

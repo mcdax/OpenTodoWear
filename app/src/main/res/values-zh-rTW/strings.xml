@@ -323,4 +323,21 @@
     <string name="edited">已編輯</string>
     <string name="reply">回覆</string>
     <string name="edit">編輯</string>
+    <string name="habits">習慣</string>
+    <string name="habits_done">今天的習慣：已完成 %1$d/%2$d</string>
+    <string name="no_habits_today">今天沒有習慣</string>
+    <string name="not_today">非今日</string>
+    <string name="tile_habits_what">不必開啟應用程式即可記錄習慣</string>
+    <string name="tiny_version">精簡版</string>
+    <string name="habit_skip">略過</string>
+    <string name="log_slip">記錄失誤</string>
+    <string name="clear_slip">清除失誤</string>
+    <string name="streak">連續紀錄</string>
+    <string name="best_streak">最佳</string>
+    <string name="skipped">已略過</string>
+    <string name="slipped">失誤</string>
+    <string name="x_of_y">%1$s / %2$s</string>
+    <string name="x_of_y_week">本週 %1$d / %2$d</string>
+    <string name="x_of_y_month">本月 %1$d / %2$d</string>
+    <string name="open_as_task">以任務開啟</string>
 </resources>

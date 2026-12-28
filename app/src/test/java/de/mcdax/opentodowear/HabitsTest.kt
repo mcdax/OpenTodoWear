@@ -232,6 +232,38 @@ class HabitsTest {
     }
 
     @Test
+    fun `a tile shows what is still to do first, but keeps the order`() {
+        val done = habit("a").copy(state = HabitState.DONE)
+        val day = HabitDay(listOf(done, habit("b"), habit("c"), done.copy(id = "d"), habit("e")).map { it.copy(text = HabitText(it.id)) }, today)
+        assertEquals(listOf("b", "c", "e"), day.first(3).map { it.id })
+        assertEquals(listOf("a", "b", "c", "e"), day.first(4).map { it.id })
+        assertEquals(day.now, day.first(9))
+    }
+
+    @Test
+    fun `a tap on an old tile counts for nothing`() {
+        fun shown(habit: Habit) = HabitsTile.HabitTap(habit.id, today, habit.on(today).tap()!!)
+        val water = habit("water|a").copy(goal = 8.0, step = 0.5, amount = 2.0, day = today)
+        val run = habit("run").copy(day = today)
+        val taps = listOf(shown(water), shown(run))
+        assertEquals(taps, taps.map { HabitsTile.tapOf(HabitsTile.tapId(it)) })
+        assertEquals(Wish(amount = 2.5), taps[0].wish)
+        fun current(vararg habits: Habit) = taps.map { HabitsTile.current(it, Snapshot(habits = habits.toList())) }
+        assertEquals(listOf(true, true), current(water, run))
+        assertEquals("more was written down elsewhere", listOf(false, false), current(water.copy(amount = 5.0), run.copy(state = HabitState.DONE)))
+        assertEquals("the habit is gone", listOf(false, true), current(run))
+    }
+
+    @Test
+    fun `an amount can go below and above its goal but not below nothing`() {
+        val water = habit("water").copy(goal = 3.0, step = 2.0, amount = 1.0)
+        assertEquals(Wish(amount = 0.0), water.stepped(-1))
+        assertNull(water.copy(amount = 0.0).stepped(-1))
+        assertEquals(Wish(amount = 5.0), water.copy(amount = 3.0).stepped(1))
+        assertEquals("steps of one unless the habit says otherwise", Wish(amount = 2.0), water.copy(step = 0.0).stepped(1))
+    }
+
+    @Test
     fun `a new day starts empty even without a sync`() {
         val done = habit("run").copy(state = HabitState.DONE, amount = 4.0)
         assertEquals(listOf(true, true), listOf(done, done.on(tomorrow)).map { it.isToday })

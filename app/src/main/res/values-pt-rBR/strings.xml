@@ -339,4 +339,21 @@
     <string name="edited">editado</string>
     <string name="reply">Resposta</string>
     <string name="edit">Editar</string>
+    <string name="habits">Hábitos</string>
+    <string name="habits_done">Hábitos concluídos hoje: %1$d de %2$d</string>
+    <string name="no_habits_today">Nenhum hábito hoje</string>
+    <string name="not_today">Hoje não</string>
+    <string name="tile_habits_what">Marque seus hábitos sem abrir o app</string>
+    <string name="tiny_version">Versão mínima</string>
+    <string name="habit_skip">Pular</string>
+    <string name="log_slip">Registrar deslize</string>
+    <string name="clear_slip">Remover deslize</string>
+    <string name="streak">Sequência</string>
+    <string name="best_streak">Recorde</string>
+    <string name="skipped">pulado</string>
+    <string name="slipped">deslize</string>
+    <string name="x_of_y">%1$s de %2$s</string>
+    <string name="x_of_y_week">%1$d de %2$d nesta semana</string>
+    <string name="x_of_y_month">%1$d de %2$d neste mês</string>
+    <string name="open_as_task">Abrir como tarefa</string>
 </resources>

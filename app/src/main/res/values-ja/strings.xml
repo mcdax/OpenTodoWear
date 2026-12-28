@@ -323,4 +323,21 @@
     <string name="edited">編集済み</string>
     <string name="reply">返信</string>
     <string name="edit">編集</string>
+    <string name="habits">習慣</string>
+    <string name="habits_done">今日の習慣：%2$d件中%1$d件完了</string>
+    <string name="no_habits_today">今日の習慣はありません</string>
+    <string name="not_today">今日以外</string>
+    <string name="tile_habits_what">アプリを開かずに習慣を記録</string>
+    <string name="tiny_version">小さな一歩</string>
+    <string name="habit_skip">スキップ</string>
+    <string name="log_slip">うっかりを記録</string>
+    <string name="clear_slip">うっかりを取り消す</string>
+    <string name="streak">連続記録</string>
+    <string name="best_streak">最高記録</string>
+    <string name="skipped">スキップ済み</string>
+    <string name="slipped">うっかり</string>
+    <string name="x_of_y">%1$s / %2$s</string>
+    <string name="x_of_y_week">今週 %2$d 中 %1$d</string>
+    <string name="x_of_y_month">今月 %2$d 中 %1$d</string>
+    <string name="open_as_task">タスクとして開く</string>
 </resources>

@@ -347,4 +347,21 @@
     <string name="edited">edytowano</string>
     <string name="reply">Odpowiedź</string>
     <string name="edit">Edytuj</string>
+    <string name="habits">Nawyki</string>
+    <string name="habits_done">Nawyki wykonane dziś: %1$d z %2$d</string>
+    <string name="no_habits_today">Brak nawyków na dziś</string>
+    <string name="not_today">Nie dzisiaj</string>
+    <string name="tile_habits_what">Odhaczaj nawyki bez otwierania aplikacji</string>
+    <string name="tiny_version">Wersja mini</string>
+    <string name="habit_skip">Pomiń</string>
+    <string name="log_slip">Zapisz wpadkę</string>
+    <string name="clear_slip">Usuń wpadkę</string>
+    <string name="streak">Seria</string>
+    <string name="best_streak">Najlepsza</string>
+    <string name="skipped">pominięto</string>
+    <string name="slipped">wpadka</string>
+    <string name="x_of_y">%1$s z %2$s</string>
+    <string name="x_of_y_week">%1$d z %2$d w tym tygodniu</string>
+    <string name="x_of_y_month">%1$d z %2$d w tym miesiącu</string>
+    <string name="open_as_task">Otwórz jako zadanie</string>
 </resources>

@@ -70,10 +70,15 @@ data class Habit(
     /** What a tap on its circle does; null if there is more than one answer and its page has to ask. */
     fun tap(): Wish? = when {
         avoid -> null
-        counted -> if (amount < goal) Wish(amount = amount + (step.takeIf { it > 0 } ?: 1.0)) else null
+        counted -> if (amount < goal) stepped(1) else null
         isKept -> Wish(HabitState.CLEAR)
         else -> Wish(HabitState.DONE)
     }
+
+    /** One step more or, with [by] -1, less than now; null if there is nothing to take away. */
+    fun stepped(by: Int): Wish? = (amount + by * unitStep).coerceAtLeast(0.0).takeIf { it != amount }?.let { Wish(amount = it) }
+
+    private val unitStep get() = step.takeIf { it > 0 } ?: 1.0
 
     fun logged(op: Op.Log): Habit {
         if (op.date < day) return this
@@ -124,6 +129,9 @@ class HabitDay(all: List<Habit>, today: String) {
     val allKept: Boolean get() = kept == now.size
     /** "1/3" */
     val count: String get() = "$kept/${now.size}"
+
+    /** The [n] to show where there is no room for more: those still to do before those done, but in the usual order. */
+    fun first(n: Int): List<Habit> = now.sortedBy { it.isKept }.take(n).toSet().let { shown -> now.filter { it in shown } }
 }
 
 internal fun Snapshot.habitDay(clock: Clock) = HabitDay(if (habitsOn) habits else emptyList(), clock.today.toString())

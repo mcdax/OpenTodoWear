@@ -176,6 +176,7 @@ internal fun deadlineColor(deadline: LocalDate, today: LocalDate): Color? = when
 /** The lists that have no colour of their own in the account. */
 internal val InboxColor = Color(0xFF8AB8FF)
 internal val UpcomingColor = Color(0xFFC9AAFF)
+internal val HabitsColor = Color(0xFFFFB169)
 
 /** What icons and dots need at least to be seen on a button. */
 private const val MIN_CONTRAST = 3f

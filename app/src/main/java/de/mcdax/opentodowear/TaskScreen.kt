@@ -54,6 +54,7 @@ internal fun TaskScreen(
     if (found != null) last = found
     if (state.loaded && found == null) LaunchedEffect(Unit) { onGone() }
     val task = last ?: return
+    val habit = data.habit(taskId)
     var editor by rememberSaveable { mutableStateOf<Editor?>(null) }
 
     val moment = task.due?.moment(clock.zone)
@@ -113,10 +114,10 @@ internal fun TaskScreen(
                 )
             }
         }
-        button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
+        if (habit?.avoid != true) button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
-            iconColor = moment?.let { dateColor(it, clock) },
+            iconColor = moment?.takeIf { habit == null }?.let { dateColor(it, clock) }, // a habit is never late
             value = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · "),
         ) { editor = Editor.DATE }
         button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { editor = Editor.REMINDERS }
@@ -159,7 +160,7 @@ internal fun TaskScreen(
 
     DateDialog(
         editor == Editor.DATE, { editor = null }, repo, clock, task, deadline = false,
-        onSkip = if (task.canSkip) { { finish { repo.skip(taskId) } } } else null,
+        onSkip = if (task.canSkip && habit?.canSkip != false) { { finish { repo.skip(taskId) } } } else null,
     ) { choice -> repo.launch { repo.edit(taskId, choice.fields) { it.dated(choice) } } }
     DateDialog(editor == Editor.DEADLINE, { editor = null }, repo, clock, task, deadline = true) { choice ->
         repo.launch { repo.edit(taskId, setOf(Field.DEADLINE)) { it.copy(deadline = choice.due?.date) } }

@@ -347,4 +347,21 @@
     <string name="edited">змінено</string>
     <string name="reply">Відповідь</string>
     <string name="edit">Змінити</string>
+    <string name="habits">Звички</string>
+    <string name="habits_done">Звички за сьогодні: %1$d з %2$d</string>
+    <string name="no_habits_today">На сьогодні звичок немає</string>
+    <string name="not_today">Не сьогодні</string>
+    <string name="tile_habits_what">Позначайте звички, не відкриваючи застосунок</string>
+    <string name="tiny_version">Міні-версія</string>
+    <string name="habit_skip">Пропустити</string>
+    <string name="log_slip">Записати зрив</string>
+    <string name="clear_slip">Скасувати зрив</string>
+    <string name="streak">Серія</string>
+    <string name="best_streak">Найкраща</string>
+    <string name="skipped">пропущено</string>
+    <string name="slipped">зрив</string>
+    <string name="x_of_y">%1$s з %2$s</string>
+    <string name="x_of_y_week">%1$d з %2$d цього тижня</string>
+    <string name="x_of_y_month">%1$d з %2$d цього місяця</string>
+    <string name="open_as_task">Відкрити як завдання</string>
 </resources>

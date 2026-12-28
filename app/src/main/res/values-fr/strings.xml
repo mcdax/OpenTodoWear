@@ -339,4 +339,21 @@
     <string name="edited">modifié</string>
     <string name="reply">Réponse</string>
     <string name="edit">Modifier</string>
+    <string name="habits">Habitudes</string>
+    <string name="habits_done">%1$d habitudes sur %2$d faites aujourd’hui</string>
+    <string name="no_habits_today">Aucune habitude aujourd’hui</string>
+    <string name="not_today">Pas aujourd’hui</string>
+    <string name="tile_habits_what">Cochez vos habitudes sans ouvrir l’application</string>
+    <string name="tiny_version">Version mini</string>
+    <string name="habit_skip">Ignorer</string>
+    <string name="log_slip">Noter un écart</string>
+    <string name="clear_slip">Effacer l’écart</string>
+    <string name="streak">Série</string>
+    <string name="best_streak">Record</string>
+    <string name="skipped">ignorée</string>
+    <string name="slipped">écart</string>
+    <string name="x_of_y">%1$s sur %2$s</string>
+    <string name="x_of_y_week">%1$d sur %2$d cette semaine</string>
+    <string name="x_of_y_month">%1$d sur %2$d ce mois-ci</string>
+    <string name="open_as_task">Ouvrir comme tâche</string>
 </resources>
