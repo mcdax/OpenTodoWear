@@ -11,7 +11,7 @@ Not affiliated with OpenTodo, Todoist or Google.
 
 ## Video
 
-<a href="https://youtu.be/SKpmhBXgiu4"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
+<a href="https://youtu.be/gNlKOF0hrvw"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
 
 ## Screenshots
 
@@ -81,12 +81,26 @@ reminders of a task and before the timer starts; without it, both may come late.
 
 You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.29) that the watch can reach.
 
-1. On the watch, turn on the developer options (in the settings under "About", tap the build or software
-   version seven times), then
-   "ADB debugging" and "Wireless debugging".
-2. Pair a computer with [adb](https://developer.android.com/tools/adb) with it: `adb pair <address>` and
-   `adb connect <address>`, both shown under "Wireless debugging".
-3. `adb install opentodowear-<version>.apk`
+Download `opentodowear-<version>.apk` from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest).
+Then, on the watch, turn on the developer options (in the settings under "About", tap the build or software version
+seven times), and in them "ADB debugging" and "Wireless debugging". Phone or computer and watch have to be in the same
+Wi-Fi.
+
+**From an Android phone**, with the free app
+[Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2) (not made by me):
+
+1. Enter the IP address shown under "Wireless debugging" on the watch and tap "Done".
+2. On the watch, tap "Pair new device". On the phone, choose "Pair with watch" in the menu and enter the pairing code,
+   a space and the pairing port.
+3. Enter the port that the watch now shows after its IP address. It is a different one from the pairing port.
+4. Choose "Custom APK", pick the downloaded file and tap "Install".
+
+If it does not connect, its [help page](https://freepoc.org/wear-installer-2-help-page/) has more hints.
+
+**From a computer**, with [adb](https://developer.android.com/tools/adb): `adb pair <address>` and
+`adb connect <address>`, both shown under "Wireless debugging", then `adb install opentodowear-<version>.apk`.
+
+Turn "Wireless debugging" off again afterwards.
 
 Updates install over it the same way and keep everything.
 
