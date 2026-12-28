@@ -9,6 +9,12 @@ server itself, also with end-to-end encryption.
 
 Not affiliated with OpenTodo, Todoist or Google.
 
+## Video
+
+<a href="https://youtu.be/D1ht9fKFZk0"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
+
+## Screenshots
+
 <table>
 <tr><td align="center" width="33%"><img src="docs/screenshots/01-today.png" width="170" alt="Today, the start screen"><br><sub>Today, the start screen</sub></td><td align="center" width="33%"><img src="docs/screenshots/02-menu.png" width="170" alt="Menu"><br><sub>Menu</sub></td><td align="center" width="33%"><img src="docs/screenshots/03-undo.png" width="170" alt="Ticked off, with undo"><br><sub>Ticked off, with undo</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Date and time"><br><sub>Date and time</sub></td></tr>
