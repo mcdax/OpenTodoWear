@@ -79,6 +79,9 @@ internal class SealedBackend(
     private fun open(task: Task) = task.copy(
         title = open("task", task.id, "title", task.title, task.projectId),
         description = open("task", task.id, "description", task.description, task.projectId),
+        habitTiny = open("task", task.id, "habit_tiny", task.habitTiny, task.projectId),
+        habitAnchor = open("task", task.id, "habit_anchor", task.habitAnchor, task.projectId),
+        habitUnit = open("task", task.id, "habit_unit", task.habitUnit, task.projectId),
     )
 
     /** The server does not search in encrypted accounts, it only hands out everything. */

@@ -142,6 +142,26 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
         val next = LocalDate.parse(date).plusDays(1).toString()
         tasks = tasks.map { if (it.id == id) it.copy(due = Due(next)) else it }
     }
+    /** Each is also a repeating task among [tasks]; what is written down for them is in [done]. */
+    var habits = emptyList<Habit>()
+    var today = ""
+    private fun Habit.now() = copy(currentDate = tasks.first { it.id == id }.due!!.date, day = today)
+    override suspend fun habits(zone: String) = read(habits.map { it.now() })
+    override suspend fun logHabit(id: String, date: String, state: String, amount: Double?, zone: String): Habit {
+        val habit = habits.first { it.id == id }
+        val closed = if (amount == null) state != HabitState.CLEAR else amount >= habit.goal
+        fun due(date: String) { tasks = tasks.map { if (it.id == id) it.copy(due = Due(date)) else it } }
+        change("habit $id $date ${amount ?: state}") {
+            done = done.filterNot { it.series == id && it.day == date }
+            if (closed) done = done + Done("$id@$date", time(), series = id, day = date, state = state.ifEmpty { HabitState.DONE })
+            if (amount != null) habits = habits.map { if (it.id == id) it.copy(amount = amount) else it }
+            if (closed && !habit.avoid && habit.now().currentDate <= date) due(LocalDate.parse(date).plusDays(1).toString())
+            // Clearing a day leaves the habit where it is; only an amount brings the day back.
+            else if (!closed && amount != null) due(date)
+            habits = habits.map { if (it.id == id) it.copy(streak = done.count { d -> d.series == id }) else it }
+        }
+        return habits.first { it.id == id }.now()
+    }
 }
 
 /** What a server keeps of [accountKey] for an account with this [passphrase]. */

@@ -57,6 +57,20 @@ data class Task(
     @SerialName("habit_graduated_at") val habitGraduatedAt: JsonElement? = null,
     /** Which [description] this is, for the server to tell whether somebody has changed it since. */
     @SerialName("body_version") val bodyVersion: String = "",
+    /** A repeating task that is kept as a habit; how it stands is in [Habit]. */
+    val habit: Boolean = false,
+    /** "avoid" for a habit to break: nothing to tick off, only slips are written down. */
+    @SerialName("habit_mode") val habitMode: String = "",
+    @SerialName("habit_tiny") val habitTiny: String = "",
+    @SerialName("habit_anchor") val habitAnchor: String = "",
+    @SerialName("habit_unit") val habitUnit: String = "",
+    @SerialName("habit_color") val habitColor: String = "",
+    /** Of a closed date of a repeating task: the task and the date. */
+    @SerialName("series_id") val seriesId: String? = null,
+    @SerialName("occurrence_date") val occurrenceDate: String? = null,
+    /** Of a closed date of a habit: only its tiny version was done, or the habit to break was not kept. */
+    val tiny: Boolean = false,
+    val slipped: Boolean = false,
 )
 
 /**
@@ -149,11 +163,21 @@ data class AccountPrefs(
     /** Minutes from the date of a new task at which it reminds, for dates with and without a time; "" = not at all. */
     val reminderTimed: String = "",
     val reminderDated: String = "",
+    /** "off" hides the habits, then they are tasks like any other. */
+    val habits: String = "",
 )
 
 /** A completed task or a completed date of a repeating one; [by]: who did it, null = not known. */
 @Serializable
-data class Done(val id: String, val at: Long, val by: String? = null)
+data class Done(
+    val id: String,
+    val at: Long,
+    val by: String? = null,
+    /** The repeating task it is a date of, that date and how it was closed, see [HabitState]. */
+    val series: String = "",
+    val day: String = "",
+    val state: String = "",
+)
 
 /** A change the server turned down, kept until the user has seen it. */
 @Serializable
@@ -225,6 +249,7 @@ data class Snapshot(
     val members: Map<String, String> = emptyMap(),
     /** Which fields of the change log were followed when it was read, see [LOG_VERSION]. */
     val logVersion: Int = 0,
+    val habits: List<Habit> = emptyList(),
 )
 
 /** Something done on the watch that the server does not know yet. */
@@ -287,6 +312,20 @@ sealed interface Op {
     ) : Op
 
     /** Moves a repeating task on to its next date without doing it on [date]. */
+    /** What was done for a habit on [date]: a [HabitState] or, of one that is counted, the [amount] of the whole day. */
+    @Serializable
+    @SerialName("habit")
+    data class Log(
+        override val opId: String,
+        val taskId: String,
+        val date: String,
+        val state: String = "",
+        val amount: Double? = null,
+        val at: Long = 0,
+        override val notBefore: Long = 0,
+        override val group: String = "",
+    ) : Op
+
     @Serializable
     @SerialName("skip")
     data class Skip(

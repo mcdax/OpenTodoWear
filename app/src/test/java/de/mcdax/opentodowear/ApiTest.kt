@@ -3,6 +3,7 @@ package de.mcdax.opentodowear
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
@@ -13,6 +14,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.net.InetSocketAddress
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class ApiTest {
     private var status = 200
@@ -177,6 +180,42 @@ class ApiTest {
     }
 
     @Test
+    fun `habits are read as the server counts them`() = runBlocking {
+        body = """{"habits":[{"id":"h","untrusted_text":{"title":"Water","tiny":"","anchor":"","unit":"glasses"},"project_id":null,"rule":"every day",
+            "day_part":null,"current_date":"2026-03-12","pending":false,"kept":11,"kept_of":14,"strength":80,"streak":4,"best_streak":9,
+            "graduated_at":null,"amount":8,"step":1,"today_amount":2.5}],"today":"2026-03-11","timezone":"UTC","server_time":1}"""
+        val habit = api.habits("UTC").single()
+        assertEquals(Habit("h", HabitText("Water", unit = "glasses"), currentDate = "2026-03-12", kept = 11, keptOf = 14, streak = 4, bestStreak = 9, goal = 8.0, step = 1.0, amount = 2.5, day = "2026-03-11"), habit)
+        status = 404
+        body = """{"error":{"code":"not_found","message":""}}"""
+        assertEquals("a server from before there were habits", emptyList<Habit>(), api.habits("UTC"))
+        status = 200
+        body = "<!doctype html>"
+        assertEquals(emptyList<Habit>(), api.habits("UTC"))
+    }
+
+    @Test
+    fun `a habit is logged with a state or with an amount`() = runBlocking {
+        body = """{"habit":{"id":"h","streak":5},"days":[],"server_time":1}"""
+        assertEquals(5, api.logHabit("h", "2026-03-11", "done", null, "UTC").streak)
+        api.logHabit("h", "2026-03-11", "", 3.0, "UTC")
+        assertEquals(
+            listOf("""{"date":"2026-03-11","state":"done","timezone":"UTC"}""", """{"date":"2026-03-11","set_amount":3.0,"timezone":"UTC"}"""),
+            requests.map { it.removePrefix("POST /todo/api/v1/habits/h/log Bearer secret ") },
+        )
+    }
+
+    @Test
+    fun `closed dates say how they were closed`() = runBlocking {
+        body = """{"tasks":[{"id":"1","completed_at":5,"series_id":"h","occurrence_date":"2026-03-11","tiny":true},
+            {"id":"2","completed_at":5,"series_id":"h","occurrence_date":"2026-03-10","skipped":true},{"id":"3","completed_at":5,"deleted_at":6}]}"""
+        assertEquals(
+            listOf(Done("1", 5, null, "h", "2026-03-11", HabitState.TINY), Done("2", 5, null, "h", "2026-03-10", HabitState.SKIPPED)),
+            api.doneSince("2026-03-10", "UTC"),
+        )
+    }
+
+    @Test
     fun `addresses`() {
         fun url(s: String) = serverAddress(s).getOrNull()?.toString()
         fun problem(s: String) = (serverAddress(s).exceptionOrNull() as? AddressException)?.problem
@@ -226,6 +265,24 @@ class ApiTest {
         real.skipOccurrence(series.id, day.plusDays(1).toString())
         assertEquals(day.plusDays(2).toString(), real.task(series.id).due?.date)
         real.complete(series.id, System.currentTimeMillis())
+
+        // Of a habit the server says how it stands, and it closes a date like any other of a repeating task.
+        val zone = "UTC"
+        val here = LocalDate.now(ZoneOffset.UTC).toString()
+        val habit = real.create(Task("", title = "Stretch", due = Due(here), recurrence = "every day"), "key-${System.nanoTime()}").task
+        val make = Stamper(System.currentTimeMillis(), "test-${System.nanoTime()}").apply { set("task", habit.id, "habit", JsonPrimitive(true)) }
+        assertEquals(emptyMap<String, String>(), real.write(make.device, 0, make.ops).rejected)
+        fun stateNow() = runBlocking { real.habits(zone).complete(real.openTasks(), real.doneSince(here, zone), "", ZoneId.of(zone)).first { it.id == habit.id } }
+        assertEquals(listOf("Stretch", here, "", true), stateNow().let { listOf(it.text.title, it.currentDate, it.state, it.isToday) })
+        assertEquals(1, real.logHabit(habit.id, here, HabitState.DONE, null, zone).streak)
+        assertEquals(HabitState.DONE, stateNow().state)
+        real.logHabit(habit.id, here, HabitState.CLEAR, null, zone)
+        assertEquals("the date stays where it is", LocalDate.parse(here).plusDays(1).toString(), real.task(habit.id).due?.date)
+        real.patch(habit.id, setOf(Field.DUE), real.task(habit.id).copy(due = Due(here)))
+        assertEquals(listOf("", here), stateNow().let { listOf(it.state, it.currentDate) })
+        real.logHabit(habit.id, here, HabitState.TINY, null, zone)
+        assertEquals(HabitState.TINY, stateNow().state)
+        real.delete(habit.id)
 
         real.delete(series.id)
         assertEquals(404, assertThrows(ApiError::class.java) { runBlocking { real.delete(series.id) } }.status)

@@ -88,6 +88,9 @@ data class AppState(
 /** How long "Undo" is offered; the change is only sent afterwards. */
 internal const val UNDO_MS = 7_000L
 
+/** How long a habit waits for a second tap before it is sent. */
+private const val HABIT_MS = 2_000L
+
 /** How many provisional ids are remembered beyond a restart; only a screen that is restored then needs them. */
 private const val MAX_MOVED = 500
 
@@ -438,7 +441,7 @@ class Repository(
     /** Moves a repeating task on to its next date, unless it is taken back in time. */
     suspend fun skip(taskId: String) =
         remove(taskId, 0, deleted = false, only = { it.canSkip && it.due != null }, below = { false }) { t, until, group ->
-            Op.Skip(UUID.randomUUID().toString(), t.id, t.due!!.date, until, group)
+            logOf(t, HabitState.SKIPPED, until, group) ?: Op.Skip(UUID.randomUUID().toString(), t.id, t.due!!.date, until, group)
         }
 
     /**
@@ -453,9 +456,36 @@ class Repository(
 
     private suspend fun tick(taskId: String, linger: Long, only: (Task) -> Boolean) {
         val now = clock()
-        remove(taskId, linger, deleted = false, only, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until, group ->
-            Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, until, group)
+        // There is nothing to tick off about a habit to break.
+        val can = { t: Task -> base.habit(t.id)?.avoid != true && only(t) }
+        remove(taskId, linger, deleted = false, can, below = { it.recurrence == null && !base.keepOpenSubtasks }) { t, until, group ->
+            logOf(t, HabitState.DONE, until, group) ?: Op.Complete(UUID.randomUUID().toString(), t.id, t.due?.date?.takeIf { t.recurrence != null }, now, until, group)
         }
+    }
+
+    /** What closing the current date of [task] is for a habit; null for any other task, and for a date still to come. */
+    private fun logOf(task: Task, state: String, until: Long, group: String): Op.Log? {
+        val today = now().today.toString()
+        val habit = base.habit(task.id)?.takeIf { task.due != null && task.due.date <= today } ?: return null
+        if (state == HabitState.SKIPPED && !habit.canSkip) return null
+        val amount = habit.goal.takeIf { habit.counted }
+        return Op.Log(UUID.randomUUID().toString(), task.id, today, if (amount == null) state else "", amount, clock(), until, group)
+    }
+
+    /**
+     * Writes down how a habit went on [day], but only while that is today: a tile may show an older one. It can be
+     * changed again right away, so only the last word within [HABIT_MS] is sent.
+     */
+    suspend fun log(habitId: String, day: String, wish: Wish) {
+        load()
+        change {
+            if (day != now().today.toString()) return@change
+            val others = ops.filterNot { it is Op.Log && it.taskId == habitId && it.date == day && it.opId != sending }
+            val habit = overlay(base, others, zone()).habit(habitId)?.on(day) ?: return@change
+            ops = if (wish.fulfilled(habit)) others
+            else others + Op.Log(UUID.randomUUID().toString(), habitId, day, wish.state, wish.amount, clock(), clock() + HABIT_MS)
+        }
+        syncSoon(HABIT_MS + 200)
     }
 
     /** Moves a task and its open sub-tasks to the trash, unless it is taken back in time. */
@@ -478,7 +508,7 @@ class Repository(
             val new = ((if (below(task)) descendants(tasks, task.id) else emptyList()).reversed() + task).map { op(it, until, group) }
             ops = ops + new
             // Its session is over with it; "Undo" brings back the task, not the timer.
-            val gone = new.filterNot { it is Op.Skip }.mapNotNullTo(HashSet()) { it.onTask }
+            val gone = new.filterNot { it is Op.Skip || it is Op.Log && it.state == HabitState.SKIPPED }.mapNotNullTo(HashSet()) { it.onTask }
             stepFocus { run, now, _ ->
                 run?.takeIf { it.taskId in gone && it.phase != FocusPhase.IDLE && it.ended?.kind != EndKind.COMPLETE }
                     ?.let { if (deleted) it.stop(now) else it.complete(now) }
@@ -769,7 +799,7 @@ class Repository(
             is Op.Create, is Op.AddLine -> true
             is Op.Patch -> Field.TITLE in fields || Field.DESCRIPTION in fields
             is Op.Write -> changes.any { it.entity == COMMENT && it.field == "body" }
-            is Op.Complete, is Op.Skip, is Op.Delete -> false
+            is Op.Complete, is Op.Skip, is Op.Log, is Op.Delete -> false
         }
 
     /** False while the watch lacks the key of an encrypted account, or if the account should no longer be one. */
@@ -791,7 +821,7 @@ class Repository(
             base = base.copy(
                 encrypted = true, userId = me.id, userName = me.name, syncedAt = 0,
                 tasks = emptyList(), done = emptyList(), viewTasks = emptyMap(), viewProblems = emptyMap(),
-                reminders = emptyList(), comments = emptyList(), commentsOf = emptyList(), members = emptyMap(),
+                reminders = emptyList(), habits = emptyList(), comments = emptyList(), commentsOf = emptyList(), members = emptyMap(),
             )
         }
         return false
@@ -910,6 +940,7 @@ class Repository(
             is Op.Patch -> taskId
             is Op.Complete -> taskId
             is Op.Skip -> taskId
+            is Op.Log -> taskId
             is Op.Delete -> taskId
             is Op.Create, is Op.AddLine, is Op.Write -> null
         }
@@ -940,6 +971,7 @@ class Repository(
                 }
                 sent(op)
             }
+            is Op.Log -> sendLog(op)
             is Op.Patch -> sendPatch(op)
             is Op.Complete -> {
                 if (op.date == null) content.complete(op.taskId, op.at) else completeDate(op, op.date)
@@ -956,6 +988,20 @@ class Repository(
             }
             is Op.Write -> sendWrite(op)
         }
+    }
+
+    private suspend fun sendLog(op: Op.Log) {
+        val clear = op.state == HabitState.CLEAR && base.habits.none { it.id == op.taskId && it.avoid }
+        val date = if (clear) content.doneSince(op.date, zone().id).recordOf(op.taskId, op.date, base.prefs.dayStart, zone()) else op.date
+        var answer = content.logHabit(op.taskId, date, op.state, op.amount, zone().id)
+        if (clear && op.date == now().today.toString()) {
+            // The server only forgets what was done; the habit would not be due again before its next date.
+            val task = content.task(op.taskId)
+            val due = task.due
+            if (due != null && due.date > date) content.patch(op.taskId, setOf(Field.DUE), task.copy(due = due.copy(date = date)))
+            if (due != null) answer = answer.copy(currentDate = minOf(due.date, date))
+        }
+        sent(op, answer)
     }
 
     private suspend fun sendPatch(first: Op.Patch) {
@@ -1174,8 +1220,9 @@ class Repository(
     /** The server's id of a task that a screen may still know under its provisional one. */
     fun currentId(id: String): String = moved[id] ?: base.moved[id] ?: id
 
-    private suspend fun sent(op: Op) = change(saveBase = true) {
+    private suspend fun sent(op: Op, habit: Habit? = null) = change(saveBase = true) {
         base = overlay(base, listOf(op), zone())
+        if (habit != null) base = base.copy(habits = base.habits.map { if (it.id == habit.id) it.counted(habit) else it })
         ops = ops.filterNot { it.opId == op.opId }
     }
 
@@ -1194,6 +1241,7 @@ class Repository(
         is Op.Patch -> op.task.title
         is Op.Complete -> titleOf(op.taskId)
         is Op.Skip -> titleOf(op.taskId)
+        is Op.Log -> base.habits.firstOrNull { it.id == op.taskId }?.text?.title ?: titleOf(op.taskId)
         is Op.Delete -> titleOf(op.taskId)
         is Op.Write -> titleOf(op, op.changes)
     }
@@ -1220,8 +1268,10 @@ class Repository(
         // Enough for this week whatever day it starts on, plus a day for the account's day start.
         val since = c.today.minusDays(8).toString()
         var reminders: List<Reminder>? = null
+        var habits = emptyList<Habit>()
         val (tasks, done, rest) = coroutineScope {
             launch { reminders = loadReminders() }
+            launch { habits = content.habits(c.zone.id) }
             val tasks = async { content.openTasks() }
             val done = async { content.doneSince(since, c.zone.id) }
             val rest = async { me?.let { loadRest(it) } }
@@ -1230,10 +1280,14 @@ class Repository(
         change(saveBase = true, opsFirst = true) {
             val old = base
             val new = rest?.invoke(base) ?: base
+            val open = tasks.filter { it.completedAt == null && it.deletedAt == null }
+            // In shared projects others tick off tasks too; that is not this user's progress.
+            val own = done.filter { it.by == null || it.by == new.userId }
             base = new.copy(
-                tasks = tasks.filter { it.completedAt == null && it.deletedAt == null },
-                // In shared projects others tick off tasks too; that is not this user's progress.
-                done = done.filter { it.by == null || it.by == new.userId },
+                tasks = open,
+                // Nobody did anything on a skipped date or by a slip.
+                done = own.filter { it.state != HabitState.SKIPPED && it.state != HabitState.SLIPPED },
+                habits = habits.complete(open, own, new.prefs.dayStart, c.zone),
                 syncedAt = at,
                 reminders = reminders?.filter { it.deletedAt == null } ?: new.reminders,
                 remindersSince = new.remindersSince.takeIf { it > 0 } ?: serverNow(),

@@ -126,7 +126,7 @@ internal class Texts(private val context: Context) {
 
 /** Rows of any list. */
 internal fun rows(ref: ListRef, data: Snapshot, clock: Clock): List<Row> = when (ref.kind) {
-    ListKind.TODAY -> todayRows(data.tasks, clock, data.userId, data.focusOf(clock.today))
+    ListKind.TODAY -> todayRows(data.tasks, clock, data.userId, data.focusOf(clock.today), data.habitIds)
     ListKind.INBOX -> inboxRows(data.tasks)
     ListKind.UPCOMING -> upcomingRows(data.tasks, clock, data.userId)
     ListKind.IMPORTANT -> importantRows(data.tasks, clock, data.userId)

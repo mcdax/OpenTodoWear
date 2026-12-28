@@ -159,9 +159,10 @@ private fun MutableList<Row>.group(title: Title, items: List<Row.Item>) {
 
 /**
  * Today: today's [focus] first, whatever its dates, then overdue tasks, then today's by time, then This Evening, then
- * those that wait for another task. [me]: tasks assigned to somebody else are left out.
+ * those that wait for another task. [me]: tasks assigned to somebody else are left out, and so are the [habits], which have
+ * a page of their own.
  */
-internal fun todayRows(tasks: List<Task>, clock: Clock, me: String, focus: List<Task> = emptyList()): List<Row> {
+internal fun todayRows(tasks: List<Task>, clock: Clock, me: String, focus: List<Task> = emptyList(), habits: Set<String> = emptySet()): List<Row> {
     val chosen = focus.mapTo(HashSet()) { it.id }
     val open = tasks.mapTo(HashSet()) { it.id }
     val names = tasks.associate { it.id to it.title }
@@ -173,7 +174,7 @@ internal fun todayRows(tasks: List<Task>, clock: Clock, me: String, focus: List<
     val evening = ArrayList<Task>()
     val waiting = ArrayList<Task>()
     for (t in tasks) {
-        if (t.id in chosen || t.assigneeId != null && me.isNotEmpty() && t.assigneeId != me) continue
+        if (t.id in chosen || t.id in habits || t.assigneeId != null && me.isNotEmpty() && t.assigneeId != me) continue
         val planned = t.planned(clock)?.date
         val deadline = parseDate(t.deadline)
         val started = parseDate(t.start)?.let { it <= today && !t.deferred(clock) } == true
@@ -271,6 +272,8 @@ internal fun overdue(moment: Moment, clock: Clock): Boolean =
 
 /** Too late in the sense of "Today", where a plan for today counts more than a deadline that has passed. */
 internal fun Task.late(clock: Clock): Boolean {
+    // A habit that was missed simply goes on.
+    if (habit) return false
     val planned = planned(clock)
     if (planned != null && overdue(planned, clock)) return true
     val deadline = parseDate(deadline) ?: return false
@@ -336,13 +339,15 @@ data class Progress(
 }
 
 internal fun progress(s: Snapshot, clock: Clock, locale: Locale): Progress {
-    val rows = todayRows(s.tasks, clock, s.userId, s.focusOf(clock.today))
+    val rows = todayRows(s.tasks, clock, s.userId, s.focusOf(clock.today), s.habitIds)
     val left = rows.tasks
     val early = rows.dropWhile { it != Row.Header(Title.Overdue) }.drop(1).takeWhile { it is Row.Item }.size
     val day = startOfDay(clock.today, s.prefs.dayStart, clock.zone)
     val week = startOfDay(startOfWeek(clock.today, s.prefs.weekStart, locale), s.prefs.dayStart, clock.zone)
+    val habits = s.habitIds
     return Progress(
-        doneToday = s.done.count { it.at >= day },
+        // Of today's tasks; the habits are counted by themselves.
+        doneToday = s.done.count { it.at >= day && it.series !in habits },
         leftToday = left.size,
         overdue = early,
         doneWeek = s.done.count { it.at >= week },
@@ -356,6 +361,7 @@ internal fun overlay(base: Snapshot, ops: List<Op>, zone: ZoneId = ZoneId.system
     var log = base
     var tasks = base.tasks
     val done = base.done.toMutableList()
+    var habits = base.habits
     for (op in ops) when (op) {
         is Op.Create -> if (tasks.none { it.id == op.tempId }) tasks = tasks + op.task.copy(id = op.tempId)
         is Op.AddLine -> if (tasks.none { it.id == op.tempId }) tasks = tasks + op.task.copy(id = op.tempId, title = op.line)
@@ -374,10 +380,21 @@ internal fun overlay(base: Snapshot, ops: List<Op>, zone: ZoneId = ZoneId.system
         }
         // Its next date is only known once the server has answered.
         is Op.Skip -> tasks = tasks.filterNot { it.id == op.taskId && it.due?.date == op.date }
+        is Op.Log -> {
+            val habit = habits.firstOrNull { it.id == op.taskId }?.takeIf { op.date >= it.day } ?: continue
+            val new = habit.logged(op)
+            habits = habits.map { if (it.id == op.taskId) new else it }
+            val from = parseDate(op.date)?.let { startOfDay(it, base.prefs.dayStart, zone) } ?: Long.MAX_VALUE
+            done.removeAll { it.series == op.taskId && (it.day == op.date || it.at >= from) }
+            if (new.avoid) continue
+            if (new.isKept) done += Done(op.opId, op.at, series = op.taskId, day = op.date, state = new.state)
+            tasks = if (new.state.isNotEmpty()) tasks.filterNot { it.id == op.taskId && it.due != null && it.due.date <= op.date }
+            else tasks.map { if (it.id == op.taskId && it.due != null && it.due.date > op.date) it.copy(due = it.due.copy(date = op.date)) else it }
+        }
         is Op.Delete -> tasks = tasks.filterNot { it.id == op.taskId }
         is Op.Write -> log = op.changes.fold(log, Snapshot::with)
     }
-    return log.copy(tasks = tasks, done = done)
+    return log.copy(tasks = tasks, done = done, habits = habits)
 }
 
 internal fun Task.with(fields: Set<Field>, from: Task): Task {
@@ -522,6 +539,7 @@ internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = op
         is Op.Patch -> op.copy(taskId = if (op.taskId == temp) real else op.taskId, task = op.task.fixed())
         is Op.Complete -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Skip -> if (op.taskId == temp) op.copy(taskId = real) else op
+        is Op.Log -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Delete -> if (op.taskId == temp) op.copy(taskId = real) else op
         // Inside a text as well, such as the list of today's focus; a provisional id is like no other text.
         is Op.Write -> op.copy(changes = op.changes.map { c -> if (c.names(temp)) c.copy(value = JsonPrimitive(c.text.replace(temp, real))) else c })
@@ -545,6 +563,7 @@ internal fun split(ops: List<Op>, refused: Op): Pair<List<Op>, List<Op>> {
             is Op.Patch -> op.taskId in gone
             is Op.Complete -> op.taskId in gone
             is Op.Skip -> op.taskId in gone
+            is Op.Log -> op.taskId in gone
             is Op.Delete -> op.taskId in gone
             is Op.Write -> gone.any { id -> op.changes.any { it.names(id) || it.entityId == id } }
         }
