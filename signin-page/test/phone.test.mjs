@@ -111,11 +111,12 @@ test('a question that never arrived is replaced by the new one', async t => {
 })
 
 test('goes on after the page was loaded again', async t => {
-  let answer
-  const { talk, start } = await meet(t, () => new Promise(done => { answer = done }), { onWait: () => answer?.({ state: 'code' }) })
+  let answer, again
+  // The watch answers only once the second page is there, or the first one might be through before its state is taken.
+  const { talk, start } = await meet(t, () => new Promise(done => { answer = done }), { onWait: () => again && answer({ state: 'code' }) })
   const pending = talk.ask({ password: 'p' })
   while (!answer) await new Promise(done => setTimeout(done, 5))
-  const again = start({ saved: talk.state })
+  again = start({ saved: talk.state })
   assert.equal((await again.resume()).state, 'code')
   assert.equal(again.round, 2)
   await pending
