@@ -368,7 +368,7 @@ jobs:
     # Only on request ("/test", the Actions tab); the jobs and their images are listed in start (Select emulator jobs).
     if: needs.start.outputs.sha != '' && needs.start.outputs.emulators == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60  # the round display has every page at three sizes and takes about 45
     # Runs the pull request's code: read-only token.
     permissions:
       contents: read

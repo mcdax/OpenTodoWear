@@ -458,7 +458,7 @@ def answer(prompt, text):
             sh("input keyevent BACK")
             try:
                 # Long enough for a slow machine: a second one that comes too early closes the page of the app behind it.
-                wait_for("the watch to stop listening", lambda: not front(), 15)
+                wait_for("the watch to stop listening", lambda: not front(), 40)
                 break
             except RuntimeError:
                 if attempt == 2:
@@ -851,8 +851,9 @@ def layout_options():
         shown("^Inbox$")
         if screens.node_bounds("^Menu$"):
             raise RuntimeError("the app still starts with Today")
-        # The app is in the UI dump while the page before it, with the time, still fades out.
-        wait_for("the time at the top to go", lambda: not time_at_top(), 5)
+        # The app is in the UI dump while the page before it, with the time, still fades out. One look takes several seconds on
+        # a slow machine, so there has to be time for more than one.
+        wait_for("the time at the top to go", lambda: not time_at_top(), 30)
         tap("^Projects$")
         open_app("--es list INBOX")
         tap("^Sort the photos$")
