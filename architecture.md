@@ -45,8 +45,8 @@ never reach another one.
 | | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt`, `ReminderEditor.kt` | One task, adding a task, and the pages for date, priority, project, labels and reminders. |
 | | `CommentsScreen.kt` | The comments of a task. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |
-| | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt` | Signing in and unlocking on the watch or the phone, settings. |
-| | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Theme.kt` | Shared pieces: list frame, voice and keyboard input, dates as text, colours. |
+| | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt`, `LookScreen.kt` | Signing in and unlocking on the watch or the phone, settings, appearance. |
+| | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Look.kt`, `Theme.kt`, `AppIcon.kt` | Shared pieces: list frame, voice and keyboard input, dates as text; what can be chosen about the appearance and the colours, type and shapes that follow from it; the icon in the launcher. |
 | Outside the app | `Tiles.kt`, `Complications.kt`, `Surfaces.kt` | Tiles and complications from stored data, and refreshing them. |
 | | `ReminderAlarm.kt` | The alarm for the next reminder, its notification and the buttons on it. |
 | | `FocusAlarm.kt` | The running session on the watch face, and the alarm at the end of a phase. |

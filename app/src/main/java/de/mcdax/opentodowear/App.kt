@@ -25,8 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,6 +41,7 @@ import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
@@ -57,6 +56,7 @@ internal object Routes {
     const val HOME = "home"
     const val MENU = "menu"
     const val SETTINGS = "settings"
+    const val LOOK = "look"
     const val FOCUS = "focus"
     const val UNLOCK = "unlock"
     fun startFocus(id: String) = "startfocus/${Uri.encode(id)}"
@@ -77,7 +77,7 @@ internal fun App(session: Session, open: MutableStateFlow<String?>) {
     val ready by session.ready.collectAsState()
     val repo by session.repository.collectAsState()
     val switching by session.switching.collectAsState()
-    WristTheme(settings.accent) {
+    WristTheme(settings.look) {
         AppScaffold(timeText = { if (settings.showTime) FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
             val current = repo
             when {
@@ -261,7 +261,8 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
                 }
             }
         }
-        composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState()) }
+        composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState(), onLook = { nav.navigate(Routes.LOOK) }) }
+        composable(Routes.LOOK) { LookScreen(session, rememberTransformingLazyColumnState()) }
         composable(Routes.UNLOCK) {
             UnlockScreen(repo, onPhone = { nav.navigate("unlockphone") }, onDone = { nav.popBackStack(Routes.HOME, inclusive = false) })
         }
@@ -295,14 +296,16 @@ private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: (Undo) -> Unit) {
     if (undo != null) last = undo
     val what = stringResource(if (last?.deleted == true) R.string.undo_delete else R.string.undo_task, last?.title.orEmpty())
     AnimatedVisibility(undo != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+        val back = MaterialTheme.colorScheme.background
         Box(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black, Color.Black))).padding(top = 18.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(back.copy(alpha = 0f), back, back))).padding(top = 18.dp, bottom = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             CompactButton(
                 onClick = { last?.let(onUndo) },
+                shape = cardShape(),
                 modifier = Modifier.semantics { contentDescription = what; liveRegion = LiveRegionMode.Polite },
-                icon = { Icon(painterResource(R.drawable.ic_undo), contentDescription = null, Modifier.size(16.dp)) },
+                icon = { Icon(iconPainter(R.drawable.ic_undo), contentDescription = null, Modifier.size(16.dp)) },
             ) { Text(stringResource(R.string.undo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }

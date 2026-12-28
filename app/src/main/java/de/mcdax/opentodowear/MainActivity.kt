@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Whatever is still waiting (a task ticked off a second ago) is sent even if the app is closed now.
         val session = Session.get(this)
+        AppIcon.show(this, session.settings.flow.value.look.appIcon)
         if ((session.repository.value?.state?.value?.pending ?: 0) > 0) BackgroundSync.sendLater(this, session.undoMs())
     }
 
@@ -125,7 +126,11 @@ internal object DebugExtras {
         intent.getStringExtra("clock")?.let { FixedTime.time = LocalTime.parse(it) }
         if (intent.getStringExtra("nosync") != null) SyncOff.on = true
         intent.getStringExtra("relay")?.let { DebugRelay.relays = RELAYS.take(1).map { real -> Relay(real.id, it, real.page) } }
-        intent.getStringExtra("accent")?.let { name -> session.settings.update { it.copy(accent = Accent.valueOf(name)) } }
+        // "accentColour=BLUE,corners=ROUND", see Look.stored; the rest as in a new app.
+        intent.getStringExtra("look")?.let { text ->
+            val choices = text.split(',').filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+            session.settings.update { it.copy(look = Look.read(choices::get)) }
+        }
         // Only the app itself can press a button of its notification without knowing where the system shows it.
         intent.getStringExtra("press")?.let { label ->
             android.util.Log.i(LOG, "debug press: $label")

@@ -73,7 +73,7 @@ class Session private constructor(val context: Context) {
                 }
             }
         }
-        // Goals and accent colour are shown outside the app too.
+        // Goals and the look are shown outside the app too.
         scope.launch { settings.flow.drop(1).collect { Surfaces.update(context) } }
     }
 

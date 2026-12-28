@@ -17,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -39,7 +40,7 @@ class PhoneControllerTest {
             PageSignIn({ it.name }, confirm = { confirmed += it; confirm(it) }, valid = valid, finish = { _, _ -> false })
         },
         wifi = { it(address) }, file = { ByteArray(0) },
-        times = PhoneController.Times(reach = 1_500, pause = 50, leave = 200, deliver = 2_000),
+        times = PhoneController.Times(reach = 1_500, pause = 50, leave = 200, deliver = 2_000, linger = 1_000),
     )
 
     @After
@@ -122,6 +123,15 @@ class PhoneControllerTest {
         assertEquals(Stop.DENIED, controller.stopped())
         // The phone still gets to know.
         assertEquals(PageAnswer("denied"), phone.read(1, round().second!!))
+        // And once more, should that have been lost.
+        delay(500)
+        assertEquals(200, round().first)
+    }
+
+    @Test
+    fun `in the Wi-Fi the last answer stays longer than the page waits for it`() {
+        val waits = Regex("""AbortSignal\.timeout\(([0-9_]+)\)""").find(File("src/main/assets/signin/phone.js").readText())!!.groupValues[1]
+        assertTrue(PhoneController.Times().linger > waits.replace("_", "").toLong() + 1_000)
     }
 
     @Test

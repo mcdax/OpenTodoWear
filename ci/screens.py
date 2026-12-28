@@ -321,6 +321,8 @@ def prepare(apk):
     sh("svc power stayon true; settings put system screen_off_timeout 1800000; input keyevent WAKEUP")
     # Plain Android (no Wear OS) starts behind a lock screen.
     sh("locksettings set-disabled true >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; true")
+    # The keyboard of Wear OS 3 asks for the contacts in front of the first text field.
+    sh("pm grant com.google.android.inputmethod.latin android.permission.READ_CONTACTS >/dev/null 2>&1; true")
 
 
 def item_ids(extras):

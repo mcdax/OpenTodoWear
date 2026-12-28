@@ -288,7 +288,7 @@ private class KeystoreSafe : Safe {
 
 /** What the user can set on the watch. */
 data class Settings(
-    val accent: Accent = Accent.RED,
+    val look: Look = Look(),
     val dailyGoal: Int = 5,
     val weeklyGoal: Int = 25,
     val backgroundSync: Boolean = true,
@@ -308,7 +308,7 @@ class SettingsStore private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(
         Settings(
-            accent = Accent.entries.firstOrNull { it.name == prefs.getString("accent", null) } ?: Accent.RED,
+            look = Look.read { prefs.getString(it, null) },
             dailyGoal = prefs.getInt("dailyGoal", 5),
             weeklyGoal = prefs.getInt("weeklyGoal", 25),
             backgroundSync = prefs.getBoolean("backgroundSync", true),
@@ -335,7 +335,7 @@ class SettingsStore private constructor(context: Context) {
         val s = change(state.value)
         state.value = s
         prefs.edit()
-            .putString("accent", s.accent.name)
+            .apply { s.look.stored().forEach(::putString) }
             .putInt("dailyGoal", s.dailyGoal)
             .putInt("weeklyGoal", s.weeklyGoal)
             .putBoolean("backgroundSync", s.backgroundSync)

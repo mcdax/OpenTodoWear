@@ -48,7 +48,9 @@ Not affiliated with OpenTodo, Todoist or Google.
   Two-factor codes and API tokens work too.
 - 16 languages: Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean,
   Polish, Portuguese (Brazil), Russian, Spanish, Swedish, Turkish and Ukrainian. Tell me if a translation sounds off.
-- Five accent colours; no analytics, no tracking.
+- **Your colours, your font:** eight accent colours, three backgrounds, buttons, corners, five fonts, four text sizes,
+  two sets of icons, and the app's own icon in eight colours. A new app looks like OpenTodo's own dark theme.
+- No analytics, no tracking.
 
 Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say
 something the watch cannot set while adding a task, such as time spent, the whole sentence is kept in its description;
@@ -112,3 +114,6 @@ What happens with your data: [privacy policy](docs/privacy.md).
 ## License
 
 AGPL-3.0-or-later, see [LICENSE](LICENSE).
+
+The app contains the fonts Inter, Nunito, Lora and JetBrains Mono (SIL Open Font License 1.1) and icons by
+[Lucide](https://lucide.dev) (ISC); their licences are in [app/src/main/assets/licenses](app/src/main/assets/licenses).

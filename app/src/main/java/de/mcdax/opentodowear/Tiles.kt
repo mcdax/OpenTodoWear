@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 private const val FRESH_MS = 30 * 60_000L
 
 /** Raise it whenever [images] changes, otherwise the watch keeps the old ones. */
-private const val IMAGES_VERSION = "2"
+private const val IMAGES_VERSION = "3"
 private const val ADD_ICON = "add"
 private const val UNDO_ICON = "undo"
 private const val CIRCLE = "circle"
@@ -126,7 +126,7 @@ abstract class WristTile : TileService() {
         val undo = repo?.state?.value?.undo?.takeIf { offersUndo }
         // The app's own accent, not the watch face's colours: it is the same list in the app and here.
         val settings = SettingsStore.get(this).flow.value
-        val colors = tileColors(wristColors(settings.accent))
+        val colors = tileColors(wristColors(settings.look))
         val layout = materialScope(this, device, allowDynamicTheme = false, defaultColorScheme = colors) {
             if (repo == null || progress == null) closed(R.string.tile_signed_out, R.string.sign_in)
             else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock)
@@ -182,7 +182,7 @@ abstract class WristTile : TileService() {
         staticProgress = share(value, goal),
         modifier = LayoutModifier.contentDescription(description),
         strokeWidth = stroke,
-        colors = ProgressIndicatorColors(colorScheme.primary, colorScheme.surfaceContainerHigh),
+        colors = ProgressIndicatorColors(colorScheme.tertiary, colorScheme.surfaceContainerHigh),
         size = ringSize(deviceConfiguration.rendererSchemaVersion, deviceConfiguration.screenHeightDp, half),
     )
 
@@ -203,7 +203,7 @@ abstract class WristTile : TileService() {
             .build()
         val done = share(value, goal)
         val bar = LayoutElementBuilders.Row.Builder().setWidth(expand())
-        if (done > 0f) bar.addContent(line(done, colorScheme.primary))
+        if (done > 0f) bar.addContent(line(done, colorScheme.tertiary))
         if (done > 0f && done < 1f) bar.addContent(space(2f))
         if (done < 1f) bar.addContent(line(1f - done, colorScheme.surfaceContainerHigh))
         return LayoutElementBuilders.Column.Builder()
@@ -286,7 +286,7 @@ class TasksTile : WristTile() {
         val column = LayoutElementBuilders.Column.Builder().setWidth(expand()).setHeight(expand())
         tasks.forEachIndexed { i, task ->
             if (i > 0) column.addContent(space(3f))
-            column.addContent(row(task, lines = if (tasks.size == 1) 3 else 2, label = tileLabel(task, clock, settings)))
+            column.addContent(row(task, if (tasks.size == 1) 3 else 2, tileLabel(task, clock, settings), settings.look.corners.dp.coerceAtMost(20)))
         }
         return column.build()
     }
@@ -299,7 +299,7 @@ class TasksTile : WristTile() {
         return tileLine(task.title, late, time)
     }
 
-    private fun MaterialScope.row(task: Task, lines: Int, label: String): LayoutElement {
+    private fun MaterialScope.row(task: Task, lines: Int, label: String, corner: Int): LayoutElement {
         val color = priorityColor(task.priority)?.toArgb()?.argb ?: colorScheme.onSurfaceVariant
         val circle = LayoutElementBuilders.Box.Builder().setWidth(dp(CIRCLE_DP)).setHeight(expand())
             .setModifiers(LayoutModifier.contentDescription(getString(R.string.complete_task, task.title)).clickable(tap(doneId(task))).toProtoLayoutModifiers())
@@ -312,7 +312,7 @@ class TasksTile : WristTile() {
             .build()
         return LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
-            .setModifiers(LayoutModifier.background(colorScheme.surfaceContainer).clip(20f).toProtoLayoutModifiers())
+            .setModifiers(LayoutModifier.background(colorScheme.surfaceContainer).clip(corner.toFloat()).toProtoLayoutModifiers())
             .addContent(circle).addContent(title).addContent(space(10f))
             .build()
     }

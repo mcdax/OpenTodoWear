@@ -42,7 +42,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -274,7 +273,8 @@ private fun CodePage(code: PhoneState.Code, onOther: () -> Unit) {
     val statusStyle = MaterialTheme.typography.bodyExtraSmall
     val measurer = rememberTextMeasurer()
     val titleSize = remember(title, titleStyle) { measurer.measure(title, titleStyle, maxLines = 1).size }
-    val statusHeight = remember(status, statusStyle) { measurer.measure(status, statusStyle, maxLines = 1).size.height * if (local) 2 else 1 }
+    val statusLine = remember(status, statusStyle) { measurer.measure(status, statusStyle, maxLines = 1, softWrap = false).size }
+    val statusHeight = statusLine.height * if (local) 2 else 1
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     // The clock would sit on the title.
@@ -288,8 +288,10 @@ private fun CodePage(code: PhoneState.Code, onOther: () -> Unit) {
             val layout = with(density) {
                 qrLayout(
                     constraints.maxWidth, constraints.maxHeight, round, matrix.size,
-                    titleHeight = titleSize.height, titleMinWidth = titleSize.width, statusHeight = statusHeight + CUE.roundToPx(),
+                    titleHeight = titleSize.height, titleMinWidth = titleSize.width, statusHeight = statusHeight,
                     gap = 5.dp.roundToPx(), margin = 4.dp.roundToPx(),
+                    // In two lines a bit more than half, as the words rarely split evenly.
+                    statusMinWidth = if (local) (statusLine.width * 0.6f).toInt() else statusLine.width, below = CUE.roundToPx(),
                 )
             }
             Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -314,14 +316,14 @@ private fun CodePage(code: PhoneState.Code, onOther: () -> Unit) {
                     )
                     // There is more below.
                     Icon(
-                        painterResource(R.drawable.ic_expand), contentDescription = null,
+                        iconPainter(R.drawable.ic_expand), contentDescription = null,
                         Modifier.top(layout.statusTop + statusHeight).size(CUE), tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Button(
                     onClick = onOther, modifier = Modifier.fillMaxWidth(0.86f),
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                    icon = { Icon(painterResource(R.drawable.ic_phone), contentDescription = null, Modifier.size(ButtonDefaults.IconSize)) },
+                    shape = cardShape(), colors = quietColors(),
+                    icon = { Icon(iconPainter(R.drawable.ic_phone), contentDescription = null, Modifier.size(ButtonDefaults.IconSize)) },
                 ) { Text(other, maxLines = 3, overflow = TextOverflow.Ellipsis) }
                 Spacer(Modifier.height(screen * 0.3f))
             }

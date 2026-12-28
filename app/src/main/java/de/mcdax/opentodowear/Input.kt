@@ -65,12 +65,15 @@ internal fun exampleText(@StringRes id: Int, encrypted: Boolean): String {
     return remember(id, config) { context.createConfigurationContext(Configuration(config).apply { setLocale(Locale.ENGLISH) }).getString(id) }
 }
 
-/** The watch's own screens for speaking and typing. [speak] is null on a watch without speech recognition. */
+/**
+ * The watch's own screens for speaking and typing. [speak] is null on a watch without speech recognition. Android watches
+ * without Wear OS have no screen for typing either; there it is the app's [TextDialog].
+ */
 internal class TextInput(val speak: ((prompt: String) -> Unit)?, val type: (label: String) -> Unit)
 
-/** [trim]: false for a password, which may begin or end with a space. */
+/** [trim]: false for a password, which may begin or end with a space. [prose]: false for what no keyboard may correct. */
 @Composable
-internal fun rememberTextInput(trim: Boolean = true, onText: (String) -> Unit): TextInput {
+internal fun rememberTextInput(trim: Boolean = true, prose: Boolean = true, onText: (String) -> Unit): TextInput {
     val context = LocalContext.current
     val done by rememberUpdatedState(onText)
     val spoken = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
@@ -82,6 +85,8 @@ internal fun rememberTextInput(trim: Boolean = true, onText: (String) -> Unit): 
         val text = result.data?.let(RemoteInput::getResultsFromIntent)?.getCharSequence(KEY)?.toString()
         if (!text.isNullOrBlank()) done(if (trim) text.trim() else text)
     }
+    var label by rememberSaveable { mutableStateOf<String?>(null) }
+    label?.let { TextDialog(true, { label = null }, title = it, text = "", required = true, trim = trim, prose = prose, onText = done) }
     return remember {
         val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -94,8 +99,8 @@ internal fun rememberTextInput(trim: Boolean = true, onText: (String) -> Unit): 
                     log("No speech recognition", e)
                 }
             },
-            type = { label ->
-                val input = RemoteInput.Builder(KEY).setLabel(label).wearableExtender {
+            type = { prompt ->
+                val input = RemoteInput.Builder(KEY).setLabel(prompt).wearableExtender {
                     setEmojisAllowed(false)
                     setInputActionType(EditorInfo.IME_ACTION_DONE)
                 }.build()
@@ -105,6 +110,7 @@ internal fun rememberTextInput(trim: Boolean = true, onText: (String) -> Unit): 
                     typed.launch(intent)
                 } catch (e: ActivityNotFoundException) {
                     log("No text input", e)
+                    label = prompt
                 }
             },
         )
@@ -113,17 +119,20 @@ internal fun rememberTextInput(trim: Boolean = true, onText: (String) -> Unit): 
 
 /**
  * Changes a text that is already there. The watch's own input screen always starts empty, so this one has a field of
- * its own. [required]: an empty text cannot be saved.
+ * its own. [required]: an empty text cannot be saved. [trim], [prose]: as for [rememberTextInput].
  */
 @Composable
-internal fun TextDialog(visible: Boolean, onDismiss: () -> Unit, title: String, text: String, required: Boolean, onText: (String) -> Unit) {
+internal fun TextDialog(
+    visible: Boolean, onDismiss: () -> Unit, title: String, text: String, required: Boolean,
+    trim: Boolean = true, prose: Boolean = true, onText: (String) -> Unit,
+) {
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
         val focus = remember { FocusRequester() }
         val valid = !required || field.text.isNotBlank()
         fun save() {
             if (!valid) return
-            onText(field.text.trim())
+            onText(if (trim) field.text.trim() else field.text)
             onDismiss()
         }
         Column(
@@ -135,14 +144,17 @@ internal fun TextDialog(visible: Boolean, onDismiss: () -> Unit, title: String, 
             BasicTextField(
                 field, { field = it },
                 Modifier.fillMaxWidth().weight(1f, fill = false).focusRequester(focus).semantics { contentDescription = title }
-                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(LocalLook.current.corners.dp.coerceAtMost(18).dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.tertiary),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (prose) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                    autoCorrectEnabled = prose, imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions { save() },
                 maxLines = 4,
             )
-            CompactButton(onClick = ::save, enabled = valid) { Text(stringResource(R.string.ok)) }
+            CompactButton(onClick = ::save, enabled = valid, shape = cardShape()) { Text(stringResource(R.string.ok)) }
         }
         LaunchedEffect(Unit) { focus.requestFocus() }
     }

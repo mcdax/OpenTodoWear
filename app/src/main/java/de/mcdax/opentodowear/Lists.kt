@@ -37,7 +37,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -169,7 +168,8 @@ internal fun HomeScreen(
             Box(modifier, contentAlignment = Alignment.Center) {
                 CompactButton(
                     onClick = onAdd,
-                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null, Modifier.size(ButtonDefaults.ExtraSmallIconSize)) },
+                    shape = cardShape(),
+                    icon = { Icon(iconPainter(R.drawable.ic_add), contentDescription = null, Modifier.size(ButtonDefaults.ExtraSmallIconSize)) },
                 ) { Text(add, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
@@ -292,7 +292,7 @@ internal fun ListScreen(
     }
     val add = stringResource(R.string.add_task)
     val menu = stringResource(R.string.menu)
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
     Page(list) {
         title(texts.title(ref, data))
         if (onMenu != null) pair("shortcuts", Action(add, R.drawable.ic_add, onAdd), Action(menu, R.drawable.ic_menu, onMenu))
@@ -397,7 +397,7 @@ internal fun CheckCircle(task: Task, ticked: Boolean, enabled: Boolean, modifier
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(22.dp).background(fill, CircleShape).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
-            if (ticked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(16.dp), tint = Color.Black)
+            if (ticked) Icon(iconPainter(R.drawable.ic_check), contentDescription = null, Modifier.size(16.dp), tint = Color.Black)
         }
     }
 }
@@ -423,12 +423,12 @@ private fun Details(row: Row.Item, ref: ListRef?, data: Snapshot, clock: Clock, 
         if (when_ != null || task.recurrence != null) Detail {
             if (when_ != null) Text(when_, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (task.recurrence != null) {
-                Icon(painterResource(R.drawable.ic_repeat), stringResource(R.string.repeats), Modifier.size(12.dp), tint = color)
+                Icon(iconPainter(R.drawable.ic_repeat), stringResource(R.string.repeats), Modifier.size(12.dp), tint = color)
             }
         }
         if (deadline != null) Detail {
             val late = deadlineColor(deadline, clock.today) ?: MaterialTheme.colorScheme.onSurfaceVariant
-            Icon(painterResource(R.drawable.ic_deadline), stringResource(R.string.deadline), Modifier.size(12.dp), tint = late)
+            Icon(iconPainter(R.drawable.ic_deadline), stringResource(R.string.deadline), Modifier.size(12.dp), tint = late)
             Text(texts.day(deadline, clock.today), style = style, color = late, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (place != null) Detail {

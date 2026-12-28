@@ -102,7 +102,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
             input.speak?.let { s -> button(speak, icon = R.drawable.ic_mic, colors = { ButtonDefaults.buttonColors() }) { s(title) } }
             button(
                 type, icon = R.drawable.ic_keyboard,
-                colors = { if (input.speak == null) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors() },
+                colors = { if (input.speak == null) ButtonDefaults.buttonColors() else quietColors() },
             ) { input.type(title) }
             note(example)
         }

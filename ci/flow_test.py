@@ -159,18 +159,19 @@ def covered():
     return f"{PKG}/.MainActivity" in sh("dumpsys activity activities | grep 'Hist ' || true")
 
 
-def first_start(extras):
-    """The very first start takes a while, and the system may still get in front of it."""
+def open_until(pattern, extras="", timeout=60):
+    """Opens the app and waits for [pattern]. The very first start takes a while, and the system may get in front of the
+    app: some time after the boot, and with its charging screen when the size of the display changes."""
     def ready():
-        if screens.node_bounds("^Sign in on phone$"):
-            return True
+        if bounds := screens.node_bounds(pattern):
+            return bounds
         if covered():
             print("     a screen of the system hides the app: brought back to the front", flush=True)
             open_app(extras)
         return False
 
     open_app(extras)
-    wait_for("start page", ready, 60)
+    return wait_for(f"{pattern!r} on screen", ready, timeout)
 
 
 def forget():
@@ -199,7 +200,7 @@ def phone_sign_in():
     password is reported on the phone, and the right one signs in without a second question."""
     screens.connect()
     before = len(watch_tokens(api))
-    first_start(with_relay())
+    open_until("^Sign in on phone$", with_relay())
     tap("^Sign in on phone$")
     shown("^Scan with phone$", 30)
     shown("^Works on any network$")
@@ -323,27 +324,142 @@ def write(entity, entity_id, **fields):
         raise RuntimeError(f"rejected: {answer['rejected']}")
 
 
+def sdk():
+    return int(sh("getprop ro.build.version.sdk"))
+
+
+def keyboard_open():
+    # Android 11 calls the keyboard ITYPE_IME.
+    return bool(re.search(r"InsetsSource [^\n]*type=(?:ime|ITYPE_IME)[^\n]* visible=true", sh("dumpsys window displays")))
+
+
+def close_keyboard():
+    """The keyboard of Android 11 sometimes misses the key while it still works on what was typed."""
+    until = time.time() + 20
+    while keyboard_open():
+        if time.time() > until:
+            raise RuntimeError("the keyboard does not go away")
+        sh("input keyevent BACK; sleep 3")
+
+
+def field():
+    """The text field that has the focus."""
+    nodes = screens.ET.fromstring(screens.ui_dump()).iter("node")
+    return next((n for n in nodes if n.get("focused") == "true" and n.get("class") == "android.widget.EditText"), None)
+
+
+def typed():
+    """What is in the text field that has the focus."""
+    node = field()
+    return None if node is None else node.get("text") or ""
+
+
+def new_keyboard():
+    """The keyboard of Wear OS 7 fills the display and shows itself what is typed. A field of the app gets nothing from the
+    keys that `input` presses; what is tapped on the keyboard arrives key by key."""
+    return int(sh("getprop ro.build.version.sdk").strip()) >= 37
+
+
+# Where the keys of that keyboard are on a display of 454 px; it is not in the UI dump.
+KEYS = {key: (x, y) for row, y, first, step in (("qwertyuiop", 200, 37, 42.1), ("asdfghjkl", 268, 44, 45.6), ("zxcvbnm", 336, 83, 47.8))
+        for key, x in ((key, first + i * step) for i, key in enumerate(row))}
+KEYS |= {" ": (227, 404), "shift": (130, 400), "delete": (323, 400)}
+
+
+def tap_key(key):
+    width, height = size()
+    x, y = KEYS[key]
+    sh(f"input tap {int(x * width / 454)} {int(y * height / 454)}; sleep 0.4")
+
+
+def tap_check():
+    """The tick beside the text on that keyboard, which sends it."""
+    width, height = size()
+    sh(f"input tap {int(width * 0.82)} {int(height * 0.28)}; sleep 3")
+
+
+def type_with_taps(text):
+    """Makes [text] the content of the text field that has the focus with taps on the keyboard of Wear OS 7."""
+    wait_for("the keyboard", keyboard_open, 15)
+    time.sleep(3)
+    for _ in range(3):
+        for _ in range(len(typed() or "")):
+            tap_key("delete")
+        for i, char in enumerate(text):
+            if char.isupper() and i:
+                tap_key("shift")
+            tap_key(char.lower())
+            # It starts a sentence with a capital by itself, but not every time.
+            if i == 0 and typed() != char:
+                tap_key("delete")
+                tap_key("shift")
+                tap_key(char.lower())
+        time.sleep(1)
+        if typed() == text:
+            return
+    raise RuntimeError(f"{text!r} cannot be typed, there is {typed()!r}")
+
+
+def type_text(text):
+    """Makes [text] the content of the text field that has the focus. Keys pressed while the keyboard is still opening
+    get lost, and a keyboard that suggests words may put a word back while it is deleted: look at what is there."""
+    for attempt in range(6):
+        time.sleep(1 + attempt)
+        there = typed()
+        if there == text:
+            return
+        if there:
+            sh("input keyevent MOVE_END; input keyevent " + " ".join(["DEL"] * (len(there) + 1)))
+            time.sleep(1)
+        sh(f"input text '{text.replace(' ', '%s')}'; sleep 1")
+    if typed() != text:
+        raise RuntimeError(f"{text!r} cannot be typed, there is {typed()!r}")
+
+
 def rewrite(pattern, text):
     """Replaces what is in the text field [pattern] and saves it."""
     shown(pattern)
-    sh("input keyevent MOVE_END; input keyevent " + " ".join(["DEL"] * 40))
-    sh(f"input text '{text.replace(' ', '%s')}'")
+    type_with_taps(text) if new_keyboard() else type_text(text)
     # The keyboard of the watch covers the button.
-    if "mImeShowing=true" in sh("dumpsys window"):
-        sh("input keyevent BACK")
-        wait_for("the keyboard to go", lambda: "mImeShowing=true" not in sh("dumpsys window"), 10)
+    close_keyboard()
+    shown(f"^{re.escape(text)}$")
     tap("^OK$")
 
 
 def answer(prompt, text):
     """Types [text] where the app asks for it: on the watch's own screen, or in the app where there is none."""
-    front = lambda: "WearRemoteInputActivity" in sh("dumpsys activity activities | grep topResumedActivity || true")
+    # Android 11 calls it mResumedActivity.
+    front = lambda: "WearRemoteInputActivity" in sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true")
     try:
         wait_for("the keyboard of the watch", front, 8)
     except RuntimeError:
         return rewrite(prompt, text)
-    time.sleep(1)
-    sh(f"input text '{text.replace(' ', '%s')}'; sleep 1; input keyevent ENTER")
+    width, height = size()
+    if new_keyboard():
+        # The watch listens, and only what is spoken counts there. The page's other button asks for the keyboard.
+        sh("input keyevent BACK")
+        wait_for("the watch to stop listening", lambda: not front(), 10)
+        # That button is at the top of the page, and `tap` only looks further down.
+        for _ in range(4):
+            sh(f"input swipe {width // 2} {int(height * 0.35)} {width // 2} {int(height * 0.8)} 150; sleep 0.5")
+        tap("^Type$")
+        for _ in range(5):
+            sh(f"sleep 3; input tap {int(width * 0.69)} {int(height * 0.487)}; sleep 3")
+            if keyboard_open():
+                break
+        for key in text:
+            tap_key(key)
+        return tap_check()
+    type_text(text)
+    # Enter does not send on every version. The buttons that do are not in the UI dump: next to the keys, and below the
+    # text where the watch listens first.
+    for send in ("keyevent ENTER", f"tap {int(width * 0.82)} {int(height * 0.28)}", f"tap {int(width * 0.645)} {int(height * 0.753)}"):
+        sh(f"input {send}")
+        try:
+            return wait_for("the keyboard of the watch to go", lambda: not front(), 6)
+        except RuntimeError:
+            pass
+    raise RuntimeError(f"the watch does not take {text!r}")
 
 
 @step
@@ -362,8 +478,8 @@ def time_and_repeat():
     task(lambda due, _: due.get("date") == today(1) and not due.get("time"))
     tap("^Date & time$")
     tap("^Repeat$")
-    answer("every Monday 9am", "every day 7am")
-    task(lambda due, rule: due.get("time") == "07:00" and rule == "every day")
+    answer("every Monday 9am", "every day at noon")
+    task(lambda due, rule: due.get("time") == "12:00" and rule == "every day")
 
 
 @step
@@ -427,13 +543,14 @@ def edit_reminders():
     confirm(r"^Delete reminder\?$")
     wait()
     shown("^Date & time$")
-    sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS")
-    try:
-        open_app(f"--es task {task}")
-        tap("^Reminders$")
-        shown("^Allow notifications$")
-    finally:
-        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    if sdk() >= 33:  # Before, there was no such permission.
+        sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS")
+        try:
+            open_app(f"--es task {task}")
+            tap("^Reminders$")
+            shown("^Allow notifications$")
+        finally:
+            sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     open_app(f"--es task {task}")
     tap("^Reminders$")
     shown("^At the time$")
@@ -463,7 +580,7 @@ def reminder_rings():
 
         def alarm():
             """Its time may differ by what the clocks of server and watch do."""
-            found = re.findall(rf"origWhen (\d+) whenElapsed \d+ {re.escape(PKG)}}}", sh("dumpsys alarm"))
+            found = re.findall(rf" (?:origWhen|when) (\d+)(?: whenElapsed \d+)? {re.escape(PKG)}}}", sh("dumpsys alarm"))
             return any(abs(int(when) - at) < 10_000 for when in found)
 
         wait_for("the alarm", alarm, 25)
@@ -611,18 +728,16 @@ def focus_timer():
     small = {"name": "small, large font", "width": 384, "height": 384, "density": 320, "font": 1.3}
     screens.set_display(small)
     try:
-        open_app("--es focus 1")
-        shown("^Take a break$")
+        open_until("^Take a break$", "--es focus 1")
         if bar := content_top():  # no watch has a status bar: the app gets the whole 384 px as there
             screens.set_display({**small, "height": 384 + bar})
-            open_app("--es focus 1")
+            open_until("^Take a break$", "--es focus 1")
         button, title = shown("^Take a break$"), shown("^Pick up the parcel$")
         if title[3] > button[1] or title[3] - title[1] < 12 * 1.3 * 2:
             raise RuntimeError(f"the task {title} is cut off by the buttons at {button}")
     finally:
         screens.reset_display()
-    open_app()
-    shown("^Today$")
+    open_until("^Today$")
     tap("^Focus")  # the running session is on the start page and leads back to it
     x1, y1, x2, y2 = shown("^Stop$")
     sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
@@ -641,10 +756,11 @@ def filter_opens():
 
 def time_at_top():
     """Whether something is drawn in the top middle of the screen. The time is not in the UI dump."""
+    top = content_top()  # The status bar of plain Android has a time of its own.
     frame = screens.adb("exec-out", "screencap", binary=True)
     width, height = struct.unpack("<II", frame[:8])
     start = len(frame) - width * height * 4  # the length of the header depends on the Android version
-    rows = (frame[start + (y * width + width // 3) * 4:start + (y * width + width * 2 // 3) * 4] for y in range(height // 11))
+    rows = (frame[start + (y * width + width // 3) * 4:start + (y * width + width * 2 // 3) * 4] for y in range(top, top + height // 11))
     return any(max(row[c::4]) > 100 for row in rows for c in range(3))
 
 
@@ -704,6 +820,45 @@ def behaviour_options():
         put_off("Call the bank", 60)
     finally:
         choose(30)
+
+
+@step
+def appearance():
+    """A choice shows at once and is kept, its list stays open, and all of it can be undone."""
+    stored = lambda: sh(f"run-as {PKG} cat shared_prefs/settings.xml 2>/dev/null || true")
+    kept = lambda name, value: wait_for(f"{name} {value}", lambda: re.search(rf'name="{name}">{value}<', stored()), 15)
+    open_app("--es route settings")
+    tap("^Appearance$")
+    tap("^Accent colour$")
+    tap("^Blue$")
+    kept("accentColour", "BLUE")
+    tap("^Pink$")
+    kept("accentColour", "PINK")
+    sh("input keyevent BACK")
+    shown("^Pink$")
+    tap("^Text size$")
+    tap("^Very large$")
+    kept("textSize", "LARGEST")
+    sh("input keyevent BACK")
+    # The app stays open when its icon changes, and the launcher follows when the app is left.
+    launcher = lambda: sh(f"cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {PKG}")
+    sh(f"am force-stop {PKG}; am start -W -n {PKG}/.icon.GREEN --es route look >/dev/null")
+    tap("^App icon$")
+    tap("^Blue$")
+    kept("appIcon", "BLUE")
+    time.sleep(3)
+    shown("^Purple$")
+    sh("input keyevent HOME")
+    wait_for("the blue icon in the launcher", lambda: launcher().strip().endswith(".icon.BLUE"), 15)
+    sh(f"am force-stop {PKG}")
+    open_app("--es route look")
+    shown("^Pink$")
+    tap("^Reset appearance$")
+    kept("accentColour", "GREEN")
+    kept("textSize", "NORMAL")
+    kept("appIcon", "GREEN")
+    sh("input keyevent HOME")
+    wait_for("the green icon in the launcher", lambda: launcher().strip().endswith(".icon.GREEN"), 15)
 
 
 @step

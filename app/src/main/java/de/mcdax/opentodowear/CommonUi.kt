@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
@@ -29,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -41,6 +39,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,7 +73,7 @@ internal val LocalUndoRoom = compositionLocalOf { 0.dp }
 
 /** So large that second lines and big headings leave no room for what matters. */
 @Composable
-internal fun largeText() = LocalConfiguration.current.fontScale > 1.15f
+internal fun largeText() = LocalConfiguration.current.fontScale * LocalLook.current.textSize.scale > 1.15f
 
 /** Text at the very top starts where the round edge is still narrow. */
 @Composable
@@ -141,9 +140,9 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     fun pair(key: Any, first: Action, second: Action) = entry(key) { modifier, transformation ->
         Row(modifier.fading(transformation), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (action in listOf(first, second)) {
-                Button(onClick = action.onClick, Modifier.weight(1f).height(pairHeight()), colors = ButtonDefaults.filledTonalButtonColors()) {
+                Button(onClick = action.onClick, Modifier.weight(1f).height(pairHeight()), shape = cardShape(), colors = quietColors()) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(action.icon), action.label, Modifier.size(ButtonDefaults.LargeIconSize))
+                        Icon(iconPainter(action.icon), action.label, Modifier.size(ButtonDefaults.LargeIconSize))
                     }
                 }
             }
@@ -164,7 +163,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     /** A text of any length under a small [header]; can be tapped to change it if [onClick] is given. */
     fun card(header: String, text: String, key: Any, hint: String? = null, clickLabel: String? = null, onClick: (() -> Unit)? = null) = entry(key) { modifier, transformation ->
         Column(
-            modifier.fading(transformation).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+            modifier.fading(transformation).clip(cardShape()).background(MaterialTheme.colorScheme.surfaceContainer)
                 .then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, onClick = onClick) else Modifier)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -177,7 +176,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         }
     }
 
-    /** [selected]: for one of several choices, whether it is the current one. [lower]: moves the whole button down. */
+    /** [selected]: for one of several choices, whether it is the current one. [lower]: moves the whole button down. [font]: of the label, instead of the chosen one. */
     fun button(
         label: String,
         key: Any = label,
@@ -189,26 +188,28 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         enabled: Boolean = true,
         selected: Boolean? = null,
         lower: Dp = 0.dp,
+        font: FontFamily? = null,
         onClick: () -> Unit,
     ) = entry(key) { modifier, transformation ->
         Button(
             onClick = onClick,
             modifier = Modifier.offset(y = lower).then(if (selected == null) modifier else modifier.semantics { this.selected = selected }),
             enabled = enabled,
-            colors = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else ButtonDefaults.filledTonalButtonColors(),
+            shape = cardShape(),
+            colors = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else quietColors(),
             transformation = transformation,
             icon = icon?.let {
                 {
                     Icon(
-                        painterResource(it), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize),
+                        iconPainter(it), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize),
                         tint = iconColor ?: androidx.wear.compose.material3.LocalContentColor.current,
                     )
                 }
             },
             secondaryLabel = value?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
             label = {
-                Text(label, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (selected == true) Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(18.dp))
+                Text(label, Modifier.weight(1f), fontFamily = font, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (selected == true) Icon(iconPainter(R.drawable.ic_check), contentDescription = null, Modifier.size(18.dp))
                 if (trailing != null) {
                     Text(trailing, Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
@@ -231,7 +232,7 @@ internal fun EditableText(text: String, style: TextStyle, modifier: Modifier = M
     modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
     style = style, textAlign = align, color = color,
     inlineContent = mapOf(PENCIL to InlineTextContent(Placeholder(0.8.em, 0.8.em, PlaceholderVerticalAlign.TextCenter)) {
-        Icon(painterResource(R.drawable.ic_edit), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(iconPainter(R.drawable.ic_edit), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }),
 )
 
@@ -282,7 +283,7 @@ internal fun Page(
 @Composable
 internal fun EdgeAction(label: String, @DrawableRes icon: Int? = null, enabled: Boolean = true, onClick: () -> Unit) {
     EdgeButton(onClick = onClick, buttonSize = EdgeButtonSize.Medium, enabled = enabled) {
-        if (icon != null) Icon(painterResource(icon), contentDescription = label) else Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (icon != null) Icon(iconPainter(icon), contentDescription = label) else Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
