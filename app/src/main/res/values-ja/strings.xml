@@ -58,7 +58,7 @@
     <string name="offline">オフライン</string>
     <string name="server_problem">サーバーに問題があります</string>
     <string name="refused">サーバーがこの変更を受け付けませんでした</string>
-    <string name="accent">アクセントカラー</string>
+    <string name="accent">アクセント色</string>
     <string name="red">赤</string>
     <string name="orange">オレンジ</string>
     <string name="green">緑</string>
