@@ -380,7 +380,7 @@ internal fun CheckCircle(task: Task, ticked: Boolean, enabled: Boolean, modifier
     val label = stringResource(R.string.complete_task, task.title)
     val done = stringResource(if (ticked) R.string.is_done else R.string.is_open)
     val state = listOfNotNull(done, rememberTexts().priority(task.priority).takeIf { task.priority < NO_PRIORITY }).joinToString(", ")
-    val ring = priorityColor(task.priority)
+    val ring = priorityColor(task.priority).seenOn(MaterialTheme.colorScheme.surfaceContainer)
     val fill by animateColorAsState(if (ticked) ring else ring.copy(alpha = if (task.priority < NO_PRIORITY) 0.18f else 0f), label = "tick")
     Box(
         modifier

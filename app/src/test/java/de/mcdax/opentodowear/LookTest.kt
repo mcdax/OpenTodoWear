@@ -36,6 +36,23 @@ class LookTest {
     }
 
     @Test
+    fun `icons, dots and switches can be seen on every button`() {
+        val lists = listOf("#000000", "#383838", "#444444", "#22a06b", "#0000ff").map { listColor(it)!! }
+        for (look in looks) with(wristColors(look)) {
+            // As it is and as the current one of several choices.
+            for (surface in listOf(surfaceContainer, primaryContainer)) {
+                for (color in lists + (1..NO_PRIORITY).map(::priorityColor) + InboxColor + UpcomingColor + TodayColor) {
+                    assertTrue("$look $color", contrast(color.seenOn(surface), surface) >= 3f)
+                }
+            }
+            assertTrue("$look switch", contrast(tertiary, surfaceContainer) >= 3f)
+            assertTrue("$look its knob", contrast(onTertiary, tertiary) >= 3f)
+            assertTrue("$look button that waits", contrast(onSurfaceVariant, surfaceContainerLow) >= 4.5f)
+        }
+        assertEquals("a colour that can be seen stays as it is", TodayColor, TodayColor.seenOn(Color.Black))
+    }
+
+    @Test
     fun `buttons stand out from every background`() {
         for (look in looks) with(wristColors(look)) { assertTrue("$look", contrast(surfaceContainer, background) >= 1.08f) }
     }
@@ -88,6 +105,8 @@ class LookTest {
         val nodes = manifest.getElementsByTagName("activity-alias")
         val entries = (0 until nodes.length).map { nodes.item(it) as Element }.associateBy { it.getAttributeNS(android, "name") }
         assertEquals(Accent.entries.map { ".icon.${it.name}" }.toSet(), entries.keys)
+        // The manifest's short names begin with the namespace, which is the name of the app as well.
+        assertEquals("de.mcdax.opentodowear.icon.RED", AppIcon.entry(BuildConfig.APPLICATION_ID, Accent.RED))
         for (colour in Accent.entries) {
             val entry = entries.getValue(".icon.${colour.name}")
             assertEquals(colour.name, (colour == Look().appIcon).toString(), entry.getAttributeNS(android, "enabled"))

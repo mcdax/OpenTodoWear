@@ -356,16 +356,6 @@ class TaskLogicTest {
     }
 
     @Test
-    fun `dark project colours are lightened until they can be seen`() {
-        for (hex in listOf("#000000", "#383838", "#22a06b", "#0000ff")) {
-            val c = listColor(hex)!!
-            val lum = { x: Float -> if (x <= 0.04045f) x / 12.92f else Math.pow((x + 0.055) / 1.055, 2.4).toFloat() }
-            val light = 0.2126f * lum(c.red) + 0.7152f * lum(c.green) + 0.0722f * lum(c.blue)
-            assertTrue(hex, (light + 0.05f) / (0.0168f + 0.05f) >= 2.9f)
-        }
-    }
-
-    @Test
     fun `a deadline is late from the day after`() {
         val today = LocalDate.parse("2026-12-01")
         assertEquals(LateColor, deadlineColor(today.minusDays(1), today))

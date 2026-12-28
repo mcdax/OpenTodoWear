@@ -28,6 +28,7 @@ import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Shapes
+import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Typography
 import java.time.LocalDate
 
@@ -137,6 +138,11 @@ internal fun cardShape() = RoundedCornerShape(LocalLook.current.corners.dp.dp)
 @Composable
 internal fun quietColors() = ButtonDefaults.filledTonalButtonColors(
     iconColor = if (LocalLook.current.colouredIcons) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+    // Still to be read while it waits for something.
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    disabledSecondaryContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    disabledIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
 )
 
 /** The ring of a task's checkbox: the usual colours for priority 1 to 3, grey for none. */
@@ -170,16 +176,30 @@ internal val UpcomingColor = Color(0xFFC9AAFF)
 
 /** What icons and dots need at least to be seen on a button. */
 private const val MIN_CONTRAST = 3f
-private val ButtonSurface = Color(0xFF212327)
 
 private fun contrast(light: Color, dark: Color) = (light.luminance() + 0.05f) / (dark.luminance() + 0.05f)
 
-/** A project's or label's colour ("#22a06b"), lightened as far as it takes to recognise it on a dark surface. */
+/** A project's or label's colour ("#22a06b"), a little lighter than in the browser. See [seenOn]. */
 internal fun listColor(hex: String): Color? {
     val rgb = hex.removePrefix("#").takeIf { it.length == 6 }?.toLongOrNull(16) ?: return null
-    val color = Color(0xFF000000 or rgb)
-    return generateSequence(0.78f) { it - 0.08f }.map { color.copy(alpha = it).compositeOver(Color.White) }
-        .first { contrast(it, ButtonSurface) >= MIN_CONTRAST }
+    return Color(0xFF000000 or rgb).on(Color.White, 0.78f)
+}
+
+/** This colour of an icon or a dot, lightened as far as it takes to recognise it on the dark [surface]. */
+internal fun Color.seenOn(surface: Color): Color =
+    generateSequence(1f) { it - 0.05f }.takeWhile { it > 0f }.map { on(Color.White, it) }.firstOrNull { contrast(it, surface) >= MIN_CONTRAST } ?: Color.White
+
+/** On is the light accent with a dark knob: the accent of a main button would hardly stand out from the entry. */
+@Composable
+internal fun switchColors() = with(MaterialTheme.colorScheme) {
+    SwitchButtonDefaults.switchButtonColors(
+        checkedContainerColor = surfaceContainer,
+        checkedContentColor = onSurface,
+        checkedThumbColor = onTertiary,
+        checkedThumbIconColor = tertiary,
+        checkedTrackColor = tertiary,
+        checkedTrackBorderColor = tertiary,
+    )
 }
 
 @Composable

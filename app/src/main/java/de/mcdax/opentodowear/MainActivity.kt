@@ -48,7 +48,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         // Whatever is still waiting (a task ticked off a second ago) is sent even if the app is closed now.
         val session = Session.get(this)
-        AppIcon.show(this, session.settings.flow.value.look.appIcon)
+        // It is stopped but comes back at once when the font size or the language changes.
+        if (!isChangingConfigurations) AppIcon.show(this, session.settings.flow.value.look.appIcon)
         if ((session.repository.value?.state?.value?.pending ?: 0) > 0) BackgroundSync.sendLater(this, session.undoMs())
     }
 

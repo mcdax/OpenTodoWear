@@ -62,7 +62,6 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
-import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
@@ -153,10 +152,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     fun switch(label: String, key: Any, checked: Boolean, onChange: (Boolean) -> Unit) = entry(key) { modifier, transformation ->
         SwitchButton(
             checked = checked, onCheckedChange = onChange, modifier = modifier, transformation = transformation,
-            colors = SwitchButtonDefaults.switchButtonColors(
-                checkedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
+            colors = switchColors(),
         ) { Text(label) }
     }
 
@@ -191,18 +187,19 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         font: FontFamily? = null,
         onClick: () -> Unit,
     ) = entry(key) { modifier, transformation ->
+        val look = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else quietColors()
         Button(
             onClick = onClick,
             modifier = Modifier.offset(y = lower).then(if (selected == null) modifier else modifier.semantics { this.selected = selected }),
             enabled = enabled,
             shape = cardShape(),
-            colors = colors?.invoke() ?: if (selected == true) ButtonDefaults.filledVariantButtonColors() else quietColors(),
+            colors = look,
             transformation = transformation,
             icon = icon?.let {
                 {
                     Icon(
                         iconPainter(it), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize),
-                        tint = iconColor ?: androidx.wear.compose.material3.LocalContentColor.current,
+                        tint = iconColor?.seenOn(look.containerColor) ?: androidx.wear.compose.material3.LocalContentColor.current,
                     )
                 }
             },
@@ -290,5 +287,5 @@ internal fun EdgeAction(label: String, @DrawableRes icon: Int? = null, enabled: 
 /** A small dot in the colour of a project or label. */
 @Composable
 internal fun Dot(color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.size(8.dp).background(color, CircleShape))
+    Box(modifier.size(8.dp).background(color.seenOn(MaterialTheme.colorScheme.surfaceContainer), CircleShape))
 }

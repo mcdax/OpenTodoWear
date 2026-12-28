@@ -40,6 +40,7 @@ DISPLAYS = [
 TASK = "--es task {task:Finish the slides for Monday's review}"
 # "Sign in on phone" then offers its other way at once, and the test needs no relay.
 NO_RELAY = "--es relay http://localhost:9"
+LARGEST = "--es route look --es look textSize=LARGEST"
 SCREENS = [
     {"name": "welcome", "signed_out": True, "steps": [], "shows": r"^Sign in on phone$"},
     {"name": "phone unreachable", "signed_out": True, "extras": NO_RELAY, "steps": [["tap_text", "^Sign in on phone$"]],
@@ -76,6 +77,10 @@ SCREENS = [
     {"name": "behaviour", "extras": "--es route settings", "steps": [["tap_text", "^Times and reminders$"]],
      "shows": r"^Reminders on the watch$"},
     {"name": "sign out", "extras": "--es route settings", "steps": [["tap_text", "^Sign out$"]], "shows": r"^Sign out\?$"},
+    # In the largest text there is.
+    {"name": "appearance", "extras": LARGEST, "steps": [], "shows": r"^Appearance$"},
+    {"name": "font", "extras": LARGEST, "steps": [["tap_text", "^Font$"]], "shows": r"^Nunito$"},
+    {"name": "app icon", "extras": LARGEST, "steps": [["tap_text", "^App icon$"]], "shows": r"^Green$"},
 ]
 MARGIN = 0.01        # fraction of the radius
 BAND = 0.6           # rows checked: |y - centre| <= BAND * radius
