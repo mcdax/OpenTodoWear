@@ -1,0 +1,19 @@
+{
+  "name": "opentodowear-signin-relay",
+  "private": true,
+  "description": "Relay for signing in to OpenTodoWear on the phone: passes end-to-end encrypted questions and answers between the sign-in page and the watch.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.1",
+    "vitest": "5.1.2",
+    "wrangler": "4.176.1"
+  }
+}

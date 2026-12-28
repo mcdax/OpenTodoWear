@@ -1,5 +1,5 @@
 {
-  "_comment": "Screens for the /screens PR collages. Each screen starts the app fresh with the demo account's lists (ci/screens.py) and runs its steps. extras are added to the am start command: hooks of the debug build that open a page (list with id, task, add with line, route) or change something (accent); {task:<title>}, {project:<name>}, {label:<name>} and {view:<name>} stand for ids of the demo account (ci/seed_server.py). signed_out shows the app before signing in. tap_text taps the first node whose text or content description matches the regex (scrolling if needed). to_end scrolls to the end of the page. expect is a regex that must match a text on screen before the screenshot is taken (otherwise the attempt fails). Screens of one group that start alike and whose steps continue those of another screen are taken in one sequence from a single start. Vertical swipes are slow (1.5 s) so lists stop exactly where the finger does, without fling; that keeps scrolled screens identical between runs. displays are the round Wear OS watch sizes (size = width = height in px). rect_displays are displays without a round shape; each names its emulator (ci/screens_config.py: square = square Wear OS watch, tall = upright Android watch without Wear OS) and its screens are taken on runners of their own (ci/screens_plan.py). The code of 'Sign in on phone' is random and needs Wi-Fi, so it is only in ci/flow_test.py. Coordinates are fractions of the display's width and height. Groups run in parallel; '/screens lists task' or '/screens today' takes only those groups or screens; 'fresh' (e.g. '/screens fresh lists') takes every 'before' screenshot anew instead of reusing the warm-up's.",
+  "_comment": "Screens for the /screens PR collages. Each screen starts the app fresh with the demo account's lists (ci/screens.py) and runs its steps. extras are added to the am start command: hooks of the debug build that open a page (list with id, task, add with line, route) or change the appearance (look, see Look.stored; what it does not name is as in a new app); {task:<title>}, {project:<name>}, {label:<name>} and {view:<name>} stand for ids of the demo account (ci/seed_server.py). signed_out shows the app before signing in. tap_text taps the first node whose text or content description matches the regex (scrolling if needed). to_end scrolls to the end of the page. expect is a regex that must match a text on screen before the screenshot is taken (otherwise the attempt fails). Screens of one group that start alike and whose steps continue those of another screen are taken in one sequence from a single start. Vertical swipes are slow (1.5 s) so lists stop exactly where the finger does, without fling; that keeps scrolled screens identical between runs. displays are the round Wear OS watch sizes (size = width = height in px). rect_displays are displays without a round shape; each names its emulator (ci/screens_config.py: square = square Wear OS watch, tall = upright Android watch without Wear OS) and its screens are taken on runners of their own (ci/screens_plan.py). The code of 'Sign in on phone' is random, so it is only in ci/flow_test.py and ci/round_test.py; 'phone unreachable' names a relay that does not exist. Coordinates are fractions of the display's width and height. Groups run in parallel; '/screens lists task' or '/screens today' takes only those groups or screens; 'fresh' (e.g. '/screens fresh lists') takes every 'before' screenshot anew instead of reusing the warm-up's.",
   "displays": [
     {
       "name": "227 dp",
@@ -60,13 +60,6 @@
       ],
       "extras": "--es route menu",
       "expect": "^Settings$"
-    },
-    {
-      "name": "more lists",
-      "group": "lists",
-      "steps": [],
-      "extras": "--es route more",
-      "expect": "^Upcoming$"
     },
     {
       "name": "today",
@@ -175,23 +168,13 @@
         ["to_end"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
-      "expect": "^Add sub-task$"
-    },
-    {
-      "name": "task more",
-      "group": "task",
-      "steps": [
-        ["tap_text", "^More$"],
-        ["to_end"]
-      ],
-      "extras": "--es task {task:Finish the slides for Monday's review}",
-      "expect": "^Delete$"
+      "expect": "^Delete with sub-tasks$"
     },
     {
       "name": "date",
       "group": "task",
       "steps": [
-        ["tap_text", "^Date$"]
+        ["tap_text", "^Date & time$"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
       "expect": "^Speak$|^Type$"
@@ -200,7 +183,7 @@
       "name": "date scrolled",
       "group": "task",
       "steps": [
-        ["tap_text", "^Date$"],
+        ["tap_text", "^Date & time$"],
         ["swipe", 0.5, 0.8, 0.5, 0.35, 1500],
         ["swipe", 0.5, 0.8, 0.5, 0.35, 1500]
       ],
@@ -211,7 +194,7 @@
       "name": "time",
       "group": "task",
       "steps": [
-        ["tap_text", "^Date$"],
+        ["tap_text", "^Date & time$"],
         ["tap_text", "^Pick time$"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}"
@@ -226,8 +209,73 @@
       "expect": "^Priority 1$"
     },
     {
+      "name": "reminders",
+      "group": "details",
+      "steps": [
+        ["tap_text", "^Reminders$"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^Fixed time$"
+    },
+    {
+      "name": "reminder choices",
+      "group": "details",
+      "steps": [
+        ["tap_text", "^Reminders$"],
+        ["tap_text", "^Add reminder$"]
+      ],
+      "extras": "--es task {task:Team lunch}",
+      "expect": "^At the time"
+    },
+    {
+      "name": "change reminder",
+      "group": "details",
+      "steps": [
+        ["tap_text", "^Reminders$"],
+        ["tap_text", "before the deadline$"],
+        ["to_end"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^Delete$"
+    },
+    {
+      "name": "labels",
+      "group": "details",
+      "steps": [
+        ["tap_text", "^Labels$"]
+      ],
+      "extras": "--es task {task:Finish the slides for Monday's review}",
+      "expect": "^errand$"
+    },
+    {
+      "name": "comments",
+      "group": "details",
+      "steps": [],
+      "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+      "expect": "^Comments$"
+    },
+    {
+      "name": "comments scrolled",
+      "group": "details",
+      "steps": [
+        ["to_end"]
+      ],
+      "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+      "expect": "^Use the new template$"
+    },
+    {
+      "name": "delete comment",
+      "group": "details",
+      "steps": [
+        ["tap_text", "^Use the new template$"],
+        ["tap_text", "^Delete$"]
+      ],
+      "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+      "expect": "^Delete comment\\?$"
+    },
+    {
       "name": "start focus",
-      "group": "task",
+      "group": "details",
       "steps": [],
       "extras": "--es route startfocus/{task:Finish the slides for Monday's review}",
       "expect": "^Start timer$"
@@ -271,7 +319,7 @@
         ["tap_text", "^Layout and shortcuts$"]
       ],
       "extras": "--es route settings",
-      "expect": "^Start on Today$"
+      "expect": "^Start with Today$"
     },
     {
       "name": "layout scrolled",
@@ -287,10 +335,97 @@
       "name": "behaviour",
       "group": "setup",
       "steps": [
-        ["tap_text", "^Times and privacy$"]
+        ["tap_text", "^Times and reminders$"]
       ],
       "extras": "--es route settings",
-      "expect": "^Time to undo$"
+      "expect": "^Reminders on the watch$"
+    },
+    {
+      "name": "appearance",
+      "group": "look",
+      "steps": [],
+      "extras": "--es route look",
+      "expect": "^Appearance$"
+    },
+    {
+      "name": "appearance scrolled",
+      "group": "look",
+      "steps": [
+        ["to_end"]
+      ],
+      "extras": "--es route look",
+      "expect": "^Coloured icons$"
+    },
+    {
+      "name": "accent",
+      "group": "look",
+      "steps": [
+        ["tap_text", "^Accent colour$"]
+      ],
+      "extras": "--es route look",
+      "expect": "^Turquoise$"
+    },
+    {
+      "name": "colour strength",
+      "group": "look",
+      "steps": [
+        ["tap_text", "^Colour strength$"]
+      ],
+      "extras": "--es look accentColour=BLUE --es route look",
+      "expect": "^Muted$"
+    },
+    {
+      "name": "look muted",
+      "group": "look",
+      "steps": [],
+      "extras": "--es look accentColour=BLUE,strength=MUTED --es task {task:Finish the slides for Monday's review}",
+      "expect": "^Complete$"
+    },
+    {
+      "name": "font",
+      "group": "look",
+      "steps": [
+        ["tap_text", "^Font$"]
+      ],
+      "extras": "--es route look",
+      "expect": "^Nunito$"
+    },
+    {
+      "name": "app icon",
+      "group": "look",
+      "steps": [
+        ["tap_text", "^App icon$"]
+      ],
+      "extras": "--es route look",
+      "expect": "^Turquoise$"
+    },
+    {
+      "name": "look navy",
+      "group": "look",
+      "steps": [],
+      "extras": "--es look accentColour=BLUE,backdrop=NAVY,buttons=ACCENT,corners=ROUND,typeface=NUNITO,icons=FILLED,colouredIcons=true",
+      "expect": "^Today$"
+    },
+    {
+      "name": "look grey",
+      "group": "look",
+      "steps": [],
+      "extras": "--es look accentColour=ORANGE,backdrop=GREY,buttons=GREY,corners=SHARP,typeface=MONO,textSize=SMALL --es route menu",
+      "expect": "^Add task$"
+    },
+    {
+      "name": "look largest",
+      "group": "look",
+      "steps": [],
+      "extras": "--es look accentColour=PINK,typeface=LORA,textSize=LARGEST --es task {task:Call the dentist}",
+      "expect": "^Call the dentist$"
+    },
+    {
+      "name": "look largest list",
+      "group": "look",
+      "steps": [],
+      "extras": "--es look accentColour=YELLOW,buttons=NAVY,corners=SOFT,typeface=INTER,textSize=LARGEST",
+      "expect": "^Today$"
     },
     {
       "name": "unlock",
@@ -313,6 +448,16 @@
       "group": "setup",
       "steps": [],
       "expect": "^Sign in on phone$",
+      "signed_out": true
+    },
+    {
+      "name": "phone unreachable",
+      "group": "setup",
+      "extras": "--es relay http://localhost:9",
+      "steps": [
+        ["tap_text", "^Sign in on phone$"]
+      ],
+      "expect": "^The sign-in service cannot be reached",
       "signed_out": true
     },
     {

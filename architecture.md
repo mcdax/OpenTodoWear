@@ -21,7 +21,7 @@ never reach another one.
 | Layer | Files | Purpose |
 |---|---|---|
 | Server | `Api.kt` | The OpenTodo REST API: requests, answers, stable error codes. The only file that talks to the server. |
-| | `ChangeLog.kt` | The server's change log (`/sync`), for what REST does not offer: preferences, focus, encrypted texts. |
+| | `ChangeLog.kt` | The server's change log (`/sync`), for what REST does not offer: preferences, focus, reminders, comments, new encrypted tasks. |
 | Data | `Model.kt` | Tasks, projects, labels, filters, completions, and the queued changes (`Op`). |
 | | `TaskLogic.kt` | What a list contains and in which order, repeating tasks, postponing, goals. Plain Kotlin. |
 | | `Filter.kt`, `QuickAdd.kt` | Saved filters and the line typed for a new task, read on the watch: for encrypted accounts, whose texts the server cannot read. |
@@ -29,20 +29,28 @@ never reach another one.
 | | `Store.kt` | Reads and writes the snapshot, the queue and the account; encrypts the token and the account key with a Keystore key. |
 | | `Session.kt` | Who is signed in: loads the account, changes it, signs out. |
 | | `Repository.kt` | The state every screen reads. Applies changes at once, queues, sends and replays them; undo. |
+| | `Reminders.kt` | When a task's reminders are due, by the rules of the server, and how they are changed. |
+| | `Repeats.kt` | The dates of a repeating task, by the rules of the server: to remind of one while the last is still open. Plain Kotlin. |
 | | `BackgroundSync.kt` | Syncing while the app is closed (WorkManager), and the start of the next day. |
 | Encryption | `Crypto.kt` | OpenTodo's end-to-end encryption: passphrase → account key, sealing and opening a field. Plain Kotlin. |
 | | `Encrypted.kt` | An encrypted account: unlocking it, opening what the server sent, sealing what is sent. |
 | Sign-in | `SignIn.kt` | Password → API token, with two-factor code; why it failed. |
-| | `PhoneSignIn.kt` | Small HTTP server for the phone's browser, the encryption, the page (`assets/signin.html`). |
+| | `PhoneSignIn.kt` | Acts on what the phone sends: signs in or unlocks, asks on the watch before it does. |
+| | `Dialogue.kt` | The conversation with the phone: sealed questions and answers in rounds ([protocol](relay/PROTOCOL.md)). The same for both ways. |
+| | `RelayLink.kt`, `PhoneServer.kt` | The two ways: a relay on the internet, or a small HTTP server on the watch for the same Wi-Fi. |
+| | `PhoneController.kt` | "Sign in on phone" from the code to the end, independent of the screen. |
 | | `QrCode.kt` | QR code encoder. |
 | Screens | `MainActivity.kt`, `App.kt` | Start, extras of the debug build, navigation. |
-| | `Lists.kt` | Menu, task lists, "More", undo. |
-| | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt` | One task, adding a task, and the pages for date, priority and project. |
+| | `Lists.kt` | Menu, task lists, undo. |
+| | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt`, `ReminderEditor.kt` | One task, adding a task, and the pages for date, priority, project, labels and reminders. |
+| | `CommentsScreen.kt` | The comments of a task. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |
-| | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt` | Signing in and unlocking on the watch or the phone, settings. |
-| | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Theme.kt` | Shared pieces: list frame, voice and keyboard input, dates as text, colours. |
+| | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt`, `LookScreen.kt` | Signing in and unlocking on the watch or the phone, settings, appearance. |
+| | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Look.kt`, `Theme.kt`, `AppIcon.kt` | Shared pieces: list frame, voice and keyboard input, dates as text; what can be chosen about the appearance and the colours, type and shapes that follow from it; the icon in the launcher. |
 | Outside the app | `Tiles.kt`, `Complications.kt`, `Surfaces.kt` | Tiles and complications from stored data, and refreshing them. |
+| | `ReminderAlarm.kt` | The alarm for the next reminder, its notification and the buttons on it. |
 | | `FocusAlarm.kt` | The running session on the watch face, and the alarm at the end of a phase. |
+| | `ExactAlarms.kt` | Whether both may ring on the minute, and the way to the system's page for it. |
 
 ## How a change travels
 
@@ -72,8 +80,9 @@ reads the line itself (`QuickAdd.kt`), as the web app does.
 
 The passphrase unwraps the account key that the server stores wrapped (`GET /encryption/keys`). It is used once and
 not kept; the account key is stored next to the token, encrypted with a Keystore key. Names, descriptions and queries
-are opened when the lists are loaded and sealed right before they are sent. They go through `/sync`; everything that is
-not encrypted (dates, priority, ticking off) uses the same REST calls as for other accounts.
+are opened when the lists are loaded and sealed right before they are sent. New tasks, new labels and
+comments go through `/sync`; changes to a task use the same REST calls as for other accounts, a changed name or
+description sealed.
 
 Without the key the account is locked: the app shows no lists and sends nothing, so that no text ever reaches the
 server unsealed. The same happens if the server says that encryption is off for an account the watch knows as
@@ -82,10 +91,23 @@ encrypted, until the user confirms it on the watch.
 The format the watch writes (`enc:v1:`) does not tell the age of a field: a server could hand out an earlier version of
 the same field without the watch noticing. The newer `enc:v2:`, which the watch only reads, has a time stamp in it.
 
+## Signing in on the phone
+
+The code on the watch opens a page on the phone; the two exchange sealed questions and answers in rounds, by
+[relay/PROTOCOL.md](relay/PROTOCOL.md). Over the internet the messages go through a relay (`relay/`), in the same Wi-Fi
+straight to the watch. If the relay cannot be reached, the watch offers the Wi-Fi; it never changes over by itself.
+
+The page is in `app/src/main/assets/signin/`, once for both ways: the watch serves it from there in the Wi-Fi, and
+`signin-page/` hosts the same files for the internet. A change to it or to the protocol has to keep working with versions
+of the app that are already installed.
+
+Before the first request to a server the watch asks whether to sign in there as this account; somebody else could have
+photographed the code.
+
 ## Focus timer
 
 A session is one preference of the account (`focus_run`) and a time entry, both in the change log, so every app of the
-account shows the same one. The timer is computed from its start time; nothing runs in the background. An exact alarm
+account shows the same one. The timer is computed from its start time; nothing runs in the background. An alarm
 vibrates at the end of a phase, but only for sessions this watch changed last. The sound and alert settings of the web
 app are not used.
 
@@ -108,11 +130,11 @@ Unit tests cover the logic. `ci/` has the emulator tests:
 | File | Purpose |
 |---|---|
 | `demo_server.sh`, `seed_server.py`, `seed_encrypted.mjs` | A throwaway OpenTodo server with a demo account and an encrypted one. |
-| `flow_test.py`, `phone.mjs` | End-to-end test: operates the app, checks the result on the server. `phone.mjs` plays the phone. |
+| `on_cloudflare.sh` | Waits until an address is served by Cloudflare; for the workflow that deploys the phone sign-in. |
+| `flow_test.py`, `phone.mjs`, `demo_relay.sh` | End-to-end test: operates the app, checks the result on the server. `phone.mjs` plays the phone: the real page in Chrome, through a relay of its own. |
 | `round_test.py` | Nothing is cut off at the round edge and long pages have a scroll indicator. |
 | `screens.json`, `screens.py` | The screens of `/screens` and how to reach them. |
 | `screens_*.py`, `collage.py` | Selection, checks, collages and the comment of `/screens`. |
 | `create_avd.sh`, `boot_emulator.sh`, `emulator_clock.sh`, `avd_plan.py`, `warm_up_run.py` | Emulators and their caches. |
 | `release_check.py` | The release build contains none of the test hooks. |
 | `profile_check.py` | The release build tells Android what to compile ahead of time. |
-| `page_test.mjs` | The encryption of the sign-in page. |

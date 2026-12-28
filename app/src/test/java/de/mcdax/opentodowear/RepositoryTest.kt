@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,8 +28,10 @@ class RepositoryTest {
     private val start = LocalDate.of(2026, 3, 11).atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
     private val today = "2026-03-11"
 
-    private fun TestScope.repository(server: Server, store: MemoryStore = MemoryStore(), scope: CoroutineScope = backgroundScope) = Repository(
-        store, server, "device", scope, clock = { start + currentTime }, zone = { zone }, locale = { Locale.US },
+    private fun TestScope.repository(
+        server: Server, store: MemoryStore = MemoryStore(), scope: CoroutineScope = backgroundScope, place: () -> ZoneId = { zone },
+    ) = Repository(
+        store, server, "device", scope, clock = { start + currentTime }, zone = place, locale = { Locale.US },
         io = StandardTestDispatcher(testScheduler),
     )
 
@@ -164,9 +167,27 @@ class RepositoryTest {
         assertTrue(repo.sync())
         assertEquals("2026-03-12", repo.state.value.data.tasks.first { it.id == "r" }.due?.date)
         repo.skip("r")
+        testScheduler.advanceTimeBy(UNDO_MS)
         repo.sync()
         assertEquals("2026-03-13", repo.state.value.data.tasks.first { it.id == "r" }.due?.date)
         assertEquals("skip r 2026-03-12", server.calls.last())
+    }
+
+    @Test
+    fun `skipping a date can be taken back`() = runTest {
+        val server = Server(listOf(Task("r", title = "R", due = Due(today), recurrence = "every day"), Task("s", title = "S", parentId = "r")))
+        val repo = repository(server)
+        repo.sync()
+        repo.skip("r")
+        assertEquals("only this one goes", listOf("S"), repo.titles)
+        repo.sync()
+        assertEquals("not while it can be taken back", emptyList<String>(), server.calls)
+        assertEquals("R", repo.state.value.undo?.title)
+        repo.undo()
+        testScheduler.advanceTimeBy(UNDO_MS)
+        repo.sync()
+        assertEquals(emptyList<String>(), server.calls)
+        assertEquals(today, repo.state.value.data.tasks.first { it.id == "r" }.due?.date)
     }
 
     @Test
@@ -901,6 +922,615 @@ class RepositoryTest {
         assertTrue(repo.sync())
         assertEquals("id-1", server.runs().single().taskId)
         assertEquals("id-1", server.entries().values.single()["task_id"])
+    }
+
+    // Reminders, comments and changes to a task that is already there.
+
+    private fun at(time: String, day: String = today) = LocalDate.parse(day).atTime(java.time.LocalTime.parse(time)).atZone(zone).toInstant().toEpochMilli()
+    private val meeting = Task("m", title = "Meeting", due = Due(today, "12:00"))
+    /** What the server got, by entity: field to value, the last one counts. */
+    private fun Server.fields(entity: String) = written.filter { it.entity == entity }.groupBy { it.entityId }.mapValues { (_, ops) -> ops.associate { it.field to it.value } }
+
+    @Test
+    fun `a reminder is set, changed and deleted, at once and on the server`() = runTest {
+        val server = Server(listOf(meeting))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.addReminder("m", Reminder(offset = -30))
+        val id = repo.state.value.data.remindersOf("m").single().id
+        assertEquals(at("11:30"), repo.state.value.data.remindersOf("m").single().fireAt)
+        assertEquals(at("11:30"), repo.rings().next)
+        repo.sync()
+        val sent = server.fields(REMINDER).getValue(id)
+        assertEquals(listOf("\"m\"", "\"relative\"", "-30", "${at("11:30")}"), listOf("task_id", "kind", "offset_minutes", "fire_at").map { sent[it].toString() })
+        repo.changeReminder("m", id, Reminder(kind = ABSOLUTE, fireAt = at("15:00")))
+        repo.sync()
+        val changed = server.fields(REMINDER).getValue(id)
+        assertEquals(listOf("\"absolute\"", "null", "${at("15:00")}"), listOf("kind", "offset_minutes", "fire_at").map { changed[it].toString() })
+        val before = server.written.size
+        repo.changeReminder("m", id, Reminder(kind = ABSOLUTE, fireAt = at("15:00")))
+        repo.sync()
+        assertEquals("nothing changed", before, server.written.size)
+        repo.deleteReminder(id)
+        assertTrue(repo.state.value.data.reminders.isEmpty())
+        repo.sync()
+        assertTrue(server.fields(REMINDER).getValue(id)["deleted_at"] != JsonNull)
+        assertTrue(server.reminders.isEmpty())
+    }
+
+    @Test
+    fun `a reminder that is changed to what is over stays silent everywhere`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        testScheduler.advanceTimeBy(600_000)
+        // Ten past ten: two hours before noon was at ten.
+        repo.changeReminder("m", "r", Reminder(offset = -120))
+        assertEquals(Rings(), repo.rings())
+        repo.sync()
+        val sent = server.fields(REMINDER).getValue("r")
+        assertEquals(listOf("${at("10:00")}", "${at("10:10")}"), listOf("fire_at", "dismissed_at").map { sent[it].toString() })
+        assertEquals("the server keeps the first of two values with one stamp", at("10:10"), server.reminders.single().dismissedAt)
+    }
+
+    @Test
+    fun `a reminder goes with a new date at once`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+        assertEquals(at("13:30"), repo.rings().next)
+    }
+
+    @Test
+    fun `a reminder changed after the date of its task stays so on the server`() = runTest {
+        val server = Server(listOf(meeting)).apply {
+            reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+            // Another device whose clock is fast has set it ahead.
+            time = { start + currentTime + 30_000 }
+        }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+        repo.changeReminder("m", "r", Reminder(offset = -60))
+        repo.addReminder("m", Reminder(offset = -5))
+        testScheduler.advanceTimeBy(600_000)
+        server.fail = null
+        assertTrue(repo.sync())
+        assertEquals(mapOf(-60 to at("13:00"), -5 to at("13:55")), server.reminders.associate { it.offset to it.fireAt })
+        assertEquals(server.reminders.map { it.fireAt }.toSet(), repo.state.value.data.reminders.map { it.fireAt }.toSet())
+    }
+
+    @Test
+    fun `a new date is not sent again if the server cannot be asked for its stamp`() = runTest {
+        var broken: Exception? = null
+        val server = object : Server(listOf(meeting)) {
+            override suspend fun changes(device: String, cursor: Long): Changes { broken?.let { throw it }; return super.changes(device, cursor) }
+        }
+        server.reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+        server.time = { start + currentTime + 30_000 }
+        val store = MemoryStore()
+        val repo = repository(server, store, nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+        repo.changeReminder("m", "r", Reminder(offset = -60))
+        server.fail = null
+        for (e in listOf(IOException("lost"), ApiError(503, "", ""))) {
+            broken = e
+            repo.sync()
+            assertEquals(1, server.calls.size)
+            assertEquals(at("13:30"), server.reminders.single().fireAt)
+        }
+        broken = null
+        assertTrue(repository(server, store, nothingInBackground).sync())
+        assertEquals(1, server.calls.size)
+        assertEquals(at("13:00"), server.reminders.single().fireAt)
+    }
+
+    @Test
+    fun `a reminder waits for the new date it was changed for`() = runTest {
+        val server = Server(listOf(meeting)).apply {
+            reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+            time = { start + currentTime }
+        }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.refuse = "patch m" to ApiError(400, "limit_storage", "")
+        repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+        repo.changeReminder("m", "r", Reminder(offset = -60))
+        repo.sync()
+        assertEquals(emptyList<Any>(), server.written)
+        server.refuse = null
+        testScheduler.advanceTimeBy(600_000)
+        assertTrue(repo.sync())
+        assertEquals(at("13:00"), server.reminders.single().fireAt)
+    }
+
+    @Test
+    fun `a reminder the server did not take yet goes with a later date`() = runTest {
+        // The reminder is taken before the new date, or only after it.
+        for (times in 1..2) {
+            val server = Server(listOf(meeting)).apply {
+                reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+                time = { start + currentTime }
+            }
+            val repo = repository(server, scope = nothingInBackground)
+            repo.sync()
+            repeat(times) { server.answers += { ops -> Written(ops.associate { it.id to "limit_storage" }) } }
+            repo.changeReminder("m", "r", Reminder(offset = -60))
+            repo.sync()
+            assertEquals(emptyList<Any>(), server.written)
+            repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+            assertEquals(at("13:00"), repo.rings().next)
+            repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
+            assertEquals("$times", -60 to at("13:00"), server.reminders.single().run { offset to fireAt })
+            assertEquals("$times", at("13:00"), repo.state.value.data.reminders.single().fireAt)
+            assertEquals(0, repo.state.value.pending)
+        }
+    }
+
+    @Test
+    fun `a reminder the server took only a part of is not mixed up by a later date`() = runTest {
+        // One that goes along with the date, and a moment of its own that stays.
+        for ((new, field, expected) in listOf(
+            Triple(Reminder(offset = -60), "offset_minutes", at("13:00")),
+            Triple(Reminder(kind = ABSOLUTE, fireAt = at("11:45")), "kind", at("11:45")),
+        )) {
+            val server = Server(listOf(meeting)).apply {
+                reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30")))
+                time = { start + currentTime }
+            }
+            val repo = repository(server, scope = nothingInBackground)
+            repo.sync()
+            repeat(2) { server.answers += { ops -> Written(ops.filter { it.field == field }.associate { it.id to "limit_storage" }) } }
+            repo.changeReminder("m", "r", new)
+            repo.sync()
+            repo.edit("m", setOf(Field.DUE)) { it.copy(due = Due(today, "14:00")) }
+            // The date goes out while the rest of the reminder still waits.
+            repo.sync()
+            assertEquals("14:00", server.tasks.single().due?.time)
+            repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
+            assertEquals(new.kind to expected, server.reminders.single().run { kind to fireAt })
+            assertEquals(field, expected, repo.state.value.data.reminders.single().fireAt)
+            assertEquals(0, repo.state.value.pending)
+        }
+    }
+
+    @Test
+    fun `a line written before a journey means the time of the place it was written in`() = runTest {
+        val server = Server().apply { fail = IOException("offline") }
+        var place = zone
+        val store = MemoryStore()
+        repository(server, store, nothingInBackground) { place }.addLine("Call tomorrow remind me at 9", Task(""))
+        place = ZoneId.of("America/New_York")
+        server.fail = null
+        val spoken = AppJson.parseToJsonElement("""{"kind":"absolute","date":"2026-03-12","time":"09:00"}""")
+        server.parsed = Parsed("Call", ParsedFields(due = Due("2026-03-12"), reminders = listOf(spoken)))
+        repository(server, store, nothingInBackground) { place }.sync()
+        assertEquals(listOf<Long?>(at("09:00", "2026-03-12")), server.reminders.map { it.fireAt })
+    }
+
+    @Test
+    fun `reminds at the time of the place the watch has come to`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        var place = zone
+        val store = MemoryStore()
+        repository(server, store, nothingInBackground) { place }.sync()
+        place = ZoneId.of("Europe/London")
+        // Also if the watch was off meanwhile.
+        val repo = repository(server, store, nothingInBackground) { place }
+        repo.sync()
+        assertEquals("half past eleven in London", at("12:30"), repo.rings().next)
+        repo.sync()
+        assertEquals(at("12:30"), server.reminders.single().fireAt)
+        val sent = server.written.size
+        repo.sync()
+        assertEquals("once", sent, server.written.size)
+    }
+
+    @Test
+    fun `also if the watch dies while it moves them`() = runTest {
+        for (online in listOf(false, true)) for (writes in 0..12) {
+            val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+            var place = zone
+            val store = MemoryStore()
+            repository(server, store, nothingInBackground) { place }.sync()
+            place = ZoneId.of("Europe/London")
+            store.writesLeft = writes
+            repository(server, store, nothingInBackground) { place }.run { if (online) runCatching { sync() } else settleZone() }
+            store.writesLeft = Int.MAX_VALUE
+            val repo = repository(server, store, nothingInBackground) { place }
+            repo.settleZone()
+            assertEquals("online $online, after $writes writes", at("12:30"), repo.rings().next)
+            repeat(2) { repo.sync() }
+            assertEquals("online $online, after $writes writes", at("12:30"), server.reminders.single().fireAt)
+        }
+    }
+
+    @Test
+    fun `a full watch does not keep the alarms from being set`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        var place = zone
+        val store = MemoryStore()
+        val repo = repository(server, store, nothingInBackground) { place }
+        repo.sync()
+        place = ZoneId.of("Europe/London")
+        store.full = true
+        repo.settleZone()
+        store.full = false
+        repo.settleZone()
+        assertEquals(at("12:30"), repo.rings().next)
+    }
+
+    @Test
+    fun `and also while there is no connection`() = runTest {
+        val server = Server(listOf(meeting)).apply { reminders = listOf(Reminder("r", "m", RELATIVE, -30, at("11:30"))) }
+        var place = zone
+        val store = MemoryStore()
+        repository(server, store, nothingInBackground) { place }.sync()
+        place = ZoneId.of("Europe/London")
+        server.fail = IOException("offline")
+        val repo = repository(server, store, nothingInBackground) { place }
+        repo.settleZone()
+        assertEquals(at("12:30"), repo.rings().next)
+        repo.settleZone()
+        assertEquals("once", 1, store.ops.size)
+        server.fail = null
+        repeat(2) { repo.sync() }
+        assertEquals(at("12:30"), server.reminders.single().fireAt)
+        assertEquals("once", server.written.map { it.field }.distinct(), server.written.map { it.field })
+    }
+
+    @Test
+    fun `an hour lost on the server to a clock change is put right`() = runTest {
+        val noon = LocalDate.of(2026, 4, 1).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val server = Server(listOf(meeting.copy(due = Due("2026-04-01", "12:00")))).apply { reminders = listOf(Reminder("r", "m", RELATIVE, 0, noon + 3_600_000)) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        assertEquals(noon, repo.state.value.data.reminders.single().fireAt)
+        repo.sync()
+        assertEquals(noon, server.reminders.single().fireAt)
+        val sent = server.written.size
+        repo.sync()
+        assertEquals("once", sent, server.written.size)
+    }
+
+    @Test
+    fun `reminders that wait to be sent are told only once`() = runTest {
+        val server = Server(listOf(meeting))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.addReminder("m", Reminder(offset = -115))
+        repo.addReminder("m", Reminder(offset = -110))
+        testScheduler.advanceTimeBy(330_000)
+        repo.told(repo.rings().due)
+        testScheduler.advanceTimeBy(330_000)
+        val told = repo.state.value.data.reminded
+        repo.told(repo.rings().due.filter { it.at > (told[it.reminder.id] ?: 0) })
+        assertEquals(setOf(at("10:05"), at("10:10")), repo.state.value.data.reminded.values.toSet())
+    }
+
+    @Test
+    fun `a new task gets the reminder of the account unless another was said`() = runTest {
+        val server = Server().apply { pages.add(Changes(listOf(pref("reminder_default_timed", "-15")), 1, "g", false)) }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.add(meeting.copy(id = ""))
+        repo.add(meeting.copy(id = "", title = "Two"), reminders = listOf(Reminder(offset = -60)))
+        repo.add(Task("", title = "No date"))
+        repo.add(meeting.copy(id = "", title = "None wanted"), exactly = true)
+        assertEquals(listOf(-60, -15), repo.state.value.data.reminders.sortedBy { it.fireAt }.map { it.offset })
+        // Moved before anything is sent: the reminder has to come along.
+        val id = repo.state.value.data.tasks.first { it.title == "Meeting" }.id
+        repo.edit(id, setOf(Field.DUE)) { it.copy(due = Due(today, "16:00")) }
+        assertEquals(at("15:45"), repo.state.value.data.remindersOf(id).single().fireAt)
+        server.fail = null
+        assertTrue(repo.sync())
+        assertEquals(listOf("\"id-1\"" to "-15", "\"id-2\"" to "-60"), server.fields(REMINDER).values.map { it["task_id"].toString() to it["offset_minutes"].toString() })
+        assertTrue(server.calls.toString(), "patch id-1 [DUE]" in server.calls)
+    }
+
+    @Test
+    fun `reminds from the first sync on, and answers reach the server`() = runTest {
+        val server = Server(listOf(meeting, meeting.copy(id = "old", due = Due(today, "09:00")))).apply {
+            reminders = listOf(Reminder("r", "m", RELATIVE, -110, at("10:10")), Reminder("s", "old", RELATIVE, 0, at("09:00")))
+        }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        assertEquals("over before the watch came", emptyList<Any>(), repo.rings().due)
+        testScheduler.advanceTimeBy(600_000)
+        val ring = repo.rings().due.single()
+        assertEquals("r" to at("10:10"), ring.reminder.id to ring.at)
+        repo.told(listOf(ring))
+        assertEquals(mapOf("r" to at("10:10")), repo.state.value.data.reminded)
+        repo.snoozeReminder("r", 5)
+        assertEquals(emptyList<Any>(), repo.rings().due)
+        assertEquals(at("10:15"), repo.rings().next)
+        testScheduler.advanceTimeBy(300_000)
+        repo.dismissReminder("r", at("10:15"))
+        assertEquals(emptyList<Any>(), repo.rings().due)
+        repo.sync()
+        assertEquals("${at("10:15")}", server.fields(REMINDER).getValue("r")["dismissed_at"].toString())
+        repo.dismissReminder("r", at("10:15"))
+        assertEquals("answered before", 0, repo.state.value.pending)
+    }
+
+    @Test
+    fun `a server without reminders still syncs`() = runTest {
+        val server = object : Server(listOf(meeting)) {
+            override suspend fun reminders(): List<Reminder> = throw ApiError(404, "not_found", "")
+        }
+        val repo = repository(server)
+        assertTrue(repo.sync())
+        assertEquals(listOf("Meeting"), repo.titles)
+    }
+
+    @Test
+    fun `name, description and labels of a task are changed`() = runTest {
+        val server = Server(listOf(meeting))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.edit("m", setOf(Field.TITLE)) { it.copy(title = "Lunch") }
+        repo.edit("m", setOf(Field.DESCRIPTION, Field.LABELS)) { it.copy(description = "At Jo's", labels = listOf("l")) }
+        assertEquals(listOf("Lunch"), repo.titles)
+        repo.sync()
+        assertEquals(meeting.copy(title = "Lunch", description = "At Jo's", labels = listOf("l"), bodyVersion = "1:server"), server.tasks.single())
+    }
+
+    @Test
+    fun `sub-tasks move with their task, which leaves its section and parent`() = runTest {
+        val server = Server(listOf(
+            Task("top", title = "Top", projectId = "a"), Task("t", title = "T", projectId = "a", sectionId = "s", parentId = "top"),
+            Task("sub", title = "Sub", projectId = "a", parentId = "t"), Task("subsub", title = "Subsub", projectId = "a", parentId = "sub"),
+        ))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.move("t", "b")
+        repo.sync()
+        assertEquals(listOf("patch t [PROJECT]", "patch sub [PROJECT]", "patch subsub [PROJECT]"), server.calls)
+        assertEquals(
+            listOf("top a null null", "t b null null", "sub b null t", "subsub b null sub"),
+            server.tasks.map { "${it.id} ${it.projectId} ${it.sectionId} ${it.parentId}" },
+        )
+        repo.move("t", "b")
+        assertEquals("already there", 0, repo.state.value.pending)
+    }
+
+    @Test
+    fun `comments are read, written, changed and deleted`() = runTest {
+        val server = Server(listOf(meeting.copy(projectId = "p"))).apply {
+            projects = listOf(Project("p", "Team"))
+            comments = listOf(Comment("c1", "m", "jo", body = "When?", createdAt = 1), Comment("c2", "m", "jo", body = "gone", deletedAt = 5))
+            members = mapOf("jo" to "Jo")
+            pages.add(Changes(emptyList(), 1, "g", false, shared = setOf("p")))
+        }
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        assertTrue(repo.loadComments("m"))
+        assertEquals(listOf("When?"), repo.state.value.data.comments.map { it.body })
+        assertEquals("Jo", repo.state.value.data.members["jo"])
+        server.fail = IOException("offline")
+        assertFalse(repo.loadComments("m"))
+        repo.postComment("m", "At noon")
+        assertEquals("still there offline", listOf("When?", "At noon"), repo.state.value.data.comments.map { it.body })
+        server.fail = null
+        repo.sync()
+        val (id, sent) = server.fields(COMMENT).entries.single()
+        assertEquals(listOf("\"m\"", "\"me\"", "\"At noon\"", "$start"), listOf("task_id", "author_id", "body", "created_at").map { sent[it].toString() })
+        repo.editComment(id, "At one")
+        assertEquals("At one", repo.state.value.data.comments.last().body)
+        repo.deleteComment(id)
+        assertEquals(1, repo.state.value.data.comments.size)
+        repo.sync()
+        assertEquals(listOf("When?", "gone"), server.comments.map { it.body })
+    }
+
+    @Test
+    fun `a comment on a task that is not sent yet follows it`() = runTest {
+        val server = Server()
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.add(Task("", title = "Milk"))
+        repo.postComment(repo.state.value.data.tasks.single().id, "Two bottles")
+        server.fail = null
+        assertTrue(repo.sync())
+        assertEquals("\"id-1\"", server.fields(COMMENT).values.single()["task_id"].toString())
+    }
+
+    @Test
+    fun `a comment that comes too soon is sent whole later, a refused one is named`() = runTest {
+        val server = Server(listOf(meeting))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        repo.postComment("m", "Hello")
+        server.answers.add { ops -> Written(ops.filter { it.field != "created_at" }.associate { it.id to "rate_limited" }, start) }
+        repo.sync()
+        assertEquals(1, repo.state.value.pending)
+        server.written.clear()
+        assertTrue(repo.sync())
+        assertEquals(setOf("task_id", "author_id", "body", "created_at", "deleted_at"), server.fields(COMMENT).values.single().keys)
+        assertNull(repo.state.value.refused)
+        repo.postComment("m", "Again")
+        server.answers.add { ops -> Written(ops.associate { it.id to "forbidden" }, start) }
+        repo.sync()
+        assertEquals("Meeting", repo.state.value.refused?.title)
+    }
+
+    @Test
+    fun `a comment is not changed before it is there, nor after it was refused`() = runTest {
+        val server = Server(listOf(meeting))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.postComment("m", "Hello")
+        // Something in between, so that the two are not sent together.
+        repo.edit("m", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.editComment(repo.state.value.data.comments.single().id, "Hello there")
+        server.fail = null
+        server.answers.add { ops -> Written(ops.associate { it.id to "rate_limited" }, start) }
+        repo.sync()
+        assertEquals(emptyList<Any>(), server.written.filter { it.entity == COMMENT })
+        assertTrue(repo.sync())
+        assertEquals("Hello there", server.comments.single().body)
+
+        server.fail = IOException("offline")
+        repo.postComment("m", "Again")
+        repo.edit("m", setOf(Field.PRIORITY)) { it.copy(priority = 2) }
+        repo.editComment(repo.state.value.data.comments.last().id, "And again")
+        server.fail = null
+        server.written.clear()
+        server.answers.add { ops -> Written(ops.associate { it.id to "forbidden" }, start) }
+        repo.sync()
+        assertEquals("Meeting", repo.state.value.refused?.title)
+        assertEquals(emptyList<Any>(), server.written.filter { it.entity == COMMENT })
+        assertEquals(0, repo.state.value.pending)
+    }
+
+    private fun described(text: String, version: String) = meeting.copy(description = text, bodyVersion = version)
+    private val Repository.description get() = state.value.data.tasks.single().description
+
+    @Test
+    fun `what somebody else wrote in the description meanwhile is kept`() = runTest {
+        val server = Server(listOf(described("Room 1\nBring notes", "1:web")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.tasks = listOf(described("Room 1\nBring notes\nJo comes too", "2:web"))
+        repo.describe("m", "Room 2\nBring notes", "Room 1\nBring notes", "1:web")
+        assertEquals("Room 2\nBring notes", repo.description)
+        assertTrue(repo.sync())
+        assertEquals("Room 2\nBring notes\nJo comes too", server.tasks.single().description)
+        assertEquals(server.tasks.single().description, repo.description)
+        assertEquals(0, repo.state.value.pending)
+    }
+
+    @Test
+    fun `also if it came in while the page was open`() = runTest {
+        val server = Server(listOf(described("Room 1", "1:web")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.tasks = listOf(described("Room 1\nJo comes too", "2:web"))
+        repo.sync()
+        repo.describe("m", "Room 1\nBring notes", "Room 1", "1:web")
+        assertTrue(repo.sync())
+        assertEquals("Room 1\nJo comes too\nBring notes", server.tasks.single().description)
+    }
+
+    @Test
+    fun `two changes of the description in a row and a lost answer are no conflict`() = runTest {
+        val server = Server(listOf(described("A", "1:web")))
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.describe("m", "B", "A", "1:web")
+        repo.edit("m", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.describe("m", "C", "B", "1:web")
+        server.fail = null
+        assertTrue(repo.sync())
+        assertEquals("C", server.tasks.single().description)
+        assertEquals(3, server.calls.size)
+        server.loseAnswer = true
+        repo.describe("m", "D", "C", repo.state.value.data.tasks.single().bodyVersion)
+        repo.sync()
+        assertTrue(repo.sync())
+        assertEquals("D" to "D", server.tasks.single().description to repo.description)
+    }
+
+    @Test
+    fun `a description whose version is not known is compared before it is changed`() = runTest {
+        val server = Server(listOf(described("Room 1", "2:web")))
+        // Stored by a version of the app that did not know of any.
+        val store = MemoryStore(Snapshot(tasks = listOf(described("Room 1", ""))))
+        val repo = repository(server, store, nothingInBackground)
+        repo.describe("m", "Room 2", "Room 1", "")
+        server.tasks = listOf(described("Room 1\nJo comes too", "3:web"))
+        assertTrue(repo.sync())
+        assertEquals("Room 2\nJo comes too", server.tasks.single().description)
+    }
+
+    @Test
+    fun `changes to a comment wait for the task it is on`() = runTest {
+        val server = Server()
+        val repo = repository(server, scope = nothingInBackground)
+        repo.sync()
+        server.fail = IOException("offline")
+        repo.add(Task("", title = "Milk"))
+        repo.postComment(repo.state.value.data.tasks.single().id, "Two bottles")
+        repo.edit(repo.state.value.data.tasks.single().id, setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.editComment(repo.state.value.data.comments.single().id, "Three bottles")
+        server.fail = null
+        server.refuse = "create" to ApiError(400, "limit_tasks", "")
+        repo.sync()
+        assertEquals(emptyList<Any>(), server.written)
+        server.refuse = "create" to refused
+        repo.sync()
+        assertEquals("gone with the task", 0 to 0, repo.state.value.pending to server.written.size)
+    }
+
+    @Test
+    fun `texts are put together line by line`() {
+        assertEquals("mine", mergeText("old", "mine", "old"))
+        assertEquals("a\n\nb\nc", mergeText("a", "a\nc", "a\n\nb"))
+        assertEquals("theirs\nmine", mergeText("", "mine", "theirs"))
+        assertEquals("c", mergeText("a\nb", "", "a\nb\nc"))
+        assertEquals("added above", "new\nb", mergeText("a", "b", "new\na"))
+        assertEquals("added to here, changed there", "b\nnew", mergeText("a", "a\nnew", "b"))
+        assertEquals("one line each", "Room 2\n11:00", mergeText("Room 1\n10:00", "Room 2\n10:00", "Room 1\n11:00"))
+        assertEquals("sent before, answer lost", "a\nb\nc", mergeText("a", "a\nb", "a\nb\nc"))
+        assertEquals("another order", "b\nc\na", mergeText("a\nb", "b\na", "a\nb\nc"))
+        assertEquals("the same line twice", "a\nb\na", mergeText("a", "a\na", "a\nb"))
+        assertEquals("one place changed by both", "x\ntheirs\nmine\ny", mergeText("x\nold\ny", "x\nmine\ny", "x\ntheirs\ny"))
+        assertEquals("both the same", "a\nb", mergeText("a", "a\nb", "a\nb"))
+        assertEquals("the same line above and below", "a\nx\na\na", mergeText("a\na", "a\na\na", "a\nx\na"))
+    }
+
+    @Test
+    fun `also texts that are too long to compare every line with every other`() {
+        val before = List(20_000) { "line $it" }
+        val mine = before.toMutableList().apply { this[9_000] = "mine" }
+        val theirs = before.toMutableList().apply { this[15_000] = "theirs"; add("below") }
+        val both = theirs.toMutableList().apply { this[9_000] = "mine" }
+        assertEquals(both, mergeText(before.joinToString("\n"), mine.joinToString("\n"), theirs.joinToString("\n")).lines())
+        // Changes far apart on both sides, so that no short middle is left.
+        fun changed(name: String, vararg at: Int) = before.toMutableList().apply { for (i in at) this[i] = "$name $i" }
+        val far = changed("mine", 1_000, 12_000).apply { add(5_000, "mine, new") }
+        val away = changed("theirs", 3_000, 18_000).apply { removeAt(8_000) }
+        val all = before.toMutableList().apply {
+            for (i in listOf(1_000, 12_000)) this[i] = "mine $i"
+            for (i in listOf(3_000, 18_000)) this[i] = "theirs $i"
+            removeAt(8_000)
+            add(5_000, "mine, new")
+        }
+        assertEquals(all, mergeText(before.joinToString("\n"), far.joinToString("\n"), away.joinToString("\n")).lines())
+        val new = List(20_000) { "new $it" }
+        val merged = mergeText(before.joinToString("\n"), mine.joinToString("\n"), new.joinToString("\n")).lines().toSet()
+        assertTrue("nothing of either is lost", "mine" in merged && merged.containsAll(new))
+    }
+
+    @Test
+    fun `a locked account opens no task`() {
+        assertTrue(listOf("task/a", "comments/a", "startfocus/a").all(Routes::showsTask))
+        assertFalse(listOf(Routes.HOME, Routes.UNLOCK, "list/TODAY?id=").any(Routes::showsTask))
+    }
+
+    @Test
+    fun `an updated app reads the change log once more`() = runTest {
+        val store = MemoryStore()
+        repository(Server(), store, nothingInBackground).sync()
+        store.base = store.base!!.copy(cursor = 40, logVersion = 0)
+        val asked = ArrayList<Long>()
+        val server = object : Server() {
+            override suspend fun changes(device: String, cursor: Long): Changes { asked += cursor; return Changes(emptyList(), 50, "g", false) }
+        }
+        val repo = repository(server, store, nothingInBackground)
+        repo.sync()
+        repo.sync()
+        assertEquals(listOf(0L, 50L), asked)
     }
 }
 

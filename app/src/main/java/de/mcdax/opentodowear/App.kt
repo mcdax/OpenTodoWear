@@ -25,8 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,6 +41,7 @@ import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
@@ -57,12 +56,16 @@ internal object Routes {
     const val HOME = "home"
     const val MENU = "menu"
     const val SETTINGS = "settings"
+    const val LOOK = "look"
     const val FOCUS = "focus"
     const val UNLOCK = "unlock"
     fun startFocus(id: String) = "startfocus/${Uri.encode(id)}"
     fun list(ref: ListRef) = "list/${ref.kind}?id=${Uri.encode(ref.id)}"
     fun browse(what: Browse) = "browse/$what"
     fun task(id: String) = "task/${Uri.encode(id)}"
+    fun comments(id: String) = "comments/${Uri.encode(id)}"
+    /** Not for an account that is locked, whose tasks nobody is to see; a notification may still ask for it. */
+    fun showsTask(route: String) = listOf("task/", "comments/", "startfocus/").any(route::startsWith)
     fun add(ref: ListRef, parent: String? = null, line: String? = null, dictate: Boolean = false) =
         "add/${ref.kind}?id=${Uri.encode(ref.id)}&parent=${Uri.encode(parent.orEmpty())}&line=${Uri.encode(line.orEmpty())}&dictate=${if (dictate) 1 else 0}"
 }
@@ -74,8 +77,8 @@ internal fun App(session: Session, open: MutableStateFlow<String?>) {
     val ready by session.ready.collectAsState()
     val repo by session.repository.collectAsState()
     val switching by session.switching.collectAsState()
-    WristTheme(settings.accent) {
-        AppScaffold(timeText = { FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
+    WristTheme(settings.look) {
+        AppScaffold(timeText = { if (settings.showTime) FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
             val current = repo
             when {
                 // Behind the splash screen.
@@ -121,7 +124,7 @@ private fun SignInNav(session: Session) {
     SwipeDismissableNavHost(nav, startDestination = "welcome") {
         composable("welcome") { WelcomeScreen(onPhone = { nav.navigate("phone") }, onWatch = { nav.navigate("watch") }) }
         composable("watch") { SignInScreen(session) }
-        composable("phone") { PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("watch") }) }
+        composable("phone") { PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("watch") }, onDone = {}) }
     }
 }
 
@@ -132,13 +135,27 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     val state by current
     val wanted by open.collectAsState()
     val settings by session.settings.flow.collectAsState()
-    LaunchedEffect(wanted) {
-        val route = wanted ?: return@LaunchedEffect
+    LaunchedEffect(wanted, state.loaded) {
+        val asked = wanted ?: return@LaunchedEffect
+        // Only then it is known whether the account is locked.
+        if (!state.loaded) return@LaunchedEffect
+        val route = if (state.halted && Routes.showsTask(asked)) Routes.HOME else asked
         nav.popBackStack(Routes.HOME, inclusive = false)
         if (route != Routes.HOME && (route != Routes.list(ListRef(ListKind.TODAY)) || !settings.startToday || state.halted || state.problem == Problem.SIGNED_OUT)) {
             nav.navigate(route)
         }
         open.value = null
+    }
+    LaunchedEffect(state.halted) {
+        if (state.halted && nav.currentDestination?.route?.let(Routes::showsTask) == true) nav.popBackStack(Routes.HOME, inclusive = false)
+    }
+    // Reminders set elsewhere would otherwise go by unnoticed. Asked once; later only when one is set on the watch.
+    val permission = rememberReminderPermission(repo)
+    val reminds = settings.reminders && state.data.reminders.any { !it.atPlace }
+    LaunchedEffect(reminds) {
+        if (!reminds || session.settings.askedToNotify) return@LaunchedEffect
+        session.settings.askedToNotify = true
+        permission.ask()
     }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalUndoRoom provides if (state.undo != null) 40.dp else 0.dp) { AppNav(nav, session, repo, current) }
@@ -189,7 +206,6 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             onFocus = { nav.navigate(Routes.FOCUS) },
             onSignIn = { nav.navigate("signin") },
             onUnlock = { nav.navigate(Routes.UNLOCK) },
-            onMore = if (settings.compactMenu) ({ nav.navigate("more") }) else null,
         )
     }
     SwipeDismissableNavHost(nav, startDestination = Routes.HOME) {
@@ -202,9 +218,6 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             } else Menu()
         }
         composable(Routes.MENU) { Menu() }
-        composable("more") {
-            MoreListsScreen(repo, current.value, ::open) { nav.navigate(Routes.browse(it)) }
-        }
         composable("browse/{what}") { entry ->
             BrowseScreen(repo, current.value, Browse.valueOf(entry.arguments?.getString("what") ?: Browse.PROJECTS.name), ::open)
         }
@@ -215,12 +228,17 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         composable("task/{id}") { entry ->
             TaskScreen(
                 repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState(),
-                compact = settings.compactTask,
                 onTask = ::openTask,
                 onFocus = { running -> nav.navigate(if (running) Routes.FOCUS else Routes.startFocus(entry.arguments?.getString("id").orEmpty())) },
+                onComments = { nav.navigate(Routes.comments(it)) },
                 onAddSubtask = { nav.navigate(Routes.add(ListRef(ListKind.INBOX), parent = it)) },
                 onGone = { if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack() },
             )
+        }
+        composable("comments/{id}") { entry ->
+            CommentsScreen(repo, current.value, entry.arguments?.getString("id").orEmpty(), rememberTransformingLazyColumnState()) {
+                if (nav.currentBackStackEntry?.id == entry.id) nav.popBackStack()
+            }
         }
         composable("add/{kind}?id={id}&parent={parent}&line={line}&dictate={dictate}") { entry ->
             val parent = entry.arguments?.getString("parent")?.takeIf { it.isNotEmpty() }
@@ -243,15 +261,16 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
                 }
             }
         }
-        composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState()) }
+        composable(Routes.SETTINGS) { SettingsScreen(session, repo, current.value, rememberTransformingLazyColumnState(), onLook = { nav.navigate(Routes.LOOK) }) }
+        composable(Routes.LOOK) { LookScreen(session, rememberTransformingLazyColumnState()) }
         composable(Routes.UNLOCK) {
             UnlockScreen(repo, onPhone = { nav.navigate("unlockphone") }, onDone = { nav.popBackStack(Routes.HOME, inclusive = false) })
         }
         composable("unlockphone") {
-            val task = remember {
-                session.account?.let { PhoneTask.Unlock(session, repo, it) { nav.popBackStack(Routes.HOME, inclusive = false) } }
-            }
-            if (task != null) PhoneScreen(task, onWatch = { nav.popBackStack(Routes.UNLOCK, inclusive = false) })
+            val task = remember { session.account?.let { PhoneTask.Unlock(session, repo, it) } }
+            if (task != null) PhoneScreen(
+                task, onWatch = { nav.popBackStack(Routes.UNLOCK, inclusive = false) }, onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
+            )
         }
         // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.
         composable("signin") {
@@ -259,7 +278,7 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         }
         composable("signinwatch") { SignInScreen(session) }
         composable("signinphone") {
-            PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("signinwatch") })
+            PhoneScreen(PhoneTask.SignIn(session), onWatch = { nav.navigate("signinwatch") }, onDone = {})
         }
     }
 }
@@ -277,14 +296,16 @@ private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: (Undo) -> Unit) {
     if (undo != null) last = undo
     val what = stringResource(if (last?.deleted == true) R.string.undo_delete else R.string.undo_task, last?.title.orEmpty())
     AnimatedVisibility(undo != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+        val back = MaterialTheme.colorScheme.background
         Box(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black, Color.Black))).padding(top = 18.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(back.copy(alpha = 0f), back, back))).padding(top = 18.dp, bottom = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             CompactButton(
                 onClick = { last?.let(onUndo) },
+                shape = cardShape(),
                 modifier = Modifier.semantics { contentDescription = what; liveRegion = LiveRegionMode.Polite },
-                icon = { Icon(painterResource(R.drawable.ic_undo), contentDescription = null, Modifier.size(16.dp)) },
+                icon = { Icon(iconPainter(R.drawable.ic_undo), contentDescription = null, Modifier.size(16.dp)) },
             ) { Text(stringResource(R.string.undo), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }

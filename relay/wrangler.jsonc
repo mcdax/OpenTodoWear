@@ -1,0 +1,37 @@
+// Sign-in relay for OpenTodoWear (see README.md). Deployed by .github/workflows/deploy.yml.
+// The address and the names are fixed here; never override them at deploy time (README.md, "Addresses").
+// No account id and no secrets in this file.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Worker name: only visible in the account, not part of the relay URL.
+  "name": "opentodowear-signin-relay",
+  "main": "src/index.js",
+  // From this date on deleteAll() also removes the alarm (asserted by test/expiry.test.js).
+  "compatibility_date": "2026-12-01",
+  // The relay URL. The deploy creates the DNS record and the certificate for it; the zone is in the same account.
+  // No second address: workers.dev and previews are off.
+  "routes": [{ "pattern": "relay01.opentodowear.mcdax.de", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Switches off Workers Logs for this Worker. It does not switch off every log the provider keeps.
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [{ "name": "SESSIONS", "class_name": "SignInSession" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SignInSession"] }],
+  // Per IP (CF-Connecting-IP; IPv6 per /64), per 60 s, approximate and per Cloudflare location. The namespace ids
+  // only have to be unique within the account. Needs wrangler >= 4.36.0.
+  "ratelimits": [
+    { "name": "LIMIT_WATCH", "namespace_id": "6911", "simple": { "limit": 12, "period": 60 } },
+    { "name": "LIMIT_ASK", "namespace_id": "6912", "simple": { "limit": 12, "period": 60 } },
+    { "name": "LIMIT_ANSWER", "namespace_id": "6913", "simple": { "limit": 120, "period": 60 } }
+  ],
+  "vars": {
+    // Space-separated list of exact page origins allowed to ask and to read answers: the sign-in page, and the same
+    // page on the maintainer's server.
+    "PAGE_ORIGINS": "https://signin.opentodowear.mcdax.de https://signin2.opentodowear.mcdax.de",
+    // "1": a missing rate-limit binding is a deploy error, and every rate-limited request answers 503. A limiter
+    // that fails at run time still lets requests through. A self-hosted relay without the bindings leaves it out.
+    "REQUIRE_LIMITS": "1"
+  }
+}

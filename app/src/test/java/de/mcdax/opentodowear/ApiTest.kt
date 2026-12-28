@@ -18,8 +18,10 @@ class ApiTest {
     private var status = 200
     private var body = "{}"
     private val requests = ArrayList<String>()
+    private var condition: String? = null
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { x ->
+            condition = x.requestHeaders.getFirst("If-Match")
             requests += "${x.requestMethod} ${x.requestURI} ${x.requestHeaders.getFirst("Authorization")} ${x.requestBody.readBytes().decodeToString()}"
             if (status == 302) x.responseHeaders.add("Location", "http://127.0.0.1:${address.port}/elsewhere")
             x.sendResponseHeaders(status, 0)
@@ -36,6 +38,19 @@ class ApiTest {
         body = """{"projects":[{"id":"p","name":"Home","unknown":1}]}"""
         assertEquals(listOf(Project("p", "Home")), api.projects())
         assertEquals(listOf("GET /todo/api/v1/projects Bearer secret "), requests)
+    }
+
+    @Test
+    fun `a description is only changed if it is still the known one`() = runBlocking {
+        body = """{"id":"a","body_version":"7:watch"}"""
+        val task = Task("a", description = "x", bodyVersion = "5:web")
+        assertEquals("7:watch", api.patch("a", setOf(Field.DESCRIPTION), task))
+        assertEquals("\"5:web\"", condition)
+        api.patch("a", setOf(Field.PRIORITY), task)
+        assertEquals(null, condition)
+        status = 409
+        body = """{"error":{"code":"body_changed","message":"changed"}}"""
+        assertEquals(BODY_CHANGED, assertThrows(ApiError::class.java) { runBlocking { api.patch("a", setOf(Field.DESCRIPTION), task) } }.code)
     }
 
     @Test
@@ -147,70 +162,6 @@ class ApiTest {
     }
 
     @Test
-    fun `one code on the watch signs in once`() = runBlocking {
-        val address = "http://127.0.0.1:${server.address.port}/todo"
-        body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"full"}}"""
-        val accounts = ArrayList<Account>()
-        val page = PageSignIn({ it.name }) { account, _ -> accounts += account }
-        repeat(2) { assertEquals("done", page.answer(PageRequest(address, token = "t")).state) }
-        assertEquals(1, accounts.size)
-    }
-
-    private val accountKey = ByteArray(32) { it.toByte() }
-
-    /** The answer to everything the page asks the server of an encrypted account. */
-    private fun encryptedAccount(): String {
-        val keys = AppJson.encodeToString(keySet(accountKey, "grüne Äpfel", 5))
-        body = """{"user":{"id":"u","name":"U"},"auth":{"method":"token","scope":"full"},"encryption":{"enabled":true},"keys":$keys}"""
-        return "http://127.0.0.1:${server.address.port}/todo"
-    }
-
-    @Test
-    fun `the page asks for the passphrase of an encrypted account`() = runBlocking {
-        val address = encryptedAccount()
-        val done = ArrayList<AccountKey?>()
-        val unused = ArrayList<Account>()
-        val page = PageSignIn({ it.name }, onUnused = { unused += it }) { _, key -> done += key }
-        assertEquals(PageAnswer("passphrase"), page.answer(PageRequest(address, token = "t")))
-        // The first answer got lost and the page sent the same again.
-        assertEquals(PageAnswer("passphrase"), page.answer(PageRequest(address, token = "t")))
-        assertEquals(PageAnswer("passphrase", "PASSPHRASE"), page.answer(PageRequest(passphrase = "grüne Birnen")))
-        assertTrue(done.isEmpty())
-        repeat(2) { assertEquals(PageAnswer("done"), page.answer(PageRequest(passphrase = "grüne Äpfel"))) }
-        assertTrue(accountKey.contentEquals(done.single()!!.bytes))
-        page.close()
-        assertTrue(unused.isEmpty())
-        assertTrue(requests.none { "pfel" in it })
-    }
-
-    @Test
-    fun `the passphrase can wait, and leaving the page gives the access back`() = runBlocking {
-        val address = encryptedAccount()
-        val done = ArrayList<AccountKey?>()
-        val unused = ArrayList<Account>()
-        fun page(unlock: Account? = null) = PageSignIn({ it.name }, unlock, { unused += it }) { _, key -> done += key }
-        val later = page()
-        later.answer(PageRequest(address, token = "t"))
-        assertEquals(PageAnswer("done"), later.answer(PageRequest(skip = true)))
-        assertEquals(listOf(null), done)
-        assertTrue(unused.isEmpty())
-
-        val left = page()
-        left.answer(PageRequest(address, token = "t"))
-        repeat(2) { left.close() }
-        val account = unused.single()
-
-        // Only to unlock: the account stays, whatever happens.
-        val unlock = page(account)
-        assertEquals("passphrase", unlock.answer(PageRequest(skip = true)).state)
-        assertEquals("passphrase", unlock.answer(PageRequest(passphrase = "x")).state)
-        unlock.close()
-        assertEquals(1, unused.size)
-        page(account).answer(PageRequest(passphrase = "grüne Äpfel"))
-        assertEquals(5L, done.last()?.since)
-    }
-
-    @Test
     fun `the running time entry`() = runBlocking {
         body = """{"entry":{"id":"e","taskId":"t","startedAt":17,"endedAt":null},"serverTime":20}"""
         assertEquals(RunningEntry("e", 17), api.runningEntry())
@@ -248,7 +199,7 @@ class ApiTest {
     fun `real server`() = runBlocking {
         val url = System.getenv("OPENTODO_URL").orEmpty()
         assumeTrue(url.isNotEmpty())
-        val account = (signIn(url, "demo@example.com", "opentodowear-demo") as SignInStep.Done).account
+        val account = (signIn(url, "demo@example.com", "opentodowear-demo") {} as SignInStep.Done).account
         val real = Api(account.server, account.token)
         assertEquals("Demo", real.me().name)
         val day = LocalDate.now()

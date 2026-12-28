@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>OpenTodo Wear</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="page.css">
+<main>
+  <h1 id="title">OpenTodo Wear</h1>
+  <p id="intro" role="status"></p>
+  <form id="form" hidden>
+    <p id="message" role="alert" hidden></p>
+    <fieldset id="fields">
+      <div id="account">
+        <label><span data-text="server"></span><input id="server" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <label class="user"><span data-text="email"></span><input id="email" type="email" autocomplete="username" autocapitalize="none"></label>
+        <label class="user"><span data-text="password"></span><input id="password" type="password" autocomplete="current-password"></label>
+        <label class="token"><span data-text="token"></span><input id="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      </div>
+      <div id="mfa">
+        <label><span data-text="code"></span><input id="code" autocomplete="one-time-code" autocapitalize="none" spellcheck="false"></label>
+      </div>
+      <div id="locked">
+        <label><span data-text="passphrase"></span><input id="passphrase" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      </div>
+      <button id="go"></button>
+      <button id="switch" class="link" type="button"></button>
+    </fieldset>
+    <p id="hint" role="status"></p>
+  </form>
+  <noscript>This page needs JavaScript.</noscript>
+</main>
+<script type="module" src="page.js"></script>
+</html>

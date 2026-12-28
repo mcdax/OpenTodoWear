@@ -1,0 +1,120 @@
+name: Deploy the phone sign-in
+
+# Puts the relay (relay/) and the page (signin-page/) of the phone sign-in on Cloudflare. Only by hand (Actions tab, branch
+# main) and only from main: the commit that was the tip of main when the run was started is tested, deployed and checked.
+# The Cloudflare token is a secret of the environment "production", which only main can use and only after the
+# maintainer's approval. It reaches the two steps that deploy and no other. relay/README.md, "Deploy".
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to deploy
+        type: choice
+        options: [relay and page, relay, page]
+        default: relay and page
+
+permissions:
+  contents: read
+
+# Never side by side, and never cancelled by a newer run.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+  RELAY: https://relay01.opentodowear.mcdax.de
+  PAGE: https://signin.opentodowear.mcdax.de
+
+jobs:
+  # Without the environment: tests the commit before anyone is asked to approve.
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Relay
+        working-directory: relay
+        run: |
+          npm ci --ignore-scripts
+          npx vitest run
+          npx wrangler deploy --dry-run
+      - name: Page
+        working-directory: signin-page
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          ./deploy.sh --dry-run
+
+  # A failed check fails the run; what has been deployed stays.
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://signin.opentodowear.mcdax.de
+    steps:
+      # The whole history: deploy.sh checks that the commit is on main.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install wrangler (lockfile only, no install scripts, no token)
+        working-directory: relay
+        run: npm ci --ignore-scripts
+      - name: Deploy the relay
+        if: inputs.what != 'page'
+        working-directory: relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --no-install wrangler deploy --message "$GITHUB_SHA" --var "REVISION:$GITHUB_SHA"
+      - name: Deploy the page
+        if: inputs.what != 'relay'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: signin-page/deploy.sh
+      - name: Check the relay
+        if: inputs.what != 'page'
+        run: |
+          ci/on_cloudflare.sh "$RELAY/v1/version" "$GITHUB_SHA"
+          node relay/selfhost/smoke.mjs "$RELAY"
+      # The limit is 120 answers a minute, approximate, and takes a while to act. 503: the binding is missing. A 429 only
+      # counts after a normal answer and with the header of the relay; anything else in front of it may limit as well.
+      - name: Check the relay's rate limit
+        if: inputs.what != 'page'
+        run: |
+          sid=$(head -c 16 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
+          normal=0
+          for try in $(seq 1500); do
+            code=$(curl -s --max-time 15 -o /dev/null -w '%{http_code} %header{retry-after} %header{x-relay-limit}' "$RELAY/v1/sessions/$sid/rounds/1" -H "Origin: $PAGE") || true
+            case $code in
+              "404  ") normal=1 ;;
+              "429 60 1")
+                [ $normal = 1 ] || { echo "::error::limited before the first normal answer"; exit 1; }
+                echo "ok: limited after $try requests"; exit 0 ;;
+              *) echo "::error::answer $code to request $try"; exit 1 ;;
+            esac
+          done
+          echo "::error::no limit within 1500 requests"; exit 1
+      - name: Compare the page with the commit
+        if: inputs.what != 'relay'
+        run: |
+          ci/on_cloudflare.sh "$PAGE/version.txt" "$GITHUB_SHA"
+          signin-page/verify.sh "$PAGE" "$GITHUB_SHA"

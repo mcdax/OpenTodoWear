@@ -111,12 +111,28 @@ def main(base):
 
     urgent = api.call("POST", "/views", {"name": "Priority 1", "query": "p1", "color": "#e0533d"})["id"]
     api.call("POST", "/views", {"name": "Errands", "query": "@errand", "color": "#14a3a8"})
-    # The sidebar's favourites are a preference, which only the change log can set.
-    api.call("POST", "/sync", {"device": str(uuid.uuid4()), "cursor": 0, "ops": [{
-        "id": str(uuid.uuid4()), "entity": "user_prefs", "entityId": "me", "field": "favourites",
-        "value": f"project:{work},project:{home},label:{errand},view:{urgent}",
-        "ts": int(time.time() * 1000), "device": "seed",
-    }]})
+    # The sidebar's favourites are a preference, which only the change log can set; reminders and the time of a comment
+    # are set there too.
+    ops = []
+
+    def put(entity, entity_id, **fields):
+        for field, value in fields.items():
+            ops.append({"id": str(uuid.uuid4()), "entity": entity, "entityId": entity_id, "field": field, "value": value,
+                        "ts": int(time.time() * 1000), "device": "seed"})
+
+    def at(n, hour, minute):
+        return int(dt.datetime.combine(today + dt.timedelta(days=n), dt.time(hour, minute)).astimezone().timestamp() * 1000)
+
+    me = api.call("GET", "/me")["user"]["id"]
+    put("user_prefs", "me", favourites=f"project:{work},project:{home},label:{errand},view:{urgent}")
+    # Tomorrow, so that nothing goes off while the tests run.
+    lunch = next(t["id"] for t in api.call("GET", "/tasks")["tasks"] if t["title"] == "Team lunch")
+    put("reminder", str(uuid.uuid4()), task_id=slides, kind="deadline", offset_minutes=-1440, fire_at=at(1, 9, 0), created_at=at(-1, 9, 0))
+    put("reminder", str(uuid.uuid4()), task_id=slides, kind="absolute", offset_minutes=None, fire_at=at(1, 17, 30), created_at=at(-1, 9, 0))
+    put("reminder", str(uuid.uuid4()), task_id=lunch, kind="relative", offset_minutes=-30, fire_at=at(1, 12, 0), created_at=at(-1, 9, 0))
+    put("comment", str(uuid.uuid4()), task_id=slides, author_id=me, body="Sam sends the final numbers tomorrow **before noon**.", created_at=at(-1, 16, 5))
+    put("comment", str(uuid.uuid4()), task_id=slides, author_id=me, body="Use the new template", created_at=at(-1, 9, 40))
+    api.call("POST", "/sync", {"device": str(uuid.uuid4()), "cursor": 0, "ops": ops})
     print("seeded")
 
 

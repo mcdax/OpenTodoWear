@@ -222,6 +222,19 @@ class EncryptedTest {
     }
 
     @Test
+    fun `the timer names no task while the account is halted`() = runTest {
+        val server = SealedServer()
+        val repo = repository(server)
+        repo.sync()
+        repo.startFocus("a", FocusMode.FLOWTIME)
+        assertEquals("Call the lawyer", repo.focusView()!!.task!!.title)
+        server.encrypted = false
+        repo.sync()
+        assertTrue(repo.state.value.encryptionOff)
+        assertNull(repo.focusView()!!.task)
+    }
+
+    @Test
     fun `a line waiting on a locked watch does not go out readable because the server says so`() = runTest {
         val server = SealedServer().apply { keySet = keySet(accountKey, "grüne Äpfel", 9) }
         val repo = repository(server, MemoryKeys())
@@ -239,11 +252,12 @@ class EncryptedTest {
         val store = MemoryStore()
         lateinit var repo: Repository
         val server = object : Server(listOf(Task("a", title = "A"))) {
-            override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
-                super.patch(id, fields, from)
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
+                val version = super.patch(id, fields, from)
                 encrypted = true
                 keySet = KeySet(createdAt = 5)
                 repo.add(Task("", title = "Secret"))
+                return version
             }
         }
         repo = repository(server, MemoryKeys(), store)
@@ -257,10 +271,11 @@ class EncryptedTest {
     @Test
     fun `nor does what was added before if the account is encrypted while a sync is under way`() = runTest {
         val server = object : Server(listOf(Task("a", title = "A"))) {
-            override suspend fun patch(id: String, fields: Set<Field>, from: Task) {
-                super.patch(id, fields, from)
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
+                val version = super.patch(id, fields, from)
                 encrypted = true
                 keySet = KeySet(createdAt = 5)
+                return version
             }
         }
         val repo = repository(server, MemoryKeys())
@@ -401,5 +416,113 @@ class EncryptedTest {
         stopped.sync()
         refused(stopped)
         assertTrue(server.calls.isEmpty() && other.calls.isEmpty())
+    }
+
+    @Test
+    fun `new names and comments go out sealed, except to those who share the project`() = runTest {
+        val server = SealedServer().apply {
+            tasks = tasks + Task("s", title = "Party", projectId = "team")
+            comments = listOf(Comment("c", "a", "me", body = vault.seal(COMMENT, "c", "body", "Ask about the lease")))
+            pages.add(Changes(emptyList(), 1, "g", false, shared = setOf("team")))
+        }
+        val patches = ArrayList<Task>()
+        val backend = object : Backend by server {
+            override suspend fun patch(id: String, fields: Set<Field>, from: Task): String { patches += from; return server.patch(id, fields, from) }
+        }
+        val repo = Repository(
+            MemoryStore(), backend, "device", backgroundScope, clock = { start + currentTime }, zone = { zone }, locale = { Locale.US },
+            io = StandardTestDispatcher(testScheduler), keys = MemoryKeys(AccountKey(accountKey, 5)),
+        )
+        repo.sync()
+        assertTrue(repo.loadComments("a"))
+        assertEquals("Ask about the lease", repo.state.value.data.comments.single().body)
+        repo.edit("a", setOf(Field.TITLE)) { it.copy(title = "Call Ms Smith") }
+        repo.edit("s", setOf(Field.TITLE)) { it.copy(title = "Birthday") }
+        repo.edit("a", setOf(Field.PRIORITY)) { it.copy(priority = 1) }
+        repo.postComment("a", "She is back on Monday")
+        repo.postComment("s", "Who brings cake?")
+        assertTrue(repo.sync())
+        assertEquals("Call Ms Smith", vault.open("task", "a", "title", patches[0].title))
+        assertEquals("Birthday", patches[1].title)
+        assertFalse("Monday" in server.sent)
+        assertTrue("Who brings cake?" in server.sent)
+        val body = server.requests.flatten().first { it.entity == COMMENT && it.field == "body" }
+        assertEquals("She is back on Monday", vault.open(COMMENT, body.entityId, "body", (body.value as JsonPrimitive).content))
+        assertEquals("Call Ms Smith", repo.titles.first())
+    }
+
+    @Test
+    fun `a description changed elsewhere is opened to put both together`() = runTest {
+        val server = SealedServer()
+        fun sealed(text: String, version: String) { server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", "a", "description", text), bodyVersion = version)) }
+        sealed("Mon", "1:web")
+        val repo = repository(server)
+        repo.sync()
+        sealed("Mon\nTue", "2:web")
+        repo.describe("a", "Mon\nWed", "Mon", "1:web")
+        assertTrue(repo.sync())
+        assertEquals("Mon\nTue\nWed", vault.open("task", "a", "description", server.tasks.single().description))
+        assertEquals("Mon\nTue\nWed", repo.state.value.data.tasks.single().description)
+    }
+
+    @Test
+    fun `a description this watch cannot read is not overwritten`() = runTest {
+        for (known in listOf("1:web", "")) {
+            val server = SealedServer()
+            fun sealed(owner: String, text: String, version: String) {
+                server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", owner, "description", text), bodyVersion = version))
+            }
+            sealed("a", "Mon", known)
+            val repo = repository(server)
+            repo.sync()
+            sealed("other", "Mon\nTue", "2:web")
+            val there = server.tasks.single().description
+            repo.describe("a", "Mon\nWed", "Mon", known)
+            repo.sync()
+            assertEquals(there, server.tasks.single().description)
+            assertEquals("the user hears of it", "Call", repo.state.value.refused?.title)
+        }
+    }
+
+    @Test
+    fun `nor by a second change that waited behind the first`() = runTest {
+        for (seen in listOf(false, true)) {
+            val server = SealedServer()
+            fun sealed(owner: String, text: String, version: String) {
+                server.tasks = listOf(server.task("a", "Call").copy(description = vault.seal("task", owner, "description", text), bodyVersion = version))
+            }
+            sealed("a", "Mon", "1:web")
+            val repo = repository(server)
+            repo.sync()
+            server.refuse = "patch a" to ApiError(400, "limit_storage", "")
+            repo.describe("a", "Mon\nWed", "Mon", "1:web")
+            repo.sync()
+            assertEquals(1, repo.state.value.pending)
+            sealed("other", "Mon\nTue", "2:web")
+            val there = server.tasks.single().description
+            if (seen) repo.sync()
+            val shown = repo.state.value.data.tasks.single()
+            assertEquals("the version of what is shown", if (seen) "2:web" else "1:web", shown.bodyVersion)
+            repo.describe("a", shown.description + "\nThu", shown.description, shown.bodyVersion)
+            server.refuse = null
+            repeat(3) { testScheduler.advanceTimeBy(600_000); repo.sync() }
+            assertEquals(there, server.tasks.single().description)
+            assertEquals("Call", repo.state.value.refused?.title)
+        }
+    }
+
+    @Test
+    fun `without the key no name and no comment is sent`() = runTest {
+        val server = Server(listOf(Task("a", title = "A")))
+        val repo = repository(server, MemoryKeys())
+        repo.sync()
+        server.encrypted = true
+        server.keySet = KeySet(createdAt = 5)
+        repo.edit("a", setOf(Field.TITLE)) { it.copy(title = "Secret") }
+        repo.postComment("a", "Secret")
+        repo.sync()
+        assertEquals(emptyList<String>(), server.calls)
+        assertTrue(server.written.none { it.entity == COMMENT })
+        assertTrue(repo.state.value.halted)
     }
 }

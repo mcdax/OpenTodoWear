@@ -1,0 +1,16 @@
+{
+  "name": "opentodowear-signin-page",
+  "private": true,
+  "type": "module",
+  "description": "Builds and checks the page \"Sign in on phone\" opens; the page itself is in app/src/main/assets/signin",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test --test-timeout=60000 test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@noble/ciphers": "2.5.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
+  }
+}

@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
@@ -18,13 +17,12 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Stepper
 import androidx.wear.compose.material3.StepperDefaults
-import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.launch
 
-private enum class Choice { ACCENT, DAILY, WEEKLY, DISPLAY, BEHAVIOUR, SIGN_OUT }
+private enum class Choice { DAILY, WEEKLY, DISPLAY, BEHAVIOUR, SIGN_OUT }
 
-/** Values to choose from under "Times and privacy". WorkManager runs nothing more often than every 15 minutes. */
+/** Values to choose from in the settings. WorkManager runs nothing more often than every 15 minutes. */
 private enum class Pick(val label: Int, val values: List<Int>) {
     UNDO(R.string.undo_time, listOf(4, 7, 15, 30)),
     PUT_OFF(R.string.put_off_by, listOf(10, 15, 30, 60, 120)),
@@ -32,17 +30,20 @@ private enum class Pick(val label: Int, val values: List<Int>) {
 }
 
 @Composable
-internal fun SettingsScreen(session: Session, repo: Repository, state: AppState, list: TransformingLazyColumnState) {
+internal fun SettingsScreen(session: Session, repo: Repository, state: AppState, list: TransformingLazyColumnState, onLook: () -> Unit) {
     val settings by session.settings.flow.collectAsState()
     var choice by rememberSaveable { mutableStateOf<Choice?>(null) }
     val account = session.account
+    val permission = rememberReminderPermission(repo)
+    val allowExact = rememberAllowExactAlarms()
 
     val title = stringResource(R.string.settings)
-    val accent = stringResource(R.string.accent)
+    val look = stringResource(R.string.look)
     val daily = stringResource(R.string.daily_goal)
     val weekly = stringResource(R.string.weekly_goal)
     val background = stringResource(R.string.background_sync)
-    val backgroundWhy = stringResource(R.string.background_sync_why, settings.syncMinutes)
+    val interval = stringResource(Pick.SYNC.label)
+    val intervalText = pickText(Pick.SYNC, settings.syncMinutes)
     val syncNow = stringResource(R.string.sync_now)
     val syncState = when (syncStatus(state)) {
         SyncStatus.SYNCING -> stringResource(R.string.syncing)
@@ -57,57 +58,41 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     val display = stringResource(R.string.display_options)
     val behaviour = stringResource(R.string.behaviour)
     val signOut = stringResource(R.string.sign_out)
-    val accentName = accentName(settings.accent)
 
+    var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
     Page(list) {
         title(title)
+        button(look, icon = R.drawable.ic_palette, onClick = onLook)
         button(display, icon = R.drawable.ic_tune) { choice = Choice.DISPLAY }
         button(behaviour, icon = R.drawable.ic_timer) { choice = Choice.BEHAVIOUR }
-        button(accent, icon = R.drawable.ic_palette, iconColor = settings.accent.color, value = accentName) { choice = Choice.ACCENT }
         button(daily, icon = R.drawable.ic_goal, trailing = settings.dailyGoal.toString()) { choice = Choice.DAILY }
         button(weekly, icon = R.drawable.ic_goal, trailing = settings.weeklyGoal.toString()) { choice = Choice.WEEKLY }
-        entry("background") { modifier, transformation ->
-            SwitchButton(
-                checked = settings.backgroundSync,
-                onCheckedChange = { on -> session.setBackgroundSync(on) },
-                modifier = modifier,
-                transformation = transformation,
-                secondaryLabel = { Text(backgroundWhy) },
-            ) { Text(background) }
-        }
+        switch(background, "background", settings.backgroundSync) { on -> session.setBackgroundSync(on) }
+        if (settings.backgroundSync) button(interval, value = intervalText) { pick = Pick.SYNC }
         button(syncNow, icon = R.drawable.ic_sync, value = syncState, enabled = !state.syncing) { repo.launch { repo.sync(full = true) } }
         button(signOut, icon = R.drawable.ic_logout, value = account?.email, colors = { dangerColors() }) { choice = Choice.SIGN_OUT }
-        note(listOfNotNull(account?.server?.host, "OpenTodoWear ${BuildConfig.VERSION_NAME}").joinToString("\n"), "about")
+        note(listOfNotNull(account?.server?.host, "OpenTodo Wear ${BuildConfig.VERSION_NAME}").joinToString("\n"), "about")
     }
 
     Dialog(visible = choice == Choice.DISPLAY, onDismissRequest = { choice = null }) {
         val options = listOf(
             DisplayOption(R.string.start_today, settings.startToday) { s, on -> s.copy(startToday = on) },
-            DisplayOption(R.string.compact_menu, settings.compactMenu) { s, on -> s.copy(compactMenu = on) },
-            DisplayOption(R.string.compact_task, settings.compactTask) { s, on -> s.copy(compactTask = on) },
+            DisplayOption(R.string.show_time, settings.showTime) { s, on -> s.copy(showTime = on) },
             DisplayOption(R.string.tile_times, settings.tileTimes) { s, on -> s.copy(tileTimes = on) },
             DisplayOption(R.string.tile_add_today, settings.tileAddToday) { s, on -> s.copy(tileAddToday = on) },
             DisplayOption(R.string.shortcut_speech, settings.shortcutSpeech) { s, on -> s.copy(shortcutSpeech = on) },
-        )
+        ).map { stringResource(it.label) to it }
         Page {
             title(display)
-            options.forEach { option ->
-                entry(option.label) { modifier, transformation ->
-                    SwitchButton(
-                        checked = option.checked,
-                        onCheckedChange = { on ->
-                            session.settings.update { option.change(it, on) }
-                            Surfaces.update(session.context)
-                        },
-                        modifier = modifier,
-                        transformation = transformation,
-                    ) { Text(stringResource(option.label)) }
+            options.forEach { (label, option) ->
+                switch(label, option.label, option.checked) { on ->
+                    session.settings.update { option.change(it, on) }
+                    Surfaces.update(session.context)
                 }
             }
         }
     }
 
-    var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
     val valueOf = { p: Pick ->
         when (p) {
             Pick.UNDO -> settings.undoSeconds
@@ -116,18 +101,23 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         }
     }
     Dialog(visible = choice == Choice.BEHAVIOUR, onDismissRequest = { choice = null }) {
-        val rows = Pick.entries.map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
+        val allow = stringResource(R.string.allow_notifications)
+        val allowWhy = stringResource(R.string.allow_notifications_why)
+        val exact = stringResource(R.string.allow_exact_alarms)
+        val exactWhy = stringResource(R.string.allow_exact_alarms_why)
+        val remindersOn = stringResource(R.string.reminders_on_watch)
+        val titles = stringResource(R.string.title_in_notification)
+        val rows = (Pick.entries - Pick.SYNC).map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
         Page {
             title(behaviour)
-            rows.forEach { (p, label, value) -> button(label, value = value) { pick = p } }
-            entry("title in notification") { modifier, transformation ->
-                SwitchButton(
-                    checked = settings.titleInNotification,
-                    onCheckedChange = session::setTitleInNotification,
-                    modifier = modifier,
-                    transformation = transformation,
-                ) { Text(stringResource(R.string.title_in_notification)) }
+            switch(remindersOn, "reminders", settings.reminders) { on ->
+                session.setReminders(on)
+                if (on) permission.ask()
             }
+            if (settings.reminders && !permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
+            else if (settings.reminders && allowExact != null) button(exact, icon = R.drawable.ic_timer, value = exactWhy, onClick = allowExact)
+            switch(titles, "title in notification", settings.titleInNotification, session::setTitleInNotification)
+            rows.forEach { (p, label, value) -> button(label, value = value) { pick = p } }
         }
     }
     // Kept while the dialog fades out.
@@ -151,18 +141,6 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         }
     }
 
-    Dialog(visible = choice == Choice.ACCENT, onDismissRequest = { choice = null }) {
-        val names = Accent.entries.map { it to accentName(it) }
-        Page {
-            title(accent)
-            names.forEach { (a, name) ->
-                button(name, icon = R.drawable.ic_palette, iconColor = a.color, selected = a == settings.accent) {
-                    session.settings.update { it.copy(accent = a) }
-                    choice = null
-                }
-            }
-        }
-    }
     GoalDialog(choice == Choice.DAILY, { choice = null }, daily, settings.dailyGoal, 1..50) { n -> session.settings.update { it.copy(dailyGoal = n) } }
     GoalDialog(choice == Choice.WEEKLY, { choice = null }, weekly, settings.weeklyGoal, 1..200) { n -> session.settings.update { it.copy(weeklyGoal = n) } }
     AlertDialog(
@@ -183,25 +161,14 @@ private fun pickText(pick: Pick, value: Int) = stringResource(if (pick == Pick.U
 private data class DisplayOption(val label: Int, val checked: Boolean, val change: (Settings, Boolean) -> Settings)
 
 @Composable
-private fun accentName(accent: Accent) = stringResource(
-    when (accent) {
-        Accent.RED -> R.string.red
-        Accent.ORANGE -> R.string.orange
-        Accent.GREEN -> R.string.green
-        Accent.BLUE -> R.string.blue
-        Accent.PURPLE -> R.string.purple
-    }
-)
-
-@Composable
 private fun GoalDialog(visible: Boolean, onDismiss: () -> Unit, title: String, value: Int, range: IntRange, onValue: (Int) -> Unit) {
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         Stepper(
             value = value,
             onValueChange = onValue,
             valueProgression = range,
-            decreaseIcon = { Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.less)) },
-            increaseIcon = { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.more_of)) },
+            decreaseIcon = { Icon(iconPainter(R.drawable.ic_remove), stringResource(R.string.less)) },
+            increaseIcon = { Icon(iconPainter(R.drawable.ic_add), stringResource(R.string.more_of)) },
         ) {
             androidx.compose.foundation.layout.Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                 Text(value.toString(), style = MaterialTheme.typography.numeralMedium)

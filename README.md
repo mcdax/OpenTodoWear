@@ -7,17 +7,18 @@ server itself, also with end-to-end encryption.
 **Try it:** download the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest) and see
 [Install](#install).
 
-Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is modelled on Todoist for Wear OS.
+Not affiliated with OpenTodo, Todoist or Google.
 
 ## Video
 
-<a href="https://youtu.be/D1ht9fKFZk0"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
+<a href="https://youtu.be/SKpmhBXgiu4"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
 
 ## Screenshots
 
 <table>
 <tr><td align="center" width="33%"><img src="docs/screenshots/01-today.png" width="170" alt="Today, the start screen"><br><sub>Today, the start screen</sub></td><td align="center" width="33%"><img src="docs/screenshots/02-menu.png" width="170" alt="Menu"><br><sub>Menu</sub></td><td align="center" width="33%"><img src="docs/screenshots/03-undo.png" width="170" alt="Ticked off, with undo"><br><sub>Ticked off, with undo</sub></td></tr>
-<tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Change the date"><br><sub>Change the date</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/04-add-task.png" width="170" alt="Add a task"><br><sub>Add a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/05-task.png" width="170" alt="A task"><br><sub>A task</sub></td><td align="center" width="33%"><img src="docs/screenshots/06-date.png" width="170" alt="Date and time"><br><sub>Date and time</sub></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/16-reminders.png" width="170" alt="Reminders of a task"><br><sub>Reminders of a task</sub></td><td align="center" width="33%"><img src="docs/screenshots/17-reminder.png" width="170" alt="A reminder"><br><sub>A reminder</sub></td><td align="center" width="33%"><img src="docs/screenshots/18-comments.png" width="170" alt="Comments"><br><sub>Comments</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/07-upcoming.png" width="170" alt="Upcoming"><br><sub>Upcoming</sub></td><td align="center" width="33%"><img src="docs/screenshots/08-important.png" width="170" alt="Important"><br><sub>Important</sub></td><td align="center" width="33%"><img src="docs/screenshots/09-focus.png" width="170" alt="Focus timer"><br><sub>Focus timer</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/10-tile-tasks.png" width="170" alt="Tile: next tasks, to tick off"><br><sub>Tile: next tasks, to tick off</sub></td><td align="center" width="33%"><img src="docs/screenshots/11-tile-day.png" width="170" alt="Tile: day progress"><br><sub>Tile: day progress</sub></td><td align="center" width="33%"><img src="docs/screenshots/12-tile-goals.png" width="170" alt="Tile: goals"><br><sub>Tile: goals</sub></td></tr>
 <tr><td align="center" width="33%"><img src="docs/screenshots/13-complications.png" width="170" alt="Complications"><br><sub>Complications</sub></td><td align="center" width="33%"><img src="docs/screenshots/14-phone-sign-in.png" width="170" alt="Sign in on the phone"><br><sub>Sign in on the phone</sub></td><td align="center" width="33%"><img src="docs/screenshots/15-unlock.png" width="170" alt="Unlock an encrypted account"><br><sub>Unlock an encrypted account</sub></td></tr>
@@ -31,10 +32,15 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
   next date.
 - **Add tasks by voice or keyboard** in one go: "Buy milk tomorrow 6pm #Home p1". Your server reads the line,
   so it understands the same as in the web app, in the same languages. (With end-to-end encryption the watch reads it
-  itself, in English and German.) Check and change the result before saving.
-- **Change tasks:** date and time, deadline, priority; add sub-tasks; highlight a task for today; delete it.
-  "Tomorrow", "Next week", "In 30 minutes" and skipping a repeating task's date are one tap away. Name, description and project can be set while adding a
-  task, labels by saying or typing `@label`.
+  itself, in English and German. OpenTodo itself does not read Japanese, Korean, Chinese and Ukrainian dates; use
+  English ones there: "tomorrow 6pm".) Check and change the result before saving.
+- **Change tasks:** name, description, date and time, deadline, priority, project and labels; add sub-tasks; highlight
+  a task for today; delete it. "Tomorrow", "Next week", "In 30 minutes" and skipping a repeating task's date are one
+  tap away.
+- **Reminders:** the watch vibrates by itself when a task is due, also offline and with the app closed. Every task can
+  have several: before its date or deadline, or at a fixed time. Tick the task off or put it off right in the
+  notification; what you answer on one device is gone from the others.
+- **Comments:** read those of a task and dictate or type your own.
 - **Focus timer:** pomodoro or stopwatch for a task, with breaks. The session belongs to your account: start it on
   the watch and stop it in the web app, or the other way round. The watch vibrates when a phase is over, and the time
   is logged on the task.
@@ -43,23 +49,33 @@ Not affiliated with OpenTodo, Todoist or Google. How it works on the wrist is mo
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
 - **Three tiles:** the next tasks, to tick off right there; progress of the day; daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
-- **Sign in on the phone:** scan the code on the watch and type the password on the phone. The page comes from the
-  watch itself, no other server is involved. Two-factor codes and API tokens work too.
-- English and German; five accent colours; no analytics, no tracking.
+- **Sign in on the phone:** scan the code on the watch and type the password on the phone. It works on any network,
+  through a relay that cannot read what it passes on, or without any other server if both are in the same Wi-Fi.
+  Two-factor codes and API tokens work too.
+- 16 languages: Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean,
+  Polish, Portuguese (Brazil), Russian, Spanish, Swedish, Turkish and Ukrainian. Tell me if a translation sounds off.
+- **Your colours, your font:** eight accent colours, vivid or toned down, three backgrounds, buttons, corners, five fonts,
+  four text sizes, two sets of icons, and the app's own icon in eight colours. A new app is black, with round
+  dark grey buttons and the watch's own font.
+- No analytics, no tracking.
 
-Not possible on the watch: comments, reminders, assigning tasks, and creating projects or filters. If you say a
-reminder or time spent while adding a task, the whole sentence is kept in its description; in an encrypted account
-those words stay in the name. An encrypted account is unlocked with its passphrase, not with the recovery key.
+Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say
+something the watch cannot set while adding a task, such as time spent, the whole sentence is kept in its description;
+in an encrypted account those words stay in the name. A reminder set on another device reaches the watch with its next
+sync, by default within half an hour. An encrypted account is unlocked with its passphrase, not with the recovery key.
 
 ### Layout and shortcuts
 
-By default the app starts in Today, with Add and Menu above the list. The menu groups projects, labels, filters
-and favourites under More. Task details keep uncommon actions under More; an active timer stays visible.
-Under **Settings → Layout and shortcuts** you can change the start screen, expand either menu, show or hide
+By default the app starts in Today, with Add and Menu above the list. The menu shows every list on one
+page: Inbox, Today, Important, Upcoming, favourites, projects, labels and filters. A task likewise
+shows everything you can do with it on one page, the most common actions first.
+Under **Settings → Layout and shortcuts** you can change the start screen, hide the time at the top, show or hide
 tile times, choose where the tile's plus adds a task, or turn the watch face shortcut into a dictation button.
-Dictation always opens a preview and never saves until you confirm. **Settings → Times and privacy** sets how long
-"Undo" is offered, by how much a task is put off, how often the app syncs in the background, and whether the timer's
-notification names the task.
+Dictation always opens a preview and never saves until you confirm. **Settings → Times and reminders** sets how
+long "Undo" is offered, by how much a task is put off, whether the watch reminds you, and whether notifications name
+the task. About how often the app syncs in the background is set right below that switch; Android decides when exactly.
+From Android 14 on an app may only ring on the minute if you let it. The watch offers **Allow exact alarms** with the
+reminders of a task and before the timer starts; without it, both may come late.
 
 ## Install
 
@@ -92,7 +108,7 @@ Release builds are signed with the key named in `local.properties` (`signing.sto
   request ([Tests](.github/workflows/tests.yml)). Pull requests that only change documentation need no tests.
 - **Emulator tests:** a maintainer comments `/test` on a pull request. The app then runs on Wear OS 7, 5, 4 and 3, on
   Android 11 without Wear OS and on a round display, against a throwaway OpenTodo server: signing in from the phone,
-  ticking off, undo, repeating tasks, adding, changing, deleting, filters, the focus timer, offline use, an encrypted
+  ticking off, undo, repeating tasks, adding, changing, deleting, reminders, comments, filters, the focus timer, offline use, an encrypted
   account, signing out. The full run is required
   before merging; `/test wear-os-7` runs one job as a quick check.
 - **Screenshots:** `/screens` posts before/after collages of every screen in [`ci/screens.json`](ci/screens.json) on
@@ -107,3 +123,6 @@ What happens with your data: [privacy policy](docs/privacy.md).
 ## License
 
 AGPL-3.0-or-later, see [LICENSE](LICENSE).
+
+The app contains the fonts Inter, Nunito, Lora and JetBrains Mono (SIL Open Font License 1.1) and icons by
+[Lucide](https://lucide.dev) (ISC); their licences are in [app/src/main/assets/licenses](app/src/main/assets/licenses).

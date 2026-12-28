@@ -4,14 +4,18 @@ import java.io.IOException
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import java.time.LocalDate
+import java.time.ZoneId
 
 internal class MemoryStore(var base: Snapshot? = null, var ops: List<Op> = emptyList()) : Store {
     override fun snapshot() = base
     var full = false
-    override fun save(snapshot: Snapshot) { base = snapshot }
+    /** The process ends after this many writes. */
+    var writesLeft = Int.MAX_VALUE
+    private fun written() { if (writesLeft <= 0) throw IOException("dead") else writesLeft-- }
+    override fun save(snapshot: Snapshot) { written(); base = snapshot }
     var unreadable = false
     override fun queue() = if (unreadable) throw UnreadableQueue(IOException("broken")) else ops
-    override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); this.ops = ops }
+    override fun saveQueue(ops: List<Op>) { if (full) throw IOException("no space left"); written(); this.ops = ops }
 }
 
 /** Plays the server; [calls] are the changes it received. */
@@ -56,14 +60,33 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
     override suspend fun labels() = read(labels)
     override suspend fun views() = read(views)
     override suspend fun viewTasks(id: String) = read(emptyList<Task>())
-    override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false))
+    var reminders = emptyList<Reminder>()
+    override suspend fun reminders() = read(reminders)
+    var comments = emptyList<Comment>()
+    override suspend fun comments(taskId: String) = read(comments.filter { it.taskId == taskId })
+    var members = emptyMap<String, String>()
+    override suspend fun members(projectId: String) = read(members)
+    override suspend fun changes(device: String, cursor: Long) = read(pages.removeFirstOrNull() ?: Changes(emptyList(), cursor, "g", false, newest = stamps.values.maxOrNull() ?: 0))
     val written = ArrayList<SyncOp>()
+    /** The clock of the server, which is never behind a stamp it has seen. */
+    var time: () -> Long = { 0 }
+    private val stamps = HashMap<Pair<String, String>, Long>()
+    private val known = HashSet<String>()
     /** Answers to the next writes; the others are taken. */
     var answers = ArrayDeque<(List<SyncOp>) -> Written>()
     override suspend fun write(device: String, cursor: Long, ops: List<SyncOp>): Written {
         fail?.let { throw it }
         val answer = answers.removeFirstOrNull()?.invoke(ops) ?: Written()
-        written += ops.filter { it.id !in answer.rejected }
+        val taken = ops.filter { it.id !in answer.rejected }
+        written += taken
+        // A change it has seen before is ignored, else the later stamp wins, of two equal ones the first.
+        val newer = taken.filter { known.add(it.id) }.filter { op ->
+            val key = op.entityId to op.field
+            (op.ts > (stamps[key] ?: -1)).also { if (it) stamps[key] = op.ts }
+        }
+        val now = newer.fold(Snapshot(reminders = reminders, comments = comments), Snapshot::with)
+        reminders = now.reminders
+        comments = now.comments
         return answer
     }
     var running: RunningEntry? = null
@@ -94,8 +117,22 @@ internal open class Server(var tasks: List<Task> = emptyList()) : Backend {
         }
         return Created(made!!)
     }
-    override suspend fun patch(id: String, fields: Set<Field>, from: Task) =
-        change("patch $id $fields") { tasks = tasks.map { if (it.id == id) it.with(fields, from) else it } }
+    private var bodies = 0
+    override suspend fun patch(id: String, fields: Set<Field>, from: Task): String {
+        var version = tasks.firstOrNull { it.id == id }?.bodyVersion.orEmpty()
+        change("patch $id $fields") {
+            if (Field.DESCRIPTION in fields) {
+                if (from.bodyVersion.isNotEmpty() && from.bodyVersion != version) throw ApiError(409, BODY_CHANGED, "")
+                version = "${++bodies}:server"
+            }
+            tasks = tasks.map { if (it.id == id) it.with(fields, from).copy(bodyVersion = version) else it }
+            val moved = tasks.firstOrNull { it.id == id }?.let { reminders.follow(it, fields, ZoneId.of("Europe/Berlin")) } ?: reminders
+            val ts = maxOf(time(), (stamps.values.maxOrNull() ?: 0) + 1)
+            for ((new, old) in moved.zip(reminders)) if (new !== old) for (field in listOf("fire_at", "delivered_at", "dismissed_at")) stamps[new.id to field] = ts
+            reminders = moved
+        }
+        return version
+    }
     override suspend fun complete(id: String, at: Long) = change("complete $id") { tasks = tasks.filterNot { it.id == id } }
     override suspend fun completeOccurrence(id: String, date: String, at: Long) = occurrence("done", id, date)
     override suspend fun skipOccurrence(id: String, date: String) = occurrence("skip", id, date)

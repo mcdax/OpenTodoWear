@@ -29,7 +29,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -111,10 +110,10 @@ internal fun PageScope.focusEntry(focus: State<FocusNow>, prefs: FocusPrefs, onC
     val (view, now) = focus.value
     val run = view?.run ?: return@entry
     Button(
-        onClick = onClick, modifier = modifier, colors = ButtonDefaults.filledTonalButtonColors(), transformation = transformation,
+        onClick = onClick, modifier = modifier, shape = cardShape(), colors = quietColors(), transformation = transformation,
         icon = {
             Icon(
-                painterResource(if (run.active && !run.running) R.drawable.ic_pause else R.drawable.ic_timer),
+                iconPainter(if (run.active && !run.running) R.drawable.ic_pause else R.drawable.ic_timer),
                 contentDescription = if (run.active && !run.running) stringResource(R.string.focus_held) else null,
                 Modifier.size(ButtonDefaults.IconSize), tint = color(run),
             )
@@ -191,7 +190,7 @@ private fun Running(repo: Repository, view: FocusView, now: Long, prefs: FocusPr
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = color, contentColor = MaterialTheme.colorScheme.surfaceContainerLow),
             ) {
                 Icon(
-                    painterResource(if (run.running) R.drawable.ic_pause else R.drawable.ic_play),
+                    iconPainter(if (run.running) R.drawable.ic_pause else R.drawable.ic_play),
                     stringResource(if (run.running) R.string.focus_hold else R.string.focus_resume),
                 )
             }
@@ -245,7 +244,7 @@ internal fun focusSpots(radius: Float, two: Boolean): FocusSpots {
 
 @Composable
 private fun Small(@DrawableRes icon: Int, label: String, modifier: Modifier, colors: IconButtonColors, onClick: () -> Unit) =
-    FilledTonalIconButton(onClick = onClick, modifier, colors = colors) { Icon(painterResource(icon), label, Modifier.size(IconButtonDefaults.SmallIconSize)) }
+    FilledTonalIconButton(onClick = onClick, modifier, colors = colors) { Icon(iconPainter(icon), label, Modifier.size(IconButtonDefaults.SmallIconSize)) }
 
 @Composable
 private fun Over(repo: Repository, view: FocusView, now: Long, prefs: FocusPrefs, list: TransformingLazyColumnState, onStart: (String) -> Unit) {
@@ -318,10 +317,14 @@ internal fun FocusStartScreen(repo: Repository, state: AppState, id: String, lis
     val openEnd = stringResource(R.string.flowtime_what)
     val replaces = stringResource(R.string.focus_replaces)
     val off = stringResource(R.string.notifications_off)
+    val allowExact = rememberAllowExactAlarms()
+    val exact = stringResource(R.string.allow_exact_alarms)
+    val exactWhy = stringResource(R.string.allow_exact_alarms_why)
     val minutes = (prefs.presets + prefs.workMinutes).associateWith { stringResource(R.string.minutes, it) }
     Page(list) {
         title(title)
         if (other != null) note(replaces)
+        if (!silent && allowExact != null) button(exact, icon = R.drawable.ic_bell, value = exactWhy, onClick = allowExact)
         for (mode in listOf(prefs.mode) + (FocusMode.entries - prefs.mode)) when (mode) {
             FocusMode.POMODORO -> button(pomodoro, icon = R.drawable.ic_timer, iconColor = FocusColor, value = minutes[prefs.workMinutes]) { start(mode) }
             FocusMode.FLOWTIME -> button(flowtime, icon = R.drawable.ic_play, iconColor = FocusColor, value = openEnd) { start(mode) }

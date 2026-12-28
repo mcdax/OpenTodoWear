@@ -167,8 +167,9 @@ def tap_text(pattern, size):
             top, bottom = max(y1, int(height * 0.15)), min(y2, int(height * 0.85))
             if not in_list(xml, pattern) and height * 0.05 <= (y1 + y2) / 2 <= height * 0.95:
                 top, bottom = y1, y2
-            # A row that only just looks in is missed at its edge: scroll on, unless the list ends here.
-            if bottom - top >= min(y2 - y1, height * 0.08) or top < bottom and unchanged:
+            # A row that only just looks in is missed at its edge: scroll on, unless its middle is well inside (a title of
+            # one line) or the list ends here.
+            if bottom - top >= min(y2 - y1, height * 0.08) or top < bottom and (unchanged or top <= (y1 + y2) / 2 <= bottom):
                 sh(f"input tap {(x1 + x2) // 2} {(top + bottom) // 2}")
                 return
         unchanged = unchanged + 1 if xml == previous else 0
@@ -306,6 +307,12 @@ def install(apk, server):
     sh(f"run-as {PKG} sh -c 'rm -rf saved && mkdir saved && cp -r files shared_prefs saved/'")
 
 
+def allow_exact_alarms(yes=True):
+    """Since Android 14 only the user can; before, it goes without saying."""
+    if int(sh("getprop ro.build.version.sdk")) >= 31:
+        sh(f"cmd appops set {PKG} SCHEDULE_EXACT_ALARM {'allow' if yes else 'deny'}")
+
+
 def prepare(apk):
     """Installs the APK without any data, English UI, display on."""
     subprocess.run(["adb", "-s", SERIAL, "uninstall", PKG], capture_output=True)
@@ -313,11 +320,16 @@ def prepare(apk):
     # Languages per app exist since Android 13; the older images are in English anyway.
     if int(sh("getprop ro.build.version.sdk")) >= 33:
         sh(f"cmd locale set-app-locales {PKG} --locales en-US")
+        # Else the system asks for it above the lists as soon as the account has a reminder.
+        sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    allow_exact_alarms()
     # Keep the display fully on: otherwise it dims after a few seconds and the screenshots come out grey,
     # and the first tap would only wake it instead of reaching the app.
     sh("svc power stayon true; settings put system screen_off_timeout 1800000; input keyevent WAKEUP")
     # Plain Android (no Wear OS) starts behind a lock screen.
     sh("locksettings set-disabled true >/dev/null 2>&1; wm dismiss-keyguard >/dev/null 2>&1; true")
+    # The keyboard of Wear OS 3 asks for the contacts in front of the first text field.
+    sh("pm grant com.google.android.inputmethod.latin android.permission.READ_CONTACTS >/dev/null 2>&1; true")
 
 
 def item_ids(extras):
@@ -393,9 +405,22 @@ def wait_settled():
     raise RuntimeError(f"screen still changing (or of one colour) after {START_MAX:.0f} s")
 
 
+def shows(pattern):
+    """Whether a text on screen matches the regex. Waits for it: a page that is still trying something looks settled."""
+    if find_bounds(ui_dump(), pattern):
+        return True
+    end = time.monotonic() + START_MAX
+    while time.monotonic() < end:
+        time.sleep(0.5)
+        if find_bounds(ui_dump(), pattern):
+            wait_settled()
+            return True
+    return False
+
+
 def check_expect(screen):
     """Fails unless the screen's "expect" (a regex) matches a text on screen, e.g. the title of the page."""
-    if screen.get("expect") and find_bounds(ui_dump(), screen["expect"]) is None:
+    if screen.get("expect") and not shows(screen["expect"]):
         raise RuntimeError(f"expected text {screen['expect']!r} is not on screen")
 
 

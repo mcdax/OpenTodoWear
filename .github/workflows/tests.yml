@@ -18,11 +18,12 @@ name: Tests
 # runs cannot write the cache).
 # Unit tests: the JVM tests (gradle testDebugUnitTest).
 # Lint: Android lint (gradle lintDebug); errors fail the run, above all calls to APIs newer than minSdk (NewApi).
-# Web: the page the watch serves for the sign-in from the phone (app/src/main/assets/signin.html): its encryption
-# against Node's own.
+# Web: signing in on the phone without a watch: the page (app/src/main/assets/signin/) in Chrome, the relay (relay/) in
+# the runtime of Cloudflare Workers, and the containers both are hosted in.
 # End-to-end tests: boots a Wear OS emulator, installs the debug build, signs in to a real OpenTodo server (a container
 # on the runner, ci/demo_server.sh) and drives the app from outside via adb (ci/flow_test.py): lists, ticking off and
-# undo, adding and changing tasks, working without a connection, signing in from the phone.
+# undo, adding and changing tasks, working without a connection, signing in from the phone (the real page in Chrome,
+# through a relay on the runner and through the Wi-Fi).
 # Runs on Wear OS 7, Wear OS 5 (older generation still in wide use), Wear OS 4 and 3
 # (oldest supported, Android 11 = minSdk 30) and on Android 11 without Wear OS (watches with plain Android).
 # Round display test (Wear OS 7): scrolls every list on three watch sizes and fails if any content lies outside
@@ -272,13 +273,13 @@ jobs:
             app/build/reports/lint-results-debug.html
           retention-days: 7
 
-  # The page of the phone sign-in: Node only, no Android SDK and no packages. Runs the pull request's code with a
-  # read-only token and no secrets; it neither reads nor writes caches.
+  # The page and the relay of the phone sign-in: no Android SDK. Runs the pull request's code with a read-only token and
+  # no secrets; it neither reads nor writes caches.
   web:
     needs: start
     if: needs.start.outputs.sha != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -290,8 +291,30 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # gcm.js is built from a package: what is committed must be what the locked version gives.
       - name: Sign-in page
-        run: node ci/page_test.mjs
+        working-directory: signin-page
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          git diff --exit-code -- ../app/src/main/assets/signin
+          npm test
+      - name: Sign-in page as a container
+        if: success() || failure()
+        run: signin-page/test/container.sh
+      - name: Relay
+        if: success() || failure()
+        working-directory: relay
+        run: |
+          npm ci
+          npm test
+          npx wrangler deploy --dry-run
+          ../signin-page/deploy.sh --dry-run
+      - name: Relay as a container
+        if: success() || failure()
+        run: |
+          bash ci/demo_relay.sh
+          node relay/selfhost/smoke.mjs http://localhost:8787 --idle 12
 
   # The debug APK is built once per run, and not at all if this commit was built before (cache).
   build:
@@ -345,7 +368,7 @@ jobs:
     # Only on request ("/test", the Actions tab); the jobs and their images are listed in start (Select emulator jobs).
     if: needs.start.outputs.sha != '' && needs.start.outputs.emulators == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60  # the round display has every page at three sizes and takes about 45
     # Runs the pull request's code: read-only token.
     permissions:
       contents: read
@@ -415,12 +438,17 @@ jobs:
       # A throwaway OpenTodo server with the demo account; the emulator reaches the runner as 10.0.2.2.
       - name: Demo server
         run: bash ci/demo_server.sh
-      # The flow test plays the phone for "Sign in on phone" (ci/phone.mjs).
+      # The flow test plays the phone for "Sign in on phone": the page in the runner's Chrome (ci/phone.mjs), and a relay.
       - uses: actions/setup-node@v7
         if: ${{ !matrix.round }}
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Phone and relay
+        if: ${{ !matrix.round }}
+        run: |
+          npm ci --ignore-scripts --prefix signin-page
+          bash ci/demo_relay.sh
       - name: Pillow
         if: ${{ matrix.round }}
         run: python3 -m venv /tmp/py && /tmp/py/bin/pip install --quiet pillow
@@ -445,7 +473,7 @@ jobs:
       - name: Flow test
         if: ${{ !matrix.round }}
         shell: bash
-        run: python3 -u ci/flow_test.py emulator-5554 /tmp/apk/app-debug.apk http://localhost:8080 | tee flow-test.log
+        run: python3 -u ci/flow_test.py emulator-5554 /tmp/apk/app-debug.apk http://localhost:8080 http://localhost:8787 | tee flow-test.log
       - name: Round display test
         if: ${{ matrix.round }}
         shell: bash
@@ -455,6 +483,7 @@ jobs:
         run: |
           timeout 30 adb logcat -d > logcat.txt 2>/dev/null || true
           docker logs opentodowear-demo > server.log 2>&1 || true
+          docker logs opentodowear-relay > relay.log 2>&1 || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -465,6 +494,7 @@ jobs:
             round-test.log
             round-fail/
             server.log
+            relay.log
             logcat.txt
             emulator*.log
           retention-days: 7
@@ -487,17 +517,17 @@ jobs:
           if [ "${{ needs.unit.result }}" != success ] || [ "${{ needs.build.result }}" != success ]; then
             state=failure; text="Unit tests, lint or build failed, see run"
           elif [ "${{ needs.web.result }}" != success ]; then
-            # Before the push check below: a broken page must fail a push run too.
-            state=failure; text="Sign-in page test failed, see run"
+            # Before the push check below: a broken page or relay must fail a push run too.
+            state=failure; text="Sign-in page or relay tests failed, see run"
           elif [ "${{ needs.start.outputs.emulators }}" != true ]; then
             # A push: the merge gate is the full emulator run.
-            state=pending; text="Unit tests, lint, build and page test passed; comment /test for the emulator tests"
+            state=pending; text="Unit tests, lint, build, page and relay tests passed; comment /test for the emulator tests"
           elif [ "${{ needs.emulator.result }}" != success ]; then
             state=failure; text="Emulator tests failed, see run"
           elif [ "${{ needs.start.outputs.partial }}" = true ]; then
             state=pending; text="Some emulator tests passed; comment /test for the full run before merging"
           else
-            state=success; text="Unit, lint, page, flow and round display tests passed"
+            state=success; text="Unit, lint, page, relay, flow and round display tests passed"
           fi
           gh api "repos/${{ github.repository }}/statuses/${{ needs.start.outputs.sha }}" -f state="$state" -f context=tests \
             -f description="$text" -f target_url="$RUN_URL"

@@ -1,6 +1,7 @@
 package de.mcdax.opentodowear
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -16,6 +17,7 @@ import java.io.FileNotFoundException
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.UUID
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -52,7 +54,7 @@ class FileStore(private val dir: File) : Store {
         } catch (_: FileNotFoundException) {
             emptyList()
         } catch (e: Exception) {
-            android.util.Log.w(LOG, "Unreadable queue", e)
+            log("Unreadable queue", e)
             queueFile.baseFile.renameTo(asideFile)
             throw UnreadableQueue(e)
         }
@@ -82,7 +84,7 @@ class FileStore(private val dir: File) : Store {
     } catch (_: FileNotFoundException) {
         null
     } catch (e: Exception) {
-        android.util.Log.w(LOG, "Unreadable ${file.baseFile.name}", e)
+        log("Unreadable ${file.baseFile.name}", e)
         null
     }
 
@@ -114,13 +116,15 @@ internal val Account.key: String get() = accountKey(server.toString(), userId)
 /**
  * After sign-in keeps only an API token of its own, never the password. The token is stored encrypted with a key
  * from the Android Keystore; address and e-mail are not secret and are stored in plain text.
+ *
+ * Whatever reads and then writes does so alone: a sign-in, a sync and the clean-up of unused access can come together.
  */
-class AccountStore(context: Context) {
-    private val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
+class AccountStore internal constructor(private val prefs: SharedPreferences, private val safe: Safe) {
+    constructor(context: Context) : this(context.getSharedPreferences("account", Context.MODE_PRIVATE), KeystoreSafe())
 
     /** Name of this installation in the server's change log. */
     val device: String
-        get() = prefs.getString("device", null) ?: "opentodowear-${UUID.randomUUID()}".also { prefs.edit().putString("device", it).apply() }
+        @Synchronized get() = prefs.getString("device", null) ?: "opentodowear-${UUID.randomUUID()}".also { prefs.edit().putString("device", it).apply() }
 
     /** Address and e-mail of the last sign-in, to fill the form with. */
     val lastServer: String get() = prefs.getString("server", "").orEmpty()
@@ -130,56 +134,121 @@ class AccountStore(context: Context) {
     val lastKey: String? get() = prefs.getString("userId", null)?.let { accountKey(lastServer, it) }
 
     /** Not for the main thread, see [save]. */
-    fun load(): Account? {
+    @Synchronized fun load(): Account? {
         val stored = prefs.getString("token", null) ?: return null
         val server = lastServer.toHttpUrlOrNull() ?: return null
         val token = try {
-            decrypt(stored)
+            safe.decrypt(stored)
         } catch (e: Exception) {
             // Keystore key gone (e.g. after the screen lock was reset): sign in again.
-            android.util.Log.w(LOG, "Token no longer readable", e)
+            log("Token no longer readable", e)
             return null
         }
         return Account(server, lastEmail, token, prefs.getString("tokenId", "").orEmpty(), prefs.getString("userId", "").orEmpty())
     }
 
-    /** Reads and writes the disk and the Keystore: not for the main thread. */
-    fun save(account: Account) {
-        val saved = prefs.edit()
-            .apply { if (account.key != lastKey) remove("vault") }
-            .putString("server", account.server.toString())
-            .putString("email", account.email)
-            .putString("token", encrypt(account.token))
-            .putString("tokenId", account.tokenId)
-            .putString("userId", account.userId)
-            .commit()
-        if (!saved) throw java.io.IOException("account not saved")
+    /**
+     * Stores [account] and, if there is one, the [key] of its encryption; if that fails, everything stays as it was.
+     * Reads and writes the disk and the Keystore: not for the main thread.
+     */
+    @Synchronized fun save(account: Account, key: AccountKey? = null) {
+        val token = safe.encrypt(account.token)
+        val vault = key?.let { safe.encrypt(it.write()) }
+        val other = account.key != lastKey
+        change {
+            if (vault != null) putString("vault", vault) else if (other) remove("vault")
+            putString("server", account.server.toString())
+            putString("email", account.email)
+            putString("token", token)
+            putString("tokenId", account.tokenId)
+            putString("userId", account.userId)
+            remove(SPARE + account.tokenId)
+        }
     }
+
+    /** All of [edit] or, with an exception, nothing: after a failed commit the preferences would keep the new values in memory. */
+    @Synchronized private fun change(edit: SharedPreferences.Editor.() -> Unit) {
+        val before = prefs.all
+        if (prefs.edit().apply(edit).commit()) return
+        prefs.edit().apply {
+            (prefs.all.keys - before.keys).forEach(::remove)
+            for ((name, value) in before) putString(name, value as String)
+        }.commit()
+        throw java.io.IOException("account not saved")
+    }
+
+    /**
+     * Remembers access that a server has just given to this app. Until [save] takes it over it is of no use to anybody; if
+     * the app ends in between, the next start finds it in [spares] and can end it.
+     */
+    @Synchronized fun keepSpare(account: Account) {
+        val stored = safe.encrypt(account.server.toString() + "\n" + account.token)
+        change { putString(SPARE + account.tokenId, stored) }
+    }
+
+    /** What can only not be read at the moment stays for the next start: the access is still valid. */
+    @Synchronized fun spares(): List<Account> = prefs.all.filterKeys { it.startsWith(SPARE) }.mapNotNull { (name, stored) ->
+        try {
+            val lines = safe.decrypt(stored as String).split("\n")
+            val server = lines.first().toHttpUrlOrNull()
+            require(server != null && lines.size == 2)
+            Account(server, email = "", lines[1], name.removePrefix(SPARE), userId = "")
+        } catch (e: Exception) {
+            log("Unused token not readable", e)
+            // Encrypted with a key that is gone, or not what [keepSpare] has written.
+            if (e is AEADBadTagException || e is IllegalArgumentException) prefs.edit().remove(name).apply()
+            null
+        }
+    }
+
+    /** The access of [account] has ended. */
+    @Synchronized fun forgetSpare(account: Account) = prefs.edit().remove(SPARE + account.tokenId).apply()
 
     /** The key of an encrypted account, stored like the token. Whoever is signed in by now does not get that of [account]. */
     fun keyStorage(account: Account): KeyStorage = object : KeyStorage {
         private val mine = account.key
 
         override fun loadKey(): AccountKey? {
-            val stored = prefs.getString("vault", null)?.takeIf { lastKey == mine } ?: return null
-            return runCatching { AccountKey.read(decrypt(stored)) }.onFailure { android.util.Log.w(LOG, "Key no longer readable", it) }.getOrNull()
+            synchronized(this@AccountStore) {
+                val stored = prefs.getString("vault", null)?.takeIf { lastKey == mine } ?: return null
+                return runCatching { AccountKey.read(safe.decrypt(stored)) }.onFailure { log("Key no longer readable", it) }.getOrNull()
+            }
         }
 
         override fun saveKey(key: AccountKey?) {
-            if (lastKey != mine) return
-            val saved = prefs.edit().apply { if (key == null) remove("vault") else putString("vault", encrypt(key.write())) }.commit()
-            if (!saved) throw java.io.IOException("key not saved")
+            synchronized(this@AccountStore) {
+                if (lastKey != mine) return
+                val vault = key?.let { safe.encrypt(it.write()) }
+                change { if (vault == null) remove("vault") else putString("vault", vault) }
+            }
         }
     }
 
     /** The token is of no use afterwards, even if the file itself cannot be changed. */
-    fun clear() {
+    @Synchronized fun clear() {
         val name = device
-        if (prefs.edit().clear().putString("device", name).commit()) return
-        android.util.Log.w(LOG, "Account not removed; removing its key")
-        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS) }
-            .onFailure { android.util.Log.w(LOG, "Key not removed", it) }
+        val gone = prefs.all.keys.filterNot { it.startsWith(SPARE) }
+        if (prefs.edit().apply { gone.forEach(::remove) }.putString("device", name).commit()) return
+        log("Account not removed; removing its key")
+        runCatching(safe::destroy).onFailure { log("Key not removed", it) }
     }
+
+    private companion object {
+        const val SPARE = "spare."
+    }
+}
+
+/** Makes texts unreadable outside this app. */
+internal interface Safe {
+    fun encrypt(plain: String): String
+    fun decrypt(stored: String): String
+
+    /** Nothing encrypted before can be read afterwards. */
+    fun destroy()
+}
+
+private class KeystoreSafe : Safe {
+    override fun destroy() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(KEY_ALIAS)
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -195,14 +264,16 @@ class AccountStore(context: Context) {
         }.generateKey()
     }
 
-    private fun encrypt(plain: String): String {
+    override fun encrypt(plain: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val data = cipher.doFinal(plain.toByteArray())
         return b64(cipher.iv) + ":" + b64(data)
     }
 
-    private fun decrypt(stored: String): String {
-        val (iv, data) = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
+    override fun decrypt(stored: String): String {
+        val parts = stored.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
+        require(parts.size == 2)
+        val (iv, data) = parts
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }
         return String(cipher.doFinal(data))
     }
@@ -217,13 +288,12 @@ class AccountStore(context: Context) {
 
 /** What the user can set on the watch. */
 data class Settings(
-    val accent: Accent = Accent.RED,
+    val look: Look = Look(),
     val dailyGoal: Int = 5,
     val weeklyGoal: Int = 25,
     val backgroundSync: Boolean = true,
     val startToday: Boolean = true,
-    val compactMenu: Boolean = true,
-    val compactTask: Boolean = true,
+    val showTime: Boolean = true,
     val tileTimes: Boolean = true,
     val tileAddToday: Boolean = true,
     val shortcutSpeech: Boolean = false,
@@ -231,19 +301,19 @@ data class Settings(
     val putOffMinutes: Int = 30,
     val syncMinutes: Int = 30,
     val titleInNotification: Boolean = true,
+    val reminders: Boolean = true,
 )
 
 class SettingsStore private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(
         Settings(
-            accent = Accent.entries.firstOrNull { it.name == prefs.getString("accent", null) } ?: Accent.RED,
+            look = Look.read { prefs.getString(it, null) },
             dailyGoal = prefs.getInt("dailyGoal", 5),
             weeklyGoal = prefs.getInt("weeklyGoal", 25),
             backgroundSync = prefs.getBoolean("backgroundSync", true),
             startToday = prefs.getBoolean("startToday", true),
-            compactMenu = prefs.getBoolean("compactMenu", true),
-            compactTask = prefs.getBoolean("compactTask", true),
+            showTime = prefs.getBoolean("showTime", true),
             tileTimes = prefs.getBoolean("tileTimes", true),
             tileAddToday = prefs.getBoolean("tileAddToday", true),
             shortcutSpeech = prefs.getBoolean("shortcutSpeech", false),
@@ -251,21 +321,26 @@ class SettingsStore private constructor(context: Context) {
             putOffMinutes = prefs.getInt("putOffMinutes", 30),
             syncMinutes = prefs.getInt("syncMinutes", 30),
             titleInNotification = prefs.getBoolean("titleInNotification", true),
+            reminders = prefs.getBoolean("reminders", true),
         )
     )
     val flow: StateFlow<Settings> = state
+
+    /** Whether the app has asked by itself to show notifications; it does so only once. */
+    var askedToNotify: Boolean
+        get() = prefs.getBoolean("askedToNotify", false)
+        set(value) = prefs.edit().putBoolean("askedToNotify", value).apply()
 
     fun update(change: (Settings) -> Settings) {
         val s = change(state.value)
         state.value = s
         prefs.edit()
-            .putString("accent", s.accent.name)
+            .apply { s.look.stored().forEach(::putString) }
             .putInt("dailyGoal", s.dailyGoal)
             .putInt("weeklyGoal", s.weeklyGoal)
             .putBoolean("backgroundSync", s.backgroundSync)
             .putBoolean("startToday", s.startToday)
-            .putBoolean("compactMenu", s.compactMenu)
-            .putBoolean("compactTask", s.compactTask)
+            .putBoolean("showTime", s.showTime)
             .putBoolean("tileTimes", s.tileTimes)
             .putBoolean("tileAddToday", s.tileAddToday)
             .putBoolean("shortcutSpeech", s.shortcutSpeech)
@@ -273,6 +348,7 @@ class SettingsStore private constructor(context: Context) {
             .putInt("putOffMinutes", s.putOffMinutes)
             .putInt("syncMinutes", s.syncMinutes)
             .putBoolean("titleInNotification", s.titleInNotification)
+            .putBoolean("reminders", s.reminders)
             .apply()
     }
 

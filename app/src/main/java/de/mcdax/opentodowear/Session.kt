@@ -2,6 +2,7 @@ package de.mcdax.opentodowear
 
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -65,12 +66,14 @@ class Session private constructor(val context: Context) {
                     store = storedKey?.let(::storeOf)
                     account = accounts.load()
                     current.value = account?.let(::open)
+                    // From a sign-in that the end of the app has cut off.
+                    accounts.spares().forEach(::unused)
                 } finally {
                     known.value = true
                 }
             }
         }
-        // Goals and accent colour are shown outside the app too.
+        // Goals and the look are shown outside the app too.
         scope.launch { settings.flow.drop(1).collect { Surfaces.update(context) } }
     }
 
@@ -103,6 +106,11 @@ class Session private constructor(val context: Context) {
         scope.launch { states.map { Surfaces.content(repo) }.distinctUntilChanged().collect { Surfaces.update(context) } }
         scope.launch { states.map { it.data.prefs.dayStart }.distinctUntilChanged().drop(1).collect { BackgroundSync.scheduleNewDay(context) } }
         scope.launch { states.map { FocusAlarm.content(repo) }.distinctUntilChanged().collect { FocusAlarm.update(context, repo) } }
+        scope.launch {
+            // Only the account that is signed in reminds, and that it is only becomes known after this.
+            repository.first { it === repo }
+            states.map { ReminderAlarm.content(repo) }.distinctUntilChanged().collect { ReminderAlarm.update(context, repo) }
+        }
         return repo
     }
 
@@ -125,11 +133,8 @@ class Session private constructor(val context: Context) {
             accountScope?.cancel()
             store?.close()
             try {
-                accounts.save(new)
-                if (key != null) accounts.keyStorage(new).saveKey(key)
+                accounts.save(new, key)
             } catch (e: Exception) {
-                // The preferences keep the new values in memory and would write them with the next change.
-                if (old != null) runCatching { accounts.save(old) }
                 store = storedKey?.let(::storeOf)
                 current.value = old?.let(::open)
                 if (new.token != old?.token) unused(new)
@@ -170,7 +175,20 @@ class Session private constructor(val context: Context) {
     fun setTitleInNotification(on: Boolean) {
         settings.update { it.copy(titleInNotification = on) }
         val repo = repository.value ?: return
-        scope.launch { FocusAlarm.update(context, repo) }
+        scope.launch {
+            FocusAlarm.update(context, repo)
+            ReminderAlarm.update(context, repo)
+        }
+    }
+
+    fun setReminders(on: Boolean) {
+        settings.update { it.copy(reminders = on) }
+        val repo = repository.value ?: return
+        scope.launch {
+            // What was due in the meantime is not made up for.
+            if (on) repo.saved { repo.remindFromNow() }
+            ReminderAlarm.update(context, repo)
+        }
     }
 
     fun setBackgroundSync(on: Boolean, minutes: Int = settings.flow.value.syncMinutes) {
@@ -194,6 +212,7 @@ class Session private constructor(val context: Context) {
         }
         BackgroundSync.cancel(context)
         FocusAlarm.cancel(context)
+        ReminderAlarm.cancel(context)
         Surfaces.update(context)
         if (old != null) revoke(old)
     }
@@ -202,7 +221,16 @@ class Session private constructor(val context: Context) {
     private suspend fun revoke(account: Account) {
         if (account.tokenId.isEmpty()) return
         withTimeoutOrNull(10_000) {
-            runCatching { Api(account.server, account.token).deleteToken(account.tokenId) }.onFailure { log("Token not removed", it) }
+            try {
+                Api(account.server, account.token).deleteToken(account.tokenId)
+                accounts.forgetSpare(account)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("Token not removed", e)
+                // It no longer works; otherwise the next start tries again if it was never in use.
+                if (e is ApiError && (e.signedOut || e.status == 404)) accounts.forgetSpare(account)
+            }
         }
     }
 

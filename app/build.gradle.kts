@@ -24,8 +24,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // Raise versionCode for every release.
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 6
+        versionName = "0.4.0"
     }
 
     // Release key, from local.properties (signing.storeFile, signing.storePassword, signing.keyAlias,
@@ -104,4 +104,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("com.squareup.okhttp3:mockwebserver3:5.5.1")
 }

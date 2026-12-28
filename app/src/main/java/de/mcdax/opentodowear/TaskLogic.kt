@@ -260,6 +260,10 @@ internal fun viewRows(tasks: List<Task>, ids: List<String>): List<Row> {
     return flatRows(ids.mapNotNull(byId::get), names)
 }
 
+/** "Next week" is its Monday; null on a Sunday, when that is tomorrow. */
+internal fun nextWeek(today: LocalDate): LocalDate? =
+    today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).takeIf { it != today.plusDays(1) }
+
 /** Dated before today, or a time that has passed today. */
 internal fun overdue(moment: Moment, clock: Clock): Boolean =
     moment.date < clock.today ||
@@ -347,7 +351,7 @@ internal fun progress(s: Snapshot, clock: Clock, locale: Locale): Progress {
 }
 
 /** Lays what was done on the watch over the server's last answer, so a load does not bring back a ticked-off task. */
-internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
+internal fun overlay(base: Snapshot, ops: List<Op>, zone: ZoneId = ZoneId.systemDefault()): Snapshot {
     if (ops.isEmpty()) return base
     var log = base
     var tasks = base.tasks
@@ -355,7 +359,12 @@ internal fun overlay(base: Snapshot, ops: List<Op>): Snapshot {
     for (op in ops) when (op) {
         is Op.Create -> if (tasks.none { it.id == op.tempId }) tasks = tasks + op.task.copy(id = op.tempId)
         is Op.AddLine -> if (tasks.none { it.id == op.tempId }) tasks = tasks + op.task.copy(id = op.tempId, title = op.line)
-        is Op.Patch -> tasks = tasks.map { if (it.id == op.taskId) it.with(op.fields, op.task) else it }
+        is Op.Patch -> {
+            tasks = tasks.map { if (it.id == op.taskId) it.with(op.fields, op.task) else it }
+            // As the server does it.
+            val task = tasks.firstOrNull { it.id == op.taskId }
+            if (task != null) log = log.copy(reminders = log.reminders.follow(task, op.fields, zone))
+        }
         is Op.Complete -> {
             val task = tasks.firstOrNull { it.id == op.taskId } ?: continue
             // The server may already have moved a repeating task on; then this date is done.
@@ -377,7 +386,131 @@ internal fun Task.with(fields: Set<Field>, from: Task): Task {
     if (Field.RECURRENCE in fields) t = t.copy(recurrence = from.recurrence)
     if (Field.DEADLINE in fields) t = t.copy(deadline = from.deadline)
     if (Field.PRIORITY in fields) t = t.copy(priority = from.priority)
+    if (Field.TITLE in fields) t = t.copy(title = from.title)
+    // With the version it was written for: that of the text on the server is another one if that has changed since.
+    if (Field.DESCRIPTION in fields) t = t.copy(description = from.description, bodyVersion = from.bodyVersion)
+    if (Field.LABELS in fields) t = t.copy(labels = from.labels)
+    if (Field.PROJECT in fields) t = t.copy(projectId = from.projectId, sectionId = from.sectionId, parentId = from.parentId)
     return t
+}
+
+/**
+ * [mine] and [theirs] both come from [before]: puts together what was changed in either, line by line. Where both have
+ * changed the same place, theirs comes first and then mine, so that nothing that somebody wrote gets lost.
+ */
+internal fun mergeText(before: String, mine: String, theirs: String): String {
+    if (theirs == before || theirs == mine) return mine
+    if (mine == before) return theirs
+    val (old, own, other) = listOf(before, mine, theirs).map { if (it.isEmpty()) emptyList() else it.lines() }
+    val inOwn = sameLines(old, own)
+    val inOther = sameLines(old, other)
+    val merged = ArrayList<String>()
+    var (i, j, k) = listOf(0, 0, 0)
+    // From one line that is still in both to the next; the end counts as one.
+    for (next in old.indices.filter { inOwn[it] >= 0 && inOther[it] >= 0 } + old.size) {
+        val was = old.subList(i, next)
+        val a = own.subList(j, inOwn.getOrElse(next) { own.size })
+        val b = other.subList(k, inOther.getOrElse(next) { other.size })
+        merged += when {
+            a == was || a == b -> b
+            b == was -> a
+            // Line by line where the lines were only changed.
+            was.size == a.size && was.size == b.size -> was.indices.flatMap { n ->
+                when {
+                    a[n] == was[n] || a[n] == b[n] -> listOf(b[n])
+                    b[n] == was[n] -> listOf(a[n])
+                    else -> listOf(b[n], a[n])
+                }
+            }
+            was.isEmpty() -> together(b, a)
+            // Only added to on one side: that goes next to what became of the lines on the other.
+            b.take(was.size) == was -> a + b.drop(was.size)
+            a.take(was.size) == was -> b + a.drop(was.size)
+            b.takeLast(was.size) == was -> b.dropLast(was.size) + a
+            a.takeLast(was.size) == was -> a.dropLast(was.size) + b
+            else -> together(b, a)
+        }
+        if (next == old.size) break
+        merged += old[next]
+        i = next + 1
+        j = inOwn[next] + 1
+        k = inOther[next] + 1
+    }
+    return merged.joinToString("\n")
+}
+
+/** One after the other, but what both start with only once. */
+private fun together(first: List<String>, second: List<String>): List<String> =
+    first + second.drop(first.zip(second).takeWhile { (x, y) -> x == y }.size)
+
+/** A comparison of more lines than this times this would take the watch too long and too much memory. */
+private const val MAX_COMPARED = 1_000L * 1_000
+
+/**
+ * Where each line of [old] is in [new], -1 if it is gone: as many as possible, in the same order. If too much in the
+ * middle is different to compare it all, lines that are there only once divide it into smaller parts.
+ */
+private fun sameLines(old: List<String>, new: List<String>): IntArray {
+    val start = old.zip(new).takeWhile { (x, y) -> x == y }.size
+    val rest = minOf(old.size, new.size) - start
+    val end = old.takeLast(rest).asReversed().zip(new.takeLast(rest).asReversed()).takeWhile { (x, y) -> x == y }.size
+    val middle = old.subList(start, old.size - end)
+    val other = new.subList(start, new.size - end)
+    val found = if (middle.size.toLong() * other.size > MAX_COMPARED) divide(middle, other) else compare(middle, other)
+    return IntArray(old.size) {
+        when {
+            it < start -> it
+            it >= old.size - end -> it - old.size + new.size
+            else -> found[it - start].let { at -> if (at < 0) at else at + start }
+        }
+    }
+}
+
+/** [sameLines] of the parts between the lines that both have exactly once; without any, everything counts as gone. */
+private fun divide(old: List<String>, new: List<String>): IntArray {
+    fun List<String>.single() = withIndex().groupBy({ it.value }, { it.index }).filterValues { it.size == 1 }.mapValues { it.value.single() }
+    val there = new.single()
+    val anchors = ascending(old.single().mapNotNull { (line, i) -> there[line]?.let { i to it } }.sortedBy { it.first })
+    val found = IntArray(old.size) { -1 }
+    if (anchors.isEmpty()) return found
+    var i = 0
+    var j = 0
+    for ((atOld, atNew) in anchors + (old.size to new.size)) {
+        sameLines(old.subList(i, atOld), new.subList(j, atNew)).forEachIndexed { n, at -> if (at >= 0) found[i + n] = j + at }
+        if (atOld < old.size) found[atOld] = atNew
+        i = atOld + 1
+        j = atNew + 1
+    }
+    return found
+}
+
+/** As many of [pairs], sorted by the first number, as possible, so that the second one rises too. */
+private fun ascending(pairs: List<Pair<Int, Int>>): List<Pair<Int, Int>> {
+    // Where the best row of each length ends, and what comes before each pair in its row.
+    val ends = ArrayList<Int>()
+    val before = IntArray(pairs.size) { -1 }
+    for ((n, pair) in pairs.withIndex()) {
+        val at = ends.binarySearch { pairs[it].second.compareTo(pair.second) }.inv()
+        if (at > 0) before[n] = ends[at - 1]
+        if (at == ends.size) ends += n else ends[at] = n
+    }
+    return generateSequence(ends.lastOrNull()) { before[it].takeIf { b -> b >= 0 } }.map(pairs::get).toList().asReversed()
+}
+
+private fun compare(old: List<String>, new: List<String>): IntArray {
+    val common = Array(old.size + 1) { IntArray(new.size + 1) }
+    for (i in old.indices.reversed()) for (j in new.indices.reversed()) {
+        common[i][j] = if (old[i] == new[j]) common[i + 1][j + 1] + 1 else maxOf(common[i + 1][j], common[i][j + 1])
+    }
+    val found = IntArray(old.size) { -1 }
+    var i = 0
+    var j = 0
+    while (i < old.size && j < new.size) when {
+        old[i] == new[j] -> found[i++] = j++
+        common[i + 1][j] >= common[i][j + 1] -> i++
+        else -> j++
+    }
+    return found
 }
 
 /** After the server has given a new task its id: later changes on the watch must name that id. */
@@ -386,7 +519,7 @@ internal fun replaceId(ops: List<Op>, temp: String, real: String): List<Op> = op
     when (op) {
         is Op.Create -> op.copy(task = op.task.fixed())
         is Op.AddLine -> op.copy(task = op.task.fixed())
-        is Op.Patch -> if (op.taskId == temp) op.copy(taskId = real) else op
+        is Op.Patch -> op.copy(taskId = if (op.taskId == temp) real else op.taskId, task = op.task.fixed())
         is Op.Complete -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Skip -> if (op.taskId == temp) op.copy(taskId = real) else op
         is Op.Delete -> if (op.taskId == temp) op.copy(taskId = real) else op
@@ -413,10 +546,12 @@ internal fun split(ops: List<Op>, refused: Op): Pair<List<Op>, List<Op>> {
             is Op.Complete -> op.taskId in gone
             is Op.Skip -> op.taskId in gone
             is Op.Delete -> op.taskId in gone
-            is Op.Write -> gone.any { id -> op.changes.any { it.names(id) } }
+            is Op.Write -> gone.any { id -> op.changes.any { it.names(id) || it.entityId == id } }
         }
         if (drop && op is Op.Create) gone += op.tempId
         if (drop && op is Op.AddLine) gone += op.tempId
+        // A comment or reminder that would have been created; what changes it later only names its own id.
+        if (drop && op is Op.Write) op.changes.filter { it.field == "task_id" }.mapTo(gone) { it.entityId }
         drop
     }
 }

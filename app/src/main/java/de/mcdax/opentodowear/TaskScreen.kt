@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
@@ -25,18 +27,18 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.launch
 
-private enum class Editor { DATE, DEADLINE, PRIORITY, FOCUS_FULL }
+private enum class Editor { DATE, DEADLINE, PRIORITY, REMINDERS, NAME, DESCRIPTION, PROJECT, LABELS, FOCUS_FULL }
 
-/** One task: read it, move it, tick it off, split it, delete it. */
+/** One task: read it, change it, tick it off, split it, delete it. */
 @Composable
 internal fun TaskScreen(
     repo: Repository,
     state: AppState,
     id: String,
     list: TransformingLazyColumnState,
-    compact: Boolean,
     onTask: (String) -> Unit,
     onFocus: (running: Boolean) -> Unit,
+    onComments: (String) -> Unit,
     onAddSubtask: (String) -> Unit,
     onGone: () -> Unit,
 ) {
@@ -74,9 +76,18 @@ internal fun TaskScreen(
     val focus = stringResource(if (focused) R.string.focus_remove else R.string.focus_add)
     val session = remember(data, clock, taskId) { repo.focusView()?.run?.takeIf { it.taskId == taskId && it.active } }
     val timer = stringResource(if (session != null) phaseName(session) else R.string.focus_start)
-    val more = stringResource(R.string.more)
-    var showMore by rememberSaveable { mutableStateOf(false) }
-    val delete = stringResource(R.string.delete)
+    val delete = stringResource(if (subtasks.isEmpty()) R.string.delete else R.string.delete_with_subtasks)
+    val reminders = remember(data.reminders, taskId) { data.remindersOf(taskId) }
+    val remindersTitle = stringResource(R.string.reminders)
+    val commentsTitle = stringResource(R.string.comments)
+    // Only known once they were opened.
+    val comments = if (taskId in data.commentsOf) data.comments.count { it.taskId == taskId } else 0
+    val name = stringResource(R.string.name)
+    val edit = stringResource(R.string.edit)
+    val description = stringResource(R.string.description)
+    val projectTitle = stringResource(R.string.project)
+    val labelsTitle = stringResource(R.string.labels)
+    val projects = remember(data, task) { data.projectsFor(task) }
 
     // A repeating task comes back with its next date; this screen is about the one just done.
     fun finish(change: suspend () -> Unit) {
@@ -88,9 +99,13 @@ internal fun TaskScreen(
     }
 
     Page(list) {
+        // What this watch cannot read it must not overwrite either.
         head { modifier ->
-            Column(modifier.padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(task.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            val change = if (task.title == UNREADABLE) Modifier else Modifier.clickable(onClickLabel = edit, role = Role.Button) { editor = Editor.NAME }
+            Column(modifier.then(change).padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val style = if (largeText()) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
+                if (task.title == UNREADABLE) Text(task.title, style = style, textAlign = TextAlign.Center)
+                else EditableText(task.title, style, align = TextAlign.Center)
                 val place = listOf(project?.name ?: inbox) + labels
                 Text(
                     place.joinToString(" · "), Modifier.padding(top = 2.dp), textAlign = TextAlign.Center,
@@ -104,13 +119,15 @@ internal fun TaskScreen(
             iconColor = moment?.let { dateColor(it, clock) },
             value = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · "),
         ) { editor = Editor.DATE }
-        if (!compact || deadline != null || showMore) button(
-            deadlineTitle, icon = R.drawable.ic_deadline, iconColor = LateColor.takeIf { deadline != null && deadline <= clock.today },
+        button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { editor = Editor.REMINDERS }
+        button(
+            deadlineTitle, icon = R.drawable.ic_deadline, iconColor = deadline?.let { deadlineColor(it, clock.today) },
             value = deadline?.let { texts.day(it, clock.today) } ?: none,
         ) { editor = Editor.DEADLINE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
         }
+        button(commentsTitle, icon = R.drawable.ic_comment, value = comments.takeIf { it > 0 }?.toString()) { onComments(taskId) }
         button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
             scope.launch {
                 repo.saved {
@@ -118,28 +135,26 @@ internal fun TaskScreen(
                 }
             }
         }
-        if (!compact || session != null || showMore) button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
+        button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
+        if (projects.isNotEmpty()) button(
+            projectTitle, icon = if (project == null) R.drawable.ic_inbox else R.drawable.ic_project,
+            iconColor = if (project == null) InboxColor else listColor(project.color), value = project?.name ?: inbox,
+        ) { editor = Editor.PROJECT }
+        if (data.labels.isNotEmpty()) button(labelsTitle, icon = R.drawable.ic_label, value = labels.joinToString(", ").ifEmpty { none }) { editor = Editor.LABELS }
         // Of any length, so it comes after what is changed most often.
-        if (task.description.isNotBlank()) {
-            entry("description") { modifier, transformation ->
-                Text(
-                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (subtasks.isNotEmpty()) {
-            heading(subtasksTitle, "subtasks")
-            subtasks.forEach { row ->
-                entry(row.task.id) { modifier, transformation ->
-                    TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
-                }
-            }
-        }
+        val about = plainText(task.description)
+        val describe = { editor = Editor.DESCRIPTION }.takeIf { task.description != UNREADABLE }
+        if (about.isBlank()) button(description, key = "description", icon = R.drawable.ic_notes, value = none) { describe?.invoke() }
+        else card(description, about, "description", clickLabel = edit, onClick = describe)
+        if (subtasks.isNotEmpty()) heading(subtasksTitle, "subtasks")
         button(addSubtask, icon = R.drawable.ic_subtask) { onAddSubtask(taskId) }
+        subtasks.forEach { row ->
+            entry(row.task.id) { modifier, transformation ->
+                TaskRow(repo, row, ListRef(ListKind.PROJECT), data, clock, texts, modifier.animateItem(), transformation) { onTask(row.task.id) }
+            }
+        }
         // Last, where nobody gets by accident; "Undo" brings it back.
-        if (compact && !showMore) button(more, icon = R.drawable.ic_more) { showMore = true }
-        if (!compact || showMore) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { finish { repo.delete(taskId) } }
+        button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { finish { repo.delete(taskId) } }
     }
 
     DateDialog(
@@ -158,5 +173,22 @@ internal fun TaskScreen(
     )
     PriorityDialog(editor == Editor.PRIORITY, { editor = null }, task.priority) { p ->
         repo.launch { repo.edit(taskId, setOf(Field.PRIORITY)) { it.copy(priority = p) } }
+    }
+    RemindersDialog(
+        editor == Editor.REMINDERS, { editor = null }, repo, clock, task, reminders,
+        onChange = { id, new -> repo.launch { if (id == null) repo.addReminder(taskId, new) else repo.changeReminder(taskId, id, new) } },
+        onDelete = { id -> repo.launch { repo.deleteReminder(id) } },
+    )
+    TextDialog(editor == Editor.NAME, { editor = null }, name, task.title, required = true) { t ->
+        if (t != task.title) repo.launch { repo.edit(taskId, setOf(Field.TITLE)) { it.copy(title = t) } }
+    }
+    // As it was when the page was opened: it may change elsewhere meanwhile.
+    val (before, version) = rememberSaveable(editor == Editor.DESCRIPTION) { arrayListOf(task.description, task.bodyVersion) }
+    TextDialog(editor == Editor.DESCRIPTION, { editor = null }, description, before, required = false) { t ->
+        if (t != before) repo.launch { repo.describe(taskId, t, before, version) }
+    }
+    ProjectDialog(editor == Editor.PROJECT, { editor = null }, projects, task.projectId, subtask = data.tasks.any { it.id == task.parentId }) { p -> repo.launch { repo.move(taskId, p) } }
+    LabelsDialog(editor == Editor.LABELS, { editor = null }, data.labels, task.labels) { added, removed ->
+        repo.launch { repo.edit(taskId, setOf(Field.LABELS)) { it.copy(labels = (it.labels - removed.toSet() + added).distinct()) } }
     }
 }

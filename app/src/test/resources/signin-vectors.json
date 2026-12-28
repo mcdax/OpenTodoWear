@@ -1,0 +1,38 @@
+[
+  {
+    "key": "AAECAwQFBgcICQoLDA0ODw",
+    "nonce": "ICEiIyQlJicoKSor",
+    "sid": "EBESExQVFhcYGRobHB0eHw",
+    "kind": "q",
+    "round": 1,
+    "json": "{\"phone\":\"p\",\"server\":\"todo.example\",\"email\":\"a@b.example\",\"password\":\"Grüße 🔑\"}",
+    "sha256": "6d1d24b16f597830730671700ec8fa55f02f0c67595862779277428e77fd70a0"
+  },
+  {
+    "key": "AAECAwQFBgcICQoLDA0ODw",
+    "nonce": "ICEiIyQlJicoKSor",
+    "sid": "EBESExQVFhcYGRobHB0eHw",
+    "kind": "a",
+    "round": 1,
+    "json": "{\"state\":\"code\"}",
+    "sha256": "e1d579aa85092dd5c19b1cfae2b1ded0e8799cf186f2486f3b25cc20886665d1"
+  },
+  {
+    "key": "AAECAwQFBgcICQoLDA0ODw",
+    "nonce": "ICEiIyQlJicoKSor",
+    "sid": "local",
+    "kind": "q",
+    "round": 12,
+    "json": "{\"skip\":true}",
+    "sha256": "cc79e3e7acc271202c54c401835a83862f2fa00c300fdcb2068df76b87062dd7"
+  },
+  {
+    "key": "AAECAwQFBgcICQoLDA0ODw",
+    "nonce": "ICEiIyQlJicoKSor",
+    "sid": "local",
+    "kind": "a",
+    "round": 12,
+    "json": "",
+    "sha256": "c547dd229704d11dad6d4d64e5d74bcc7f1714e8f3caea5761feee35be104411"
+  }
+]

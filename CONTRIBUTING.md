@@ -11,6 +11,8 @@ Pick the cheapest test that would fail without the change:
 | Logic: calculations, decisions, defaults, parsing, syncing | JVM unit test (JUnit 4, no Robolectric) | `app/src/test/…` |
 | Behaviour on the watch: gestures, connection, whether something appears or disappears | Step in the emulator tests | `ci/flow_test.py` |
 | Appearance only: layout, spacing, colours, wording | Screen in the screenshot run | `ci/screens.json` |
+| The page on the phone (`signin-page/`) | `npm test`: Node tests, and the page in a browser | `signin-page/test/` |
+| The relay (`relay/`) | `npm test`: tests in the runtime of Cloudflare Workers | `relay/test/` |
 
 - If a change fits more than one row, use the first row that fits.
 - Move logic out of composables and classes with Android dependencies into plain functions so it can be unit
@@ -22,7 +24,7 @@ Pick the cheapest test that would fail without the change:
 
 ## Pull requests
 
-- Run `./gradlew testDebugUnitTest` before you push.
+- Run `./gradlew testDebugUnitTest` before you push, and `npm test` in `signin-page/` or `relay/` when you change them.
 - Every push to a pull request runs unit tests, lint and the build. The emulator tests (Wear OS 7, 5, 4, 3, Android
   11 without Wear OS, round display) run when a maintainer comments `/test`; that full run sets the required check
   `tests` and is needed before merging. `/test wear-os-7` runs only the named jobs (`wear-os-7`, `wear-os-5`,

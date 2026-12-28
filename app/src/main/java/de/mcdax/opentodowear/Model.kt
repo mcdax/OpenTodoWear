@@ -53,6 +53,44 @@ data class Task(
     @SerialName("estimate_minutes") val estimateMinutes: Int? = null,
     @SerialName("day_part") val dayPart: String? = null,
     val energy: JsonElement? = null,
+    /** Set once a habit has become second nature; it no longer reminds. */
+    @SerialName("habit_graduated_at") val habitGraduatedAt: JsonElement? = null,
+    /** Which [description] this is, for the server to tell whether somebody has changed it since. */
+    @SerialName("body_version") val bodyVersion: String = "",
+)
+
+/**
+ * When to remind of a task. [kind]: "relative" to its date, before the "deadline", "absolute" at a fixed time, or when
+ * somebody "arrive"s at or "leave"s a place, which only the phone can tell. Every field can be changed by itself, so
+ * all of them have a default.
+ */
+@Serializable
+data class Reminder(
+    val id: String = "",
+    @SerialName("task_id") val taskId: String = "",
+    val kind: String = RELATIVE,
+    /** Minutes from the date or the deadline, before it if negative. */
+    @SerialName("offset_minutes") val offset: Int? = null,
+    /** Epoch ms. */
+    @SerialName("fire_at") val fireAt: Long? = null,
+    /** Again every so many minutes until the task is done. */
+    @SerialName("repeat_minutes") val repeat: Int? = null,
+    @SerialName("dismissed_at") val dismissedAt: Long? = null,
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("deleted_at") val deletedAt: Long? = null,
+)
+
+@Serializable
+data class Comment(
+    val id: String = "",
+    @SerialName("task_id") val taskId: String = "",
+    @SerialName("author_id") val authorId: String = "",
+    /** The comment this one answers. */
+    @SerialName("parent_id") val parentId: String? = null,
+    val body: String = "",
+    @SerialName("created_at") val createdAt: Long = 0,
+    @SerialName("edited_at") val editedAt: Long? = null,
+    @SerialName("deleted_at") val deletedAt: Long? = null,
 )
 
 @Serializable
@@ -106,6 +144,11 @@ data class AccountPrefs(
     val weekStart: String = "system",
     /** The settings of the focus timer by their names in OpenTodo, see [FocusPrefs]. */
     val focus: Map<String, String> = emptyMap(),
+    /** "YYYY-MM-DD..YYYY-MM-DD", with " quiet" if nothing should remind on these days. */
+    val away: String = "",
+    /** Minutes from the date of a new task at which it reminds, for dates with and without a time; "" = not at all. */
+    val reminderTimed: String = "",
+    val reminderDated: String = "",
 )
 
 /** A completed task or a completed date of a repeating one; [by]: who did it, null = not known. */
@@ -162,9 +205,26 @@ data class Snapshot(
     val serverOffset: Long = 0,
     /** The latest time stamp seen or used; the next one is greater. */
     val lastStamp: Long = 0,
+    /** Tasks whose reminders the server has moved with a new date, with a stamp the watch has not read yet. */
+    val movedReminders: Set<String> = emptySet(),
     val refused: List<Refused> = emptyList(),
     /** Provisional ids of tasks added on the watch and the server's ids for them; screens may still hold the former. */
     val moved: Map<String, String> = emptyMap(),
+    val reminders: List<Reminder> = emptyList(),
+    /** Reminders that were due before the watch knew of any are not made up for; server time, 0 = never loaded. */
+    val remindersSince: Long = 0,
+    /** The time zone the watch was in at the last sync, "" = never. */
+    val zone: String = "",
+    /** By reminder: the last time that this watch has reminded of. */
+    val reminded: Map<String, Long> = emptyMap(),
+    /** Comments of the tasks in [commentsOf], those of a task in the order they are read. */
+    val comments: List<Comment> = emptyList(),
+    /** The tasks whose comments were loaded, the latest one last. */
+    val commentsOf: List<String> = emptyList(),
+    /** Names of people in shared projects by their id. */
+    val members: Map<String, String> = emptyMap(),
+    /** Which fields of the change log were followed when it was read, see [LOG_VERSION]. */
+    val logVersion: Int = 0,
 )
 
 /** Something done on the watch that the server does not know yet. */
@@ -195,7 +255,7 @@ sealed interface Op {
 
     /**
      * A new task as one line the server still has to read ("Dentist tomorrow 3pm"), written while offline. The day and
-     * time it was written count, not those of sending. [task] holds the fields the list it was added to asks for.
+     * time it was written count, in the [zone] it was written in, not those of sending. [task] holds the fields the list it was added to asks for.
      */
     @Serializable
     @SerialName("line")
@@ -206,12 +266,13 @@ sealed interface Op {
         val today: String,
         val now: String,
         val task: Task,
+        val zone: String = "",
     ) : Op
 
-    /** Changed fields; those named in [fields] are taken from [task]. */
+    /** Changed fields; those named in [fields] are taken from [task]. [before]: the description that was changed. */
     @Serializable
     @SerialName("patch")
-    data class Patch(override val opId: String, val taskId: String, val fields: Set<Field>, val task: Task) : Op
+    data class Patch(override val opId: String, val taskId: String, val fields: Set<Field>, val task: Task, val before: String = "") : Op
 
     /** Completes a task; [date]: the date of a repeating task this was, [at]: when it was ticked off. */
     @Serializable
@@ -228,7 +289,13 @@ sealed interface Op {
     /** Moves a repeating task on to its next date without doing it on [date]. */
     @Serializable
     @SerialName("skip")
-    data class Skip(override val opId: String, val taskId: String, val date: String) : Op
+    data class Skip(
+        override val opId: String,
+        val taskId: String,
+        val date: String,
+        override val notBefore: Long = 0,
+        override val group: String = "",
+    ) : Op
 
     /** Moves a task to the trash. */
     @Serializable
@@ -248,4 +315,9 @@ sealed interface Op {
 
 /** Fields the watch can change on an existing task. */
 @Serializable
-enum class Field { DUE, RECURRENCE, DEADLINE, PRIORITY }
+enum class Field {
+    DUE, RECURRENCE, DEADLINE, PRIORITY, TITLE, DESCRIPTION, LABELS,
+
+    /** With the section and the parent, which belong to a project. */
+    PROJECT,
+}

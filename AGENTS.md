@@ -12,7 +12,8 @@ OpenTodoWear is a standalone Wear OS app for OpenTodo: Kotlin, Compose for Wear 
 ./gradlew testDebugUnitTest --tests "*.RepositoryTest"   # one test class
 ./gradlew assembleDebug                                  # debug build
 ./gradlew lintDebug                                      # Android lint; errors fail the `tests` check
-node ci/page_test.mjs                                    # the page of the phone sign-in
+(cd signin-page && npm ci --ignore-scripts && npm test)  # the page of the phone sign-in, in Chrome
+(cd relay && npm ci && npm test)                         # the relay of the phone sign-in
 ```
 
 Run the unit tests before every push. Also run `assembleDebug` when you change resources or build files.
@@ -43,7 +44,8 @@ You cannot run the emulator tests by pushing: a maintainer comments `/test` on t
 - The password is used once to create an API token, the passphrase once to unwrap the account key; neither is ever
   stored. Token and account key are encrypted with a Keystore key.
 - Nothing of an encrypted account may reach the server readable: without the key the app sends nothing.
-- Everything a user can read is in `strings.xml`.
+- Everything a user can read is in `strings.xml`, that of the page on the phone in `assets/signin/texts.js`, both in all
+  16 languages (`TranslationsTest`).
 - On round displays nothing may be cut off at the sides, at any scroll position (`ci/round_test.py`).
 - Test hooks belong into the debug build only: behind `BuildConfig.DEBUG`, and `ci/release_check.py` looks for them.
 

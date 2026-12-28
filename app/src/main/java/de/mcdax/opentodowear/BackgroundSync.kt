@@ -96,24 +96,36 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 }
 
-/** An update of the app or a changed clock moves the start of the next day; the timer's alarm is gone after a restart. */
+/**
+ * An update of the app or a changed clock moves the start of the next day; the alarms of timer and reminders are gone after a restart,
+ * and may be exact from the moment that is allowed.
+ */
 class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action !in setOf(Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) return
+        if (intent.action !in ACTIONS) return
         val session = Session.get(context)
         val pending = goAsync()
         session.scope.launch {
             try {
                 val repo = session.repository() ?: return@launch
                 repo.load()
-                // How far the clock is from the server's has changed with it.
-                if (intent.action == Intent.ACTION_TIME_CHANGED) repo.syncSoon()
+                repo.settleZone()
+                // How far the clock is from the server's has changed with it, or what 9 o'clock means.
+                if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) repo.syncSoon()
                 FocusAlarm.update(context, repo)
+                ReminderAlarm.update(context, repo)
                 BackgroundSync.schedule(context)
                 Surfaces.update(context)
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    private companion object {
+        val ACTIONS = setOf(
+            Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
+            "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        )
     }
 }

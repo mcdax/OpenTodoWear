@@ -37,7 +37,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -54,7 +53,6 @@ import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -112,9 +110,23 @@ private fun PageScope.listEntry(ref: ListRef, data: Snapshot, clock: Clock, text
     ) { open(ref) }
 }
 
+/**
+ * When the session appears on a page that is already open, once the data is read or because it was started elsewhere: the
+ * list would keep the entries in the middle in place and push those at the top out of sight. Not for someone further down.
+ */
+@Composable
+private fun StayAtTop(list: TransformingLazyColumnState, session: Boolean) {
+    var before by remember { mutableStateOf(session) }
+    LaunchedEffect(session) {
+        val appeared = session && !before
+        before = session
+        if (appeared && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0)
+    }
+}
+
 enum class Browse { PROJECTS, LABELS, FILTERS }
 
-/** Start: add a task, the fixed lists, the favourites, and the way to everything else. */
+/** Start: add a task, the fixed lists, the favourites, and the way to projects, labels and filters. */
 @Composable
 internal fun HomeScreen(
     repo: Repository,
@@ -127,16 +139,16 @@ internal fun HomeScreen(
     onFocus: () -> Unit,
     onSignIn: () -> Unit,
     onUnlock: () -> Unit,
-    onMore: (() -> Unit)? = null,
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
     val data = state.data
     val favourites = remember(data) { favourites(data) }
     val important = ListRef(ListKind.IMPORTANT)
+    val upcoming = ListRef(ListKind.UPCOMING)
     val add = stringResource(R.string.add_task)
     val favouritesTitle = stringResource(R.string.favourites)
-    val more = stringResource(R.string.more)
+    val all = stringResource(R.string.all_lists)
     val projects = stringResource(R.string.projects)
     val labels = stringResource(R.string.labels)
     val filters = stringResource(R.string.filters)
@@ -156,6 +168,7 @@ internal fun HomeScreen(
     val halted = state.halted
     // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
     LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
+    StayAtTop(list, timer)
     Page(list) {
         if (signedOut) {
             button(signIn, icon = R.drawable.ic_logout, value = signInWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onSignIn)
@@ -164,35 +177,22 @@ internal fun HomeScreen(
         } else if (state.locked) {
             button(unlock, icon = R.drawable.ic_lock, value = lockedWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onUnlock)
         }
-        // Narrow, so that it may sit high in the round display and leaves room for the lists.
-        head { modifier ->
-            Box(modifier, contentAlignment = Alignment.Center) {
-                CompactButton(
-                    onClick = onAdd,
-                    icon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null, Modifier.size(ButtonDefaults.ExtraSmallIconSize)) },
-                ) { Text(add, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-        }
+        chip(add, R.drawable.ic_add, top = true, onClick = onAdd)
         if (timer) focusEntry(focus, focusPrefs, onFocus)
         // Locked, there is nothing to list.
         if (!state.locked) {
             listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
             listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
             if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)
+            button(texts.title(upcoming, data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) { onList(upcoming) }
         }
         // Below the lists used most: coming and going, it must not move them.
         if (status != null) note(status, "status")
-        if (!state.locked && onMore != null) {
-            button(more, key = "more", icon = R.drawable.ic_more, onClick = onMore)
-        }
-        if (!state.locked && onMore == null) {
+        if (!state.locked) {
             if (favourites.isNotEmpty()) {
                 heading(favouritesTitle, "favourites")
                 favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
-            }
-            heading(more, "more")
-            button(texts.title(ListRef(ListKind.UPCOMING), data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) {
-                onList(ListRef(ListKind.UPCOMING))
+                heading(all, "all lists")
             }
             if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
             if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
@@ -208,33 +208,6 @@ internal fun HomeScreen(
         confirmButton = { AlertDialogDefaults.ConfirmButton(onClick = { goOn = false; repo.launch { repo.goOnUnencrypted() } }) },
         dismissButton = { AlertDialogDefaults.DismissButton(onClick = { goOn = false }) },
     )
-}
-
-@Composable
-internal fun MoreListsScreen(repo: Repository, state: AppState, onList: (ListRef) -> Unit, onBrowse: (Browse) -> Unit) {
-    val data = state.data
-    val texts = rememberTexts()
-    val clock = rememberClock(repo, state)
-    val favourites = remember(data) { favourites(data) }
-    val more = stringResource(R.string.more)
-    val favouritesTitle = stringResource(R.string.favourites)
-    val projects = stringResource(R.string.projects)
-    val labels = stringResource(R.string.labels)
-    val filters = stringResource(R.string.filters)
-    val upcoming = ListRef(ListKind.UPCOMING)
-    Page {
-        title(more)
-        if (!state.locked) {
-            button(texts.title(upcoming, data), icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) { onList(upcoming) }
-            if (data.projects.any { !it.archived }) button(projects, icon = R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
-            if (data.labels.isNotEmpty()) button(labels, icon = R.drawable.ic_label) { onBrowse(Browse.LABELS) }
-            if (data.views.any { it.kind != DASHBOARD }) button(filters, icon = R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
-            if (favourites.isNotEmpty()) {
-                heading(favouritesTitle, "favourites")
-                favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
-            }
-        }
-    }
 }
 
 /** What the user should know about the connection, or null if everything is up to date. */
@@ -289,6 +262,7 @@ internal fun ListScreen(
     val focus = rememberFocus(repo, state)
     val timer by remember { derivedStateOf { focus.value.onHome() } }
     val focusPrefs = remember(data.prefs) { FocusPrefs(data.prefs.focus) }
+    StayAtTop(list, start && timer)
     if (ref.kind == ListKind.VIEW) {
         DisposableEffect(ref.id) {
             repo.openView = ref.id
@@ -302,7 +276,7 @@ internal fun ListScreen(
     LaunchedEffect(state.restored) {
         val id = state.restored ?: return@LaunchedEffect
         val row = rows.indexOfFirst { it is Row.Item && it.task.id == id }
-        val at = row + 1 + listOf(start, start && timer, start && status != null).count { it } // after the title and what else is above
+        val at = row + 1 + listOf(true, start && timer, status != null).count { it } // after the title and what else is above
         // Left out if it is on screen anyway. Coming back above the first visible task, it would go unnoticed.
         if (row >= 0 && list.layoutInfo.visibleItems.none { it.index == at }) list.animateScrollToItem(at)
         repo.seenRestored()
@@ -324,12 +298,12 @@ internal fun ListScreen(
     }
     val add = stringResource(R.string.add_task)
     val menu = stringResource(R.string.menu)
-    val accent = MaterialTheme.colorScheme.primary
     Page(list) {
         title(texts.title(ref, data))
         if (onMenu != null) pair("shortcuts", Action(add, R.drawable.ic_add, onAdd), Action(menu, R.drawable.ic_menu, onMenu))
+        else chip(add, R.drawable.ic_add, onClick = onAdd)
         if (start && timer) focusEntry(focus, focusPrefs, onFocus)
-        if (start && status != null) note(status, "status")
+        if (status != null) note(status, "status")
         if (rows.isEmpty()) note(empty, "empty")
         rows.forEachIndexed { i, row ->
             when (row) {
@@ -339,7 +313,6 @@ internal fun ListScreen(
                 }
             }
         }
-        if (onMenu == null) button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
     }
 }
 
@@ -412,7 +385,7 @@ internal fun CheckCircle(task: Task, ticked: Boolean, enabled: Boolean, modifier
     val label = stringResource(R.string.complete_task, task.title)
     val done = stringResource(if (ticked) R.string.is_done else R.string.is_open)
     val state = listOfNotNull(done, rememberTexts().priority(task.priority).takeIf { task.priority < NO_PRIORITY }).joinToString(", ")
-    val ring = priorityColor(task.priority)
+    val ring = priorityColor(task.priority).seenOn(MaterialTheme.colorScheme.surfaceContainer)
     val fill by animateColorAsState(if (ticked) ring else ring.copy(alpha = if (task.priority < NO_PRIORITY) 0.18f else 0f), label = "tick")
     Box(
         modifier
@@ -429,7 +402,7 @@ internal fun CheckCircle(task: Task, ticked: Boolean, enabled: Boolean, modifier
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(22.dp).background(fill, CircleShape).border(2.dp, ring, CircleShape), contentAlignment = Alignment.Center) {
-            if (ticked) Icon(painterResource(R.drawable.ic_check), contentDescription = null, Modifier.size(16.dp), tint = Color.Black)
+            if (ticked) Icon(iconPainter(R.drawable.ic_check), contentDescription = null, Modifier.size(16.dp), tint = Color.Black)
         }
     }
 }
@@ -455,12 +428,12 @@ private fun Details(row: Row.Item, ref: ListRef?, data: Snapshot, clock: Clock, 
         if (when_ != null || task.recurrence != null) Detail {
             if (when_ != null) Text(when_, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (task.recurrence != null) {
-                Icon(painterResource(R.drawable.ic_repeat), stringResource(R.string.repeats), Modifier.size(12.dp), tint = color)
+                Icon(iconPainter(R.drawable.ic_repeat), stringResource(R.string.repeats), Modifier.size(12.dp), tint = color)
             }
         }
         if (deadline != null) Detail {
-            val late = if (deadline <= clock.today) LateColor else MaterialTheme.colorScheme.onSurfaceVariant
-            Icon(painterResource(R.drawable.ic_deadline), stringResource(R.string.deadline), Modifier.size(12.dp), tint = late)
+            val late = deadlineColor(deadline, clock.today) ?: MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(iconPainter(R.drawable.ic_deadline), stringResource(R.string.deadline), Modifier.size(12.dp), tint = late)
             Text(texts.day(deadline, clock.today), style = style, color = late, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (place != null) Detail {

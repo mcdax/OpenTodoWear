@@ -38,21 +38,34 @@ DISPLAYS = [
     {"name": "227 dp", "size": 454, "density": 320, "font": 1.0},
 ]
 TASK = "--es task {task:Finish the slides for Monday's review}"
+# "Sign in on phone" then offers its other way at once, and the test needs no relay.
+NO_RELAY = "--es relay http://localhost:9"
+LARGEST = "--es route look --es look textSize=LARGEST"
 SCREENS = [
     {"name": "welcome", "signed_out": True, "steps": [], "shows": r"^Sign in on phone$"},
+    {"name": "phone unreachable", "signed_out": True, "extras": NO_RELAY, "steps": [["tap_text", "^Sign in on phone$"]],
+     "shows": r"^The sign-in service cannot be reached"},
+    {"name": "phone code", "signed_out": True, "extras": NO_RELAY,
+     "steps": [["tap_text", "^Sign in on phone$"], ["tap_text", "^Sign in over Wi-Fi$"]], "shows": r"^Scan with phone$"},
     {"name": "sign in", "signed_out": True, "steps": [["tap_text", "^Sign in on watch$"]], "shows": r"^Server$"},
     {"name": "start", "steps": [], "shows": r"^Menu$"},
     {"name": "menu", "extras": "--es route menu", "steps": [], "shows": r"^Inbox$"},
-    {"name": "more lists", "extras": "--es route more", "steps": [], "shows": r"^Upcoming$"},
     {"name": "today", "extras": "--es list TODAY", "steps": [], "shows": r"^Today$"},
     {"name": "inbox", "extras": "--es list INBOX", "steps": [], "shows": r"^Inbox$"},
     {"name": "upcoming", "extras": "--es list UPCOMING", "steps": [], "shows": r"^Upcoming$"},
     {"name": "project", "extras": "--es list PROJECT --es id {project:Lisbon trip}", "steps": [], "shows": r"^Lisbon trip$"},
     {"name": "filters", "extras": "--es route browse/FILTERS", "steps": [], "shows": r"^Filters$"},
     {"name": "task", "extras": TASK, "steps": [], "shows": r"^Finish the slides"},
-    {"name": "task, more", "extras": TASK, "steps": [["tap_text", "^More$"]], "shows": r"^Delete$|^Deadline$|^Start timer$"},
-    {"name": "date", "extras": TASK, "steps": [["tap_text", "^Date$"]], "shows": r"^Speak$"},
+    {"name": "date", "extras": TASK, "steps": [["tap_text", "^Date & time$"]], "shows": r"^Speak$"},
     {"name": "priority", "extras": TASK, "steps": [["tap_text", "^Priority$"]], "shows": r"^Priority 1$"},
+    {"name": "reminders", "extras": TASK, "steps": [["tap_text", "^Reminders$"]], "shows": r"^Fixed time$"},
+    {"name": "reminder choices", "extras": "--es task {task:Team lunch}", "steps": [["tap_text", "^Reminders$"], ["tap_text", "^Add reminder$"]],
+     "shows": r"^At the time"},
+    {"name": "labels", "extras": TASK, "steps": [["tap_text", "^Labels$"]], "shows": r"^errand$"},
+    {"name": "comments", "extras": "--es route comments/{task:Finish the slides for Monday's review}", "steps": [],
+     "shows": r"^Comments$"},
+    {"name": "delete comment", "extras": "--es route comments/{task:Finish the slides for Monday's review}",
+     "steps": [["tap_text", "^Use the new template$"], ["tap_text", "^Delete$"]], "shows": r"^Delete comment\?$"},
     {"name": "start focus", "extras": "--es route startfocus/{task:Finish the slides for Monday's review}", "steps": [],
      "shows": r"^Start timer$"},
     {"name": "unlock", "extras": "--es route unlock", "steps": [], "shows": r"^Unlock$"},
@@ -60,10 +73,15 @@ SCREENS = [
      "shows": r"Buy milk"},
     {"name": "settings", "extras": "--es route settings", "steps": [], "shows": r"^Settings$"},
     {"name": "layout", "extras": "--es route settings", "steps": [["tap_text", "^Layout and shortcuts$"]],
-     "shows": r"^Start on Today$"},
-    {"name": "behaviour", "extras": "--es route settings", "steps": [["tap_text", "^Times and privacy$"]],
-     "shows": r"^Time to undo$"},
+     "shows": r"^Start with Today$"},
+    {"name": "behaviour", "extras": "--es route settings", "steps": [["tap_text", "^Times and reminders$"]],
+     "shows": r"^Reminders on the watch$"},
     {"name": "sign out", "extras": "--es route settings", "steps": [["tap_text", "^Sign out$"]], "shows": r"^Sign out\?$"},
+    # In the largest text there is.
+    {"name": "appearance", "extras": LARGEST, "steps": [], "shows": r"^Appearance$"},
+    {"name": "colour strength", "extras": LARGEST, "steps": [["tap_text", "^Colour strength$"]], "shows": r"^Vivid$"},
+    {"name": "font", "extras": LARGEST, "steps": [["tap_text", "^Font$"]], "shows": r"^Nunito$"},
+    {"name": "app icon", "extras": LARGEST, "steps": [["tap_text", "^App icon$"]], "shows": r"^Green$"},
 ]
 MARGIN = 0.01        # fraction of the radius
 BAND = 0.6           # rows checked: |y - centre| <= BAND * radius
@@ -141,11 +159,6 @@ def indicator(img):
     return len(found) >= 20
 
 
-def shows(pattern):
-    """Whether the screen is really the one to check: a text or content description matches `pattern`."""
-    return screens.find_bounds(screens.ui_dump(), pattern) is not None
-
-
 def main():
     serial, apk, server = sys.argv[1:4]
     out = sys.argv[4] if len(sys.argv) > 4 else "."
@@ -165,7 +178,7 @@ def main():
                     failures.append(f"{label}: could not open ({e})")
                     print(f"FAIL {label}: could not open ({e})", flush=True)
                     continue
-                if "shows" in screen and not shows(screen["shows"]):
+                if "shows" in screen and not screens.shows(screen["shows"]):
                     failures.append(f"{label}: {screen['shows']!r} is not on screen")
                     print(f"FAIL {label}: {screen['shows']!r} is not on screen", flush=True)
                     continue
