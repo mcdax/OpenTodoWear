@@ -59,6 +59,10 @@
     <string name="server_problem">Servern har ett problem</string>
     <string name="refused">Servern godkände inte ändringen</string>
     <string name="accent">Accentfärg</string>
+    <string name="strength">Färgstyrka</string>
+    <string name="strength_vivid">Kraftig</string>
+    <string name="strength_muted">Dämpad</string>
+    <string name="strength_pale">Blek</string>
     <string name="red">Röd</string>
     <string name="orange">Orange</string>
     <string name="green">Grön</string>

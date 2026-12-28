@@ -53,7 +53,6 @@ import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.Card
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -134,6 +133,8 @@ internal fun HomeScreen(
     val important = ListRef(ListKind.IMPORTANT)
     val upcoming = ListRef(ListKind.UPCOMING)
     val add = stringResource(R.string.add_task)
+    val accent = MaterialTheme.colorScheme.tertiary
+    val name = stringResource(R.string.app_name)
     val favouritesTitle = stringResource(R.string.favourites)
     val all = stringResource(R.string.all_lists)
     val projects = stringResource(R.string.projects)
@@ -154,8 +155,9 @@ internal fun HomeScreen(
     val signedOut = state.problem == Problem.SIGNED_OUT
     val halted = state.halted
     // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
-    LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
+    LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 2 }) list.animateScrollToItem(0) }
     Page(list) {
+        title(name)
         if (signedOut) {
             button(signIn, icon = R.drawable.ic_logout, value = signInWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onSignIn)
         } else if (state.encryptionOff) {
@@ -163,16 +165,7 @@ internal fun HomeScreen(
         } else if (state.locked) {
             button(unlock, icon = R.drawable.ic_lock, value = lockedWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onUnlock)
         }
-        // Narrow, so that it may sit high in the round display and leaves room for the lists.
-        head { modifier ->
-            Box(modifier, contentAlignment = Alignment.Center) {
-                CompactButton(
-                    onClick = onAdd,
-                    shape = cardShape(),
-                    icon = { Icon(iconPainter(R.drawable.ic_add), contentDescription = null, Modifier.size(ButtonDefaults.ExtraSmallIconSize)) },
-                ) { Text(add, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-        }
+        button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
         if (timer) focusEntry(focus, focusPrefs, onFocus)
         // Locked, there is nothing to list.
         if (!state.locked) {

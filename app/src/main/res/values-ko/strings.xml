@@ -59,6 +59,10 @@
     <string name="server_problem">서버에 문제가 있습니다</string>
     <string name="refused">서버가 이 변경을 받아들이지 않았습니다</string>
     <string name="accent">강조 색상</string>
+    <string name="strength">색상 강도</string>
+    <string name="strength_vivid">선명하게</string>
+    <string name="strength_muted">차분하게</string>
+    <string name="strength_pale">연하게</string>
     <string name="red">빨강</string>
     <string name="orange">주황</string>
     <string name="green">초록</string>

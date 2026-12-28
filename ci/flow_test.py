@@ -231,6 +231,10 @@ def menu():
     shown("^Inbox$")
     all_on_page("Inbox", "Today", "Upcoming", "Projects", "Labels", "Filters", "Settings")
     open_app("--es route menu")
+    # An entry like the others: its text starts where theirs does.
+    add, inbox = shown("^Add task$"), shown("^Inbox$")
+    if abs(add[0] - inbox[0]) > size()[0] * 0.06:
+        raise RuntimeError(f"\"Add task\" at {add} is not in line with \"Inbox\" at {inbox}")
     tap("^Filters$")
     shown("^Errands$")
 
@@ -437,8 +441,14 @@ def answer(prompt, text):
     width, height = size()
     if new_keyboard():
         # The watch listens, and only what is spoken counts there. The page's other button asks for the keyboard.
-        sh("input keyevent BACK")
-        wait_for("the watch to stop listening", lambda: not front(), 10)
+        for attempt in range(3):  # Where it has just given up listening ("Didn't catch that"), the first one gets lost.
+            sh("input keyevent BACK")
+            try:
+                wait_for("the watch to stop listening", lambda: not front(), 6)
+                break
+            except RuntimeError:
+                if attempt == 2:
+                    raise
         # That button is at the top of the page, and `tap` only looks further down.
         for _ in range(4):
             sh(f"input swipe {width // 2} {int(height * 0.35)} {width // 2} {int(height * 0.8)} 150; sleep 0.5")
@@ -785,8 +795,8 @@ def layout_options():
         shown("^Inbox$")
         if screens.node_bounds("^Menu$"):
             raise RuntimeError("the app still starts with Today")
-        if time_at_top():
-            raise RuntimeError("the time is still there")
+        # The app is in the UI dump while the page before it, with the time, still fades out.
+        wait_for("the time at the top to go", lambda: not time_at_top(), 5)
         tap("^Projects$")
         open_app("--es list INBOX")
         tap("^Sort the photos$")
@@ -836,6 +846,10 @@ def appearance():
     kept("accentColour", "PINK")
     sh("input keyevent BACK")
     shown("^Pink$")
+    tap("^Colour strength$")
+    tap("^Muted$")
+    kept("strength", "MUTED")
+    sh("input keyevent BACK")
     tap("^Text size$")
     tap("^Very large$")
     kept("textSize", "LARGEST")
@@ -855,6 +869,7 @@ def appearance():
     shown("^Pink$")
     tap("^Reset appearance$")
     kept("accentColour", "GREEN")
+    kept("strength", "VIVID")
     kept("textSize", "NORMAL")
     kept("appIcon", "GREEN")
     sh("input keyevent HOME")

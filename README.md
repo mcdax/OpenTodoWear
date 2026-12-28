@@ -11,7 +11,7 @@ Not affiliated with OpenTodo, Todoist or Google.
 
 ## Video
 
-<a href="https://youtu.be/D1ht9fKFZk0"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
+<a href="https://youtu.be/0T0j5siwK-o"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
 
 ## Screenshots
 
@@ -54,8 +54,8 @@ Not affiliated with OpenTodo, Todoist or Google.
   Two-factor codes and API tokens work too.
 - 16 languages: Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean,
   Polish, Portuguese (Brazil), Russian, Spanish, Swedish, Turkish and Ukrainian. Tell me if a translation sounds off.
-- **Your colours, your font:** eight accent colours, three backgrounds, buttons, corners, five fonts, four text sizes,
-  two sets of icons, and the app's own icon in eight colours. A new app looks like OpenTodo's own dark theme.
+- **Your colours, your font:** eight accent colours, vivid or toned down, three backgrounds, buttons, corners, five fonts,
+  four text sizes, two sets of icons, and the app's own icon in eight colours. A new app looks like OpenTodo's own dark theme.
 - No analytics, no tracking.
 
 Not possible on the watch: assigning tasks, reminders at a place, and creating projects or filters. If you say

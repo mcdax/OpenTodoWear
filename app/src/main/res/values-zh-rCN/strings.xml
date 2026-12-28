@@ -59,6 +59,10 @@
     <string name="server_problem">服务器出现问题</string>
     <string name="refused">服务器没有接受此更改</string>
     <string name="accent">强调色</string>
+    <string name="strength">颜色强度</string>
+    <string name="strength_vivid">鲜艳</string>
+    <string name="strength_muted">柔和</string>
+    <string name="strength_pale">浅淡</string>
     <string name="red">红色</string>
     <string name="orange">橙色</string>
     <string name="green">绿色</string>

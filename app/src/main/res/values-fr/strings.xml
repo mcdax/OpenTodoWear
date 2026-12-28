@@ -59,6 +59,10 @@
     <string name="server_problem">Le serveur a un problème</string>
     <string name="refused">Le serveur n’a pas accepté cette modification</string>
     <string name="accent">Couleur d’accent</string>
+    <string name="strength">Intensité de la couleur</string>
+    <string name="strength_vivid">Vive</string>
+    <string name="strength_muted">Atténuée</string>
+    <string name="strength_pale">Pâle</string>
     <string name="red">Rouge</string>
     <string name="orange">Orange</string>
     <string name="green">Vert</string>

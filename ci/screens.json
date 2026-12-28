@@ -210,7 +210,7 @@
     },
     {
       "name": "reminders",
-      "group": "task",
+      "group": "details",
       "steps": [
         ["tap_text", "^Reminders$"]
       ],
@@ -219,7 +219,7 @@
     },
     {
       "name": "reminder choices",
-      "group": "task",
+      "group": "details",
       "steps": [
         ["tap_text", "^Reminders$"],
         ["tap_text", "^Add reminder$"]
@@ -229,7 +229,7 @@
     },
     {
       "name": "change reminder",
-      "group": "task",
+      "group": "details",
       "steps": [
         ["tap_text", "^Reminders$"],
         ["tap_text", "before the deadline$"],
@@ -240,7 +240,7 @@
     },
     {
       "name": "labels",
-      "group": "task",
+      "group": "details",
       "steps": [
         ["tap_text", "^Labels$"]
       ],
@@ -249,14 +249,14 @@
     },
     {
       "name": "comments",
-      "group": "task",
+      "group": "details",
       "steps": [],
       "extras": "--es route comments/{task:Finish the slides for Monday's review}",
       "expect": "^Comments$"
     },
     {
       "name": "comments scrolled",
-      "group": "task",
+      "group": "details",
       "steps": [
         ["to_end"]
       ],
@@ -265,7 +265,7 @@
     },
     {
       "name": "delete comment",
-      "group": "task",
+      "group": "details",
       "steps": [
         ["tap_text", "^Use the new template$"],
         ["tap_text", "^Delete$"]
@@ -275,7 +275,7 @@
     },
     {
       "name": "start focus",
-      "group": "task",
+      "group": "details",
       "steps": [],
       "extras": "--es route startfocus/{task:Finish the slides for Monday's review}",
       "expect": "^Start timer$"
@@ -364,6 +364,22 @@
       ],
       "extras": "--es route look",
       "expect": "^Turquoise$"
+    },
+    {
+      "name": "colour strength",
+      "group": "look",
+      "steps": [
+        ["tap_text", "^Colour strength$"]
+      ],
+      "extras": "--es look accentColour=BLUE --es route look",
+      "expect": "^Muted$"
+    },
+    {
+      "name": "look muted",
+      "group": "look",
+      "steps": [],
+      "extras": "--es look accentColour=BLUE,strength=MUTED --es task {task:Finish the slides for Monday's review}",
+      "expect": "^Complete$"
     },
     {
       "name": "font",

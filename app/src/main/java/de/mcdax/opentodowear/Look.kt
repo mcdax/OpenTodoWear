@@ -16,26 +16,28 @@ data class Look(
     val icons: Icons = Icons.LINE,
     val colouredIcons: Boolean = false,
     val appIcon: Accent = Accent.GREEN,
+    val strength: Strength = Strength.VIVID,
 ) {
+    /** The colours of [accent] in the chosen [strength]. */
+    val solid: Color get() = accent.solid.muted(strength.share)
+    val light: Color get() = accent.light.muted(strength.share)
+
     /** Name and value of each choice, for the settings. */
     fun stored(): Map<String, String> = mapOf(
         ACCENT to accent.name, "backdrop" to backdrop.name, "buttons" to buttons.name, "corners" to corners.name,
         "typeface" to typeface.name, "textSize" to textSize.name, "icons" to icons.name, "colouredIcons" to colouredIcons.toString(),
-        "appIcon" to appIcon.name,
+        "appIcon" to appIcon.name, "strength" to strength.name,
     )
 
     companion object {
-        /** "accent" is what versions before 0.4.0 wrote. */
+        /** Not "accent": that is what versions before 0.4.0 wrote, whose colours were others. Everybody starts with the new look. */
         private const val ACCENT = "accentColour"
-        private const val OLD_ACCENT = "accent"
 
         /** The opposite of [stored]; what is missing or unknown is as in a new app. */
         fun read(value: (String) -> String?): Look {
             val new = Look()
-            // Red was what everybody had who did not choose, and it was written along with any other setting.
-            val old = value(OLD_ACCENT)?.takeIf { it != Accent.RED.name }
             return Look(
-                accent = choice(value(ACCENT) ?: old, new.accent),
+                accent = choice(value(ACCENT), new.accent),
                 backdrop = choice(value("backdrop"), new.backdrop),
                 buttons = choice(value("buttons"), new.buttons),
                 corners = choice(value("corners"), new.corners),
@@ -44,6 +46,7 @@ data class Look(
                 icons = choice(value("icons"), new.icons),
                 colouredIcons = value("colouredIcons")?.toBooleanStrictOrNull() ?: new.colouredIcons,
                 appIcon = choice(value("appIcon"), new.appIcon),
+                strength = choice(value("strength"), new.strength),
             )
         }
 
@@ -66,6 +69,13 @@ enum class Accent(
     RED(R.string.red, Color(0xFFB91C1C), Color(0xFFFF8A8A), R.mipmap.ic_launcher_red, R.style.AppTheme_Starting_Red),
     ORANGE(R.string.orange, Color(0xFFB9410C), Color(0xFFFF9D57), R.mipmap.ic_launcher_orange, R.style.AppTheme_Starting_Orange),
     YELLOW(R.string.yellow, Color(0xFF92600A), Color(0xFFFACC15), R.mipmap.ic_launcher_yellow, R.style.AppTheme_Starting_Yellow),
+}
+
+/** How much of the accent's colour is left; the rest is a grey just as light, so that it is as easy to read. */
+enum class Strength(@param:StringRes val label: Int, val share: Float) {
+    VIVID(R.string.strength_vivid, 1f),
+    MUTED(R.string.strength_muted, 0.6f),
+    PALE(R.string.strength_pale, 0.3f),
 }
 
 enum class Backdrop(@param:StringRes val label: Int, val color: Color) {

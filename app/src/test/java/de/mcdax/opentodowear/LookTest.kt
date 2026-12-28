@@ -17,7 +17,7 @@ class LookTest {
         return (light + 0.05f) / (dark + 0.05f)
     }
 
-    private val looks = Accent.entries.flatMap { a -> Backdrop.entries.flatMap { b -> Buttons.entries.map { Look(a, b, it) } } }
+    private val looks = Accent.entries.flatMap { a -> Backdrop.entries.flatMap { b -> Buttons.entries.flatMap { c -> Strength.entries.map { Look(a, b, c, strength = it) } } } }
 
     @Test
     fun `text can be read in every combination of colours`() {
@@ -50,6 +50,19 @@ class LookTest {
             assertTrue("$look button that waits", contrast(onSurfaceVariant, surfaceContainerLow) >= 4.5f)
         }
         assertEquals("a colour that can be seen stays as it is", TodayColor, TodayColor.seenOn(Color.Black))
+        assertEquals("a picture is not tinted", Color.Unspecified, Color.Unspecified.seenOn(Color.Black))
+    }
+
+    @Test
+    fun `a weaker accent has less colour and stays the same hue`() {
+        fun colourful(c: Color) = maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue)
+        fun strongest(c: Color) = listOf(c.red, c.green, c.blue).let { it.indexOf(it.max()) }
+        for (accent in Accent.entries) for (pick in listOf(Look::solid, Look::light)) {
+            val (vivid, muted, pale) = Strength.entries.map { pick(Look(accent, strength = it)) }
+            assertTrue("$accent", colourful(vivid) * 0.7f > colourful(muted) && colourful(muted) * 0.7f > colourful(pale) && colourful(pale) > 0.05f)
+            assertEquals("$accent", strongest(vivid), strongest(pale))
+        }
+        assertEquals(Accent.BLUE.solid, Look(Accent.BLUE).solid)
     }
 
     @Test
@@ -59,15 +72,14 @@ class LookTest {
 
     @Test
     fun `a look is the same after a restart`() {
-        val look = Look(Accent.PINK, Backdrop.NAVY, Buttons.ACCENT, Corners.SHARP, Typeface.MONO, TextSize.LARGE, Icons.FILLED, colouredIcons = true)
+        val look = Look(Accent.PINK, Backdrop.NAVY, Buttons.ACCENT, Corners.SHARP, Typeface.MONO, TextSize.LARGE, Icons.FILLED, colouredIcons = true, strength = Strength.PALE)
         assertEquals(look, Look.read(look.stored()::get))
         assertEquals(Look(), Look.read(Look().stored()::get))
     }
 
     @Test
-    fun `the accent of an earlier version is kept if it was chosen`() {
-        assertEquals(Accent.PURPLE, Look.read(mapOf("accent" to "PURPLE")::get).accent)
-        assertEquals("red was what nobody had chosen", Accent.GREEN, Look.read(mapOf("accent" to "RED")::get).accent)
+    fun `everybody starts with the new accent whatever an earlier version had`() {
+        assertEquals(Accent.GREEN, Look.read(mapOf("accent" to "BLUE")::get).accent)
         assertEquals(Accent.RED, Look.read(mapOf("accent" to "BLUE", "accentColour" to "RED")::get).accent)
     }
 

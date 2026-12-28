@@ -20,6 +20,7 @@ private class Option(val label: String, val current: Boolean, val with: Look, va
 /** What can be chosen from a list. */
 private enum class Aspect(val label: Int) {
     ACCENT(R.string.accent),
+    STRENGTH(R.string.strength),
     BACKDROP(R.string.background),
     BUTTONS(R.string.buttons),
     CORNERS(R.string.corners),
@@ -31,7 +32,8 @@ private enum class Aspect(val label: Int) {
 
 @Composable
 private fun options(aspect: Aspect, look: Look): List<Option> = when (aspect) {
-    Aspect.ACCENT -> Accent.entries.map { Option(stringResource(it.label), it == look.accent, look.copy(accent = it), color = it.light) }
+    Aspect.ACCENT -> Accent.entries.map { Option(stringResource(it.label), it == look.accent, look.copy(accent = it), color = look.copy(accent = it).light) }
+    Aspect.STRENGTH -> Strength.entries.map { Option(stringResource(it.label), it == look.strength, look.copy(strength = it), color = look.copy(strength = it).light) }
     Aspect.BACKDROP -> Backdrop.entries.map { Option(stringResource(it.label), it == look.backdrop, look.copy(backdrop = it)) }
     Aspect.BUTTONS -> Buttons.entries.map { Option(stringResource(it.label), it == look.buttons, look.copy(buttons = it)) }
     Aspect.CORNERS -> Corners.entries.map { Option(stringResource(it.label), it == look.corners, look.copy(corners = it)) }

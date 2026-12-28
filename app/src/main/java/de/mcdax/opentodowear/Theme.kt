@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
@@ -42,14 +43,16 @@ private class Surface(val low: Color, val middle: Color, val high: Color, val qu
 private fun surface(look: Look) = when (look.buttons) {
     Buttons.NAVY -> Surface(Color(0xFF0F1425), Color(0xFF13192C), Color(0xFF1F263C), Color(0xFFA3ABBF), Color(0xFF232B42))
     Buttons.GREY -> Surface(Color(0xFF17181A), Color(0xFF212327), Color(0xFF2E3035), Color(0xFFB9BDC5), Color(0xFF44474D))
-    Buttons.ACCENT -> look.accent.solid.let { hue ->
-        Surface(hue.on(Color.Black, 0.26f), hue.on(Color.Black, 0.36f), hue.on(Color.Black, 0.5f), look.accent.light.on(Color(0xFFC4C8D0), 0.2f), hue.on(Color.Black, 0.6f))
+    Buttons.ACCENT -> {
+        // Darkened first: that way it is as dark in every strength.
+        fun hue(share: Float) = look.accent.solid.on(Color.Black, share).muted(look.strength.share)
+        Surface(hue(0.26f), hue(0.36f), hue(0.5f), look.light.on(Color(0xFFC4C8D0), 0.2f), hue(0.6f))
     }
 }
 
 /** The colours of the OpenTodo app in its dark theme, as far as [look] does not ask for others. */
 internal fun wristColors(look: Look): ColorScheme {
-    val (solid, light) = look.accent.solid to look.accent.light
+    val (solid, light) = look.solid to look.light
     // On black a surface needs little light of its own to be seen.
     val surface = surface(look).let { if (look.backdrop == Backdrop.BLACK) it else it.lifted(0.05f) }
     val text = Color(0xFFEEF1F7)
@@ -185,8 +188,15 @@ internal fun listColor(hex: String): Color? {
     return Color(0xFF000000 or rgb).on(Color.White, 0.78f)
 }
 
-/** This colour of an icon or a dot, lightened as far as it takes to recognise it on the dark [surface]. */
-internal fun Color.seenOn(surface: Color): Color =
+/** This colour with only [share] of its colourfulness and exactly as light as before. */
+internal fun Color.muted(share: Float): Color {
+    if (share >= 1f) return this
+    val grey = luminance() * (1 - share)
+    return with(convert(ColorSpaces.LinearSrgb)) { Color(red * share + grey, green * share + grey, blue * share + grey, alpha, colorSpace) }.convert(ColorSpaces.Srgb)
+}
+
+/** This colour of an icon or a dot, lightened as far as it takes to recognise it on the dark [surface]. None stays none: a picture has its own. */
+internal fun Color.seenOn(surface: Color): Color = if (this == Color.Unspecified) this else
     generateSequence(1f) { it - 0.05f }.takeWhile { it > 0f }.map { on(Color.White, it) }.firstOrNull { contrast(it, surface) >= MIN_CONTRAST } ?: Color.White
 
 /** On is the light accent with a dark knob: the accent of a main button would hardly stand out from the entry. */

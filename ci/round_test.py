@@ -79,6 +79,7 @@ SCREENS = [
     {"name": "sign out", "extras": "--es route settings", "steps": [["tap_text", "^Sign out$"]], "shows": r"^Sign out\?$"},
     # In the largest text there is.
     {"name": "appearance", "extras": LARGEST, "steps": [], "shows": r"^Appearance$"},
+    {"name": "colour strength", "extras": LARGEST, "steps": [["tap_text", "^Colour strength$"]], "shows": r"^Vivid$"},
     {"name": "font", "extras": LARGEST, "steps": [["tap_text", "^Font$"]], "shows": r"^Nunito$"},
     {"name": "app icon", "extras": LARGEST, "steps": [["tap_text", "^App icon$"]], "shows": r"^Green$"},
 ]

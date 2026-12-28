@@ -59,6 +59,10 @@
     <string name="server_problem">Sunucuda bir sorun var</string>
     <string name="refused">Sunucu bu değişikliği kabul etmedi</string>
     <string name="accent">Vurgu rengi</string>
+    <string name="strength">Renk yoğunluğu</string>
+    <string name="strength_vivid">Canlı</string>
+    <string name="strength_muted">Yumuşak</string>
+    <string name="strength_pale">Soluk</string>
     <string name="red">Kırmızı</string>
     <string name="orange">Turuncu</string>
     <string name="green">Yeşil</string>

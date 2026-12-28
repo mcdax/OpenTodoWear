@@ -59,6 +59,10 @@
     <string name="server_problem">De server heeft een probleem</string>
     <string name="refused">De server heeft deze wijziging niet geaccepteerd</string>
     <string name="accent">Accentkleur</string>
+    <string name="strength">Kleursterkte</string>
+    <string name="strength_vivid">Fel</string>
+    <string name="strength_muted">Gedempt</string>
+    <string name="strength_pale">Zacht</string>
     <string name="red">Rood</string>
     <string name="orange">Oranje</string>
     <string name="green">Groen</string>

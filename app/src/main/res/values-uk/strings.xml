@@ -59,6 +59,10 @@
     <string name="server_problem">На сервері виникла проблема</string>
     <string name="refused">Сервер не прийняв цю зміну</string>
     <string name="accent">Колір акценту</string>
+    <string name="strength">Насиченість кольору</string>
+    <string name="strength_vivid">Яскравий</string>
+    <string name="strength_muted">Приглушений</string>
+    <string name="strength_pale">Блідий</string>
     <string name="red">Червоний</string>
     <string name="orange">Помаранчевий</string>
     <string name="green">Зелений</string>
