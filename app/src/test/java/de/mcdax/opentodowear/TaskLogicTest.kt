@@ -2,6 +2,7 @@ package de.mcdax.opentodowear
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -362,5 +363,20 @@ class TaskLogicTest {
             val light = 0.2126f * lum(c.red) + 0.7152f * lum(c.green) + 0.0722f * lum(c.blue)
             assertTrue(hex, (light + 0.05f) / (0.0168f + 0.05f) >= 2.9f)
         }
+    }
+
+    @Test
+    fun `a deadline is late from the day after`() {
+        val today = LocalDate.parse("2026-12-01")
+        assertEquals(LateColor, deadlineColor(today.minusDays(1), today))
+        assertEquals(TodayColor, deadlineColor(today, today))
+        assertNull(deadlineColor(today.plusDays(1), today))
+    }
+
+    @Test
+    fun `next week is not offered when it is tomorrow`() {
+        assertEquals(LocalDate.parse("2026-12-07"), nextWeek(LocalDate.parse("2026-12-05")))
+        assertNull("a Sunday", nextWeek(LocalDate.parse("2026-12-06")))
+        assertEquals(LocalDate.parse("2026-12-14"), nextWeek(LocalDate.parse("2026-12-07")))
     }
 }

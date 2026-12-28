@@ -58,6 +58,22 @@ internal class Texts(private val context: Context) {
         }
     }
 
+    /** A fixed time says more than that it is one. */
+    fun named(reminder: Reminder, task: Task, clock: Clock): String =
+        reminder.takeIf { it.kind == ABSOLUTE }?.at(task, clock)?.let { moment(it, clock) } ?: reminder(reminder, task)
+
+    /** The value of the row that leads to the [reminders] of [task]; null without any. */
+    fun reminders(reminders: List<Reminder>, task: Task, clock: Clock): String? {
+        if (reminders.isEmpty()) return null
+        val what = reminders.singleOrNull()?.let { named(it, task, clock) } ?: reminders.size.toString()
+        return if (reminders.all { it.over(task, clock) }) "$what · ${context.getString(R.string.reminder_over)}" else what
+    }
+
+    /** When a reminder goes off, or that this is over. */
+    fun due(reminder: Reminder, task: Task, clock: Clock): String? = reminder.at(task, clock)?.let {
+        if (reminder.over(task, clock)) "${moment(it, clock)} · ${context.getString(R.string.reminder_over)}" else moment(it, clock)
+    }
+
     private fun span(minutes: Int): String = when {
         minutes % (24 * 60) == 0 -> (minutes / (24 * 60)).let { context.resources.getQuantityString(R.plurals.n_days, it, it) }
         minutes % 60 == 0 -> (minutes / 60).let { context.resources.getQuantityString(R.plurals.n_hours, it, it) }

@@ -114,7 +114,7 @@ private fun PageScope.listEntry(ref: ListRef, data: Snapshot, clock: Clock, text
 
 enum class Browse { PROJECTS, LABELS, FILTERS }
 
-/** Start: add a task, the fixed lists, the way to projects, labels and filters, and the favourites. */
+/** Start: add a task, the fixed lists, the favourites, and the way to projects, labels and filters. */
 @Composable
 internal fun HomeScreen(
     repo: Repository,
@@ -136,6 +136,7 @@ internal fun HomeScreen(
     val upcoming = ListRef(ListKind.UPCOMING)
     val add = stringResource(R.string.add_task)
     val favouritesTitle = stringResource(R.string.favourites)
+    val all = stringResource(R.string.all_lists)
     val projects = stringResource(R.string.projects)
     val labels = stringResource(R.string.labels)
     val filters = stringResource(R.string.filters)
@@ -183,13 +184,14 @@ internal fun HomeScreen(
         // Below the lists used most: coming and going, it must not move them.
         if (status != null) note(status, "status")
         if (!state.locked) {
-            if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
-            if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
-            if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
             if (favourites.isNotEmpty()) {
                 heading(favouritesTitle, "favourites")
                 favourites.forEach { listEntry(it, data, clock, texts, "favourite", onList) }
+                heading(all, "all lists")
             }
+            if (data.projects.any { !it.archived }) button(projects, "projects", R.drawable.ic_project) { onBrowse(Browse.PROJECTS) }
+            if (data.labels.isNotEmpty()) button(labels, "labels", R.drawable.ic_label) { onBrowse(Browse.LABELS) }
+            if (data.views.any { it.kind != DASHBOARD }) button(filters, "filters", R.drawable.ic_filter) { onBrowse(Browse.FILTERS) }
         }
         button(settings, "settings", R.drawable.ic_tune, onClick = onSettings)
     }
@@ -425,7 +427,7 @@ private fun Details(row: Row.Item, ref: ListRef?, data: Snapshot, clock: Clock, 
             }
         }
         if (deadline != null) Detail {
-            val late = if (deadline <= clock.today) LateColor else MaterialTheme.colorScheme.onSurfaceVariant
+            val late = deadlineColor(deadline, clock.today) ?: MaterialTheme.colorScheme.onSurfaceVariant
             Icon(painterResource(R.drawable.ic_deadline), stringResource(R.string.deadline), Modifier.size(12.dp), tint = late)
             Text(texts.day(deadline, clock.today), style = style, color = late, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

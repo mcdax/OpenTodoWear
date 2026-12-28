@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
+import java.time.LocalDate
 
 /** Accent colours to choose from. All are light enough for black text on them and for text on black. */
 enum class Accent(val color: Color) {
@@ -70,6 +71,13 @@ internal val TodayColor = Color(0xFF7FD69A)
 internal fun dateColor(moment: Moment, clock: Clock): Color? = when {
     overdue(moment, clock) -> LateColor
     moment.date == clock.today -> TodayColor
+    else -> null
+}
+
+/** A deadline is only missed once its day is over. */
+internal fun deadlineColor(deadline: LocalDate, today: LocalDate): Color? = when {
+    deadline < today -> LateColor
+    deadline == today -> TodayColor
     else -> null
 }
 

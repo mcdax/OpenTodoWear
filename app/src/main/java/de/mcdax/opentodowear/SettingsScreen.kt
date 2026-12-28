@@ -18,13 +18,12 @@ import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Stepper
 import androidx.wear.compose.material3.StepperDefaults
-import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import kotlinx.coroutines.launch
 
 private enum class Choice { ACCENT, DAILY, WEEKLY, DISPLAY, BEHAVIOUR, SIGN_OUT }
 
-/** Values to choose from under "Times and privacy". WorkManager runs nothing more often than every 15 minutes. */
+/** Values to choose from in the settings. WorkManager runs nothing more often than every 15 minutes. */
 private enum class Pick(val label: Int, val values: List<Int>) {
     UNDO(R.string.undo_time, listOf(4, 7, 15, 30)),
     PUT_OFF(R.string.put_off_by, listOf(10, 15, 30, 60, 120)),
@@ -43,7 +42,8 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     val daily = stringResource(R.string.daily_goal)
     val weekly = stringResource(R.string.weekly_goal)
     val background = stringResource(R.string.background_sync)
-    val backgroundWhy = stringResource(R.string.background_sync_why, settings.syncMinutes)
+    val interval = stringResource(Pick.SYNC.label)
+    val intervalText = pickText(Pick.SYNC, settings.syncMinutes)
     val syncNow = stringResource(R.string.sync_now)
     val syncState = when (syncStatus(state)) {
         SyncStatus.SYNCING -> stringResource(R.string.syncing)
@@ -60,6 +60,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     val signOut = stringResource(R.string.sign_out)
     val accentName = accentName(settings.accent)
 
+    var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
     Page(list) {
         title(title)
         button(display, icon = R.drawable.ic_tune) { choice = Choice.DISPLAY }
@@ -67,15 +68,8 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         button(accent, icon = R.drawable.ic_palette, iconColor = settings.accent.color, value = accentName) { choice = Choice.ACCENT }
         button(daily, icon = R.drawable.ic_goal, trailing = settings.dailyGoal.toString()) { choice = Choice.DAILY }
         button(weekly, icon = R.drawable.ic_goal, trailing = settings.weeklyGoal.toString()) { choice = Choice.WEEKLY }
-        entry("background") { modifier, transformation ->
-            SwitchButton(
-                checked = settings.backgroundSync,
-                onCheckedChange = { on -> session.setBackgroundSync(on) },
-                modifier = modifier,
-                transformation = transformation,
-                secondaryLabel = { Text(backgroundWhy) },
-            ) { Text(background) }
-        }
+        switch(background, "background", settings.backgroundSync) { on -> session.setBackgroundSync(on) }
+        if (settings.backgroundSync) button(interval, value = intervalText) { pick = Pick.SYNC }
         button(syncNow, icon = R.drawable.ic_sync, value = syncState, enabled = !state.syncing) { repo.launch { repo.sync(full = true) } }
         button(signOut, icon = R.drawable.ic_logout, value = account?.email, colors = { dangerColors() }) { choice = Choice.SIGN_OUT }
         note(listOfNotNull(account?.server?.host, "OpenTodoWear ${BuildConfig.VERSION_NAME}").joinToString("\n"), "about")
@@ -88,26 +82,18 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
             DisplayOption(R.string.tile_times, settings.tileTimes) { s, on -> s.copy(tileTimes = on) },
             DisplayOption(R.string.tile_add_today, settings.tileAddToday) { s, on -> s.copy(tileAddToday = on) },
             DisplayOption(R.string.shortcut_speech, settings.shortcutSpeech) { s, on -> s.copy(shortcutSpeech = on) },
-        )
+        ).map { stringResource(it.label) to it }
         Page {
             title(display)
-            options.forEach { option ->
-                entry(option.label) { modifier, transformation ->
-                    SwitchButton(
-                        checked = option.checked,
-                        onCheckedChange = { on ->
-                            session.settings.update { option.change(it, on) }
-                            Surfaces.update(session.context)
-                        },
-                        modifier = modifier,
-                        transformation = transformation,
-                    ) { Text(stringResource(option.label)) }
+            options.forEach { (label, option) ->
+                switch(label, option.label, option.checked) { on ->
+                    session.settings.update { option.change(it, on) }
+                    Surfaces.update(session.context)
                 }
             }
         }
     }
 
-    var pick by rememberSaveable { mutableStateOf<Pick?>(null) }
     val valueOf = { p: Pick ->
         when (p) {
             Pick.UNDO -> settings.undoSeconds
@@ -118,30 +104,18 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
     Dialog(visible = choice == Choice.BEHAVIOUR, onDismissRequest = { choice = null }) {
         val allow = stringResource(R.string.allow_notifications)
         val allowWhy = stringResource(R.string.allow_notifications_why)
-        val rows = Pick.entries.map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
+        val remindersOn = stringResource(R.string.reminders_on_watch)
+        val titles = stringResource(R.string.title_in_notification)
+        val rows = (Pick.entries - Pick.SYNC).map { Triple(it, stringResource(it.label), pickText(it, valueOf(it))) }
         Page {
             title(behaviour)
-            entry("reminders") { modifier, transformation ->
-                SwitchButton(
-                    checked = settings.reminders,
-                    onCheckedChange = { on ->
-                        session.setReminders(on)
-                        if (on) permission.ask()
-                    },
-                    modifier = modifier,
-                    transformation = transformation,
-                ) { Text(stringResource(R.string.reminders_on_watch)) }
+            switch(remindersOn, "reminders", settings.reminders) { on ->
+                session.setReminders(on)
+                if (on) permission.ask()
             }
             if (settings.reminders && !permission.given) button(allow, icon = R.drawable.ic_bell, value = allowWhy, onClick = permission.allow)
+            switch(titles, "title in notification", settings.titleInNotification, session::setTitleInNotification)
             rows.forEach { (p, label, value) -> button(label, value = value) { pick = p } }
-            entry("title in notification") { modifier, transformation ->
-                SwitchButton(
-                    checked = settings.titleInNotification,
-                    onCheckedChange = session::setTitleInNotification,
-                    modifier = modifier,
-                    transformation = transformation,
-                ) { Text(stringResource(R.string.title_in_notification)) }
-            }
         }
     }
     // Kept while the dialog fades out.

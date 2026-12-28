@@ -341,7 +341,8 @@ def edit_task():
     api.call("POST", "/tasks", {"title": "Clean bike"})
     open_app("--es list INBOX")
     tap("^Clean bike$")
-    tap("^Name$")
+    shown("^Date$")
+    tap("^Clean bike$")
     rewrite("^Name$", "Repair the bike")
     on_server("Repair the bike", lambda t: True)
     tap("^Description$")
@@ -456,7 +457,7 @@ def reminder_rings():
     switch_titles()
     try:
         wait_for("the name to go", lambda: not told("Close the window"), 15)
-        if not told('"In 30 minutes" ->') or told('"Complete" ->'):
+        if not told('"Snooze 30 min" ->') or told('"Complete" ->'):
             raise RuntimeError("the wrong buttons for a task that is not named")
     finally:
         switch_titles()
@@ -542,7 +543,7 @@ def delete_task():
         tap("^Old note$")
         shown("^Date$")
         if undo:
-            all_on_page("Complete", "Date", "Reminders", "Priority", "Deadline", "Start timer", "Comments", "Name", "Description",
+            all_on_page("Complete", "Date", "Reminders", "Deadline", "Priority", "Comments", "Start timer", "Description",
                         "Project", "Labels", "Add sub-task", "Delete")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
@@ -627,7 +628,7 @@ def layout_options():
             stored(option, str(on).lower())
 
     api.call("POST", "/tasks", {"title": "Sort the photos"})
-    options = {"Start on Today": "startToday", "Show the time at the top": "showTime"}
+    options = {"Start with Today": "startToday", "Show the time at the top": "showTime"}
     open_app()
     shown("^Today$")
     wait_for("the time at the top", time_at_top)
@@ -757,7 +758,7 @@ def phone_on_wifi():
     def wifi_code():
         tap("^Sign in on phone$")
         shown("^The sign-in service cannot be reached", 30)
-        tap("^Show Wi-Fi code$")
+        tap("^Sign in over Wi-Fi$")
         shown("^The phone must be on the same Wi-Fi$", 40)
 
     forget()
@@ -840,9 +841,10 @@ def encrypted_account():
         raise RuntimeError(f"readable on the server: {titles()}")
     open_app("--es list UPCOMING")
     tap("^Buy flowers$")
+    shown("^Date$")
     # A new name, description and comment are sealed as well, and readable on the watch.
     before = vault.call("GET", "/tasks")["tasks"]
-    tap("^Name$")
+    tap("^Buy flowers$")
     rewrite("^Name$", "Buy tulips")
     tap("^Description$")
     rewrite("^Description$", "Two dozen red ones")

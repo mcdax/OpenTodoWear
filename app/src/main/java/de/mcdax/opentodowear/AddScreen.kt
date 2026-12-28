@@ -121,8 +121,9 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     }
 
     // First on both pages and of the same height: it must not move away from the finger when the answer arrives.
+    val large = largeText()
     fun PageScope.saveButton(key: String, value: String?, add: suspend () -> Unit) =
-        button(save, key, R.drawable.ic_check, value = value, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) { finish(add) }
+        button(save, key, R.drawable.ic_check, value = value.takeUnless { large }, colors = { ButtonDefaults.buttonColors() }, enabled = !saving) { finish(add) }
 
     // The answer may arrive while the line is being changed.
     if (draft == null || part == Part.LINE) {
@@ -131,7 +132,7 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
             // Not everybody wants to wait for the server; the line is complete either way.
             if (offline) saveButton("save", offlineText) { repo.addLine(text, defaults) }
             button(text, key = "line", icon = R.drawable.ic_edit) { part = Part.LINE }
-            if (offline) note(offlineNote, "state", live = true)
+            if (offline) note(offlineNote, "state", live = true) else if (draft == null) note(reading, "state", live = true)
         }
         TextDialog(part == Part.LINE, { part = null }, title, text, required = true) { t ->
             if (t != text) {
@@ -157,15 +158,15 @@ internal fun AddScreen(repo: Repository, state: AppState, ref: ListRef, parentId
     Page {
         title(title)
         if (draft.reminderAsText) note(reminderWarning, "reminder", live = true)
-        saveButton("save", if (dateText == null) noDate else dates) { repo.add(task, draft.newLabels, draft.reminders, draft.chosen) }
+        saveButton("save", dateText ?: noDate) { repo.add(task, draft.newLabels, draft.reminders, draft.chosen) }
         button(task.title, key = "name", icon = R.drawable.ic_edit) { part = Part.NAME }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
             iconColor = task.due?.moment(clock.zone)?.let { dateColor(it, clock) },
             value = dates,
         ) { part = Part.DATE }
-        button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { part = Part.REMINDERS }
+        button(deadlineTitle, icon = R.drawable.ic_deadline, value = parseDate(task.deadline)?.let { texts.day(it, clock.today) } ?: none) { part = Part.DEADLINE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) { part = Part.PRIORITY }
         if (parentId == null) {
             val p = data.projects.firstOrNull { it.id == task.projectId }

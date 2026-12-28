@@ -14,6 +14,7 @@
     <string name="evening">This evening</string>
     <string name="waiting">Waiting</string>
     <string name="favourites">Favourites</string>
+    <string name="all_lists">All lists</string>
     <string name="projects">Projects</string>
     <string name="project">Project</string>
     <string name="labels">Labels</string>
@@ -30,11 +31,11 @@
     <string name="priority_none">No priority</string>
     <string name="none">None</string>
     <string name="no_date">No date</string>
-    <string name="no_date_repeating">Stop repeating, no date</string>
+    <string name="no_date_repeating">Remove date and repetition</string>
     <string name="no_deadline">No deadline</string>
-    <string name="repeats">repeats</string>
+    <string name="repeats">repeating</string>
     <string name="postpone">Skip this occurrence</string>
-    <string name="postpone_why">Skip this date, keep repeating</string>
+    <string name="postpone_why">The task keeps repeating</string>
     <string name="speak">Speak</string>
     <string name="type">Type</string>
     <string name="pick_date">Pick a date</string>
@@ -67,7 +68,6 @@
     <string name="less">Less</string>
     <string name="more_of">More</string>
     <string name="background_sync">Background sync</string>
-    <string name="background_sync_why">About every %1$d minutes</string>
     <string name="sync_now">Sync now</string>
     <string name="syncing">Syncing…</string>
     <string name="up_to_date">Up to date</string>
@@ -91,7 +91,7 @@
     <string name="code">Code</string>
     <string name="code_why">Enter the code from your authenticator app or a recovery code</string>
     <string name="error_address">This is not a valid server address</string>
-    <string name="error_insecure">This server needs https</string>
+    <string name="error_insecure">HTTPS required</string>
     <string name="error_offline">The server cannot be reached</string>
     <string name="error_not_opentodo">There is no OpenTodo at this address</string>
     <string name="error_credentials">E-mail or password is wrong</string>
@@ -106,10 +106,10 @@
     <string name="phone_over_internet">Over the internet</string>
     <string name="phone_connecting">Connecting…</string>
     <string name="phone_no_relay">The sign-in service cannot be reached.</string>
-    <string name="phone_show_wifi">Show Wi-Fi code</string>
+    <string name="phone_show_wifi">Sign in over Wi-Fi</string>
     <string name="phone_trusted">Only on a Wi-Fi you trust</string>
     <string name="phone_continue">Continue on phone</string>
-    <string name="phone_continue_why">Keep this open until your phone says it is done.</string>
+    <string name="phone_continue_why">Keep this page open until the sign-in on your phone is complete.</string>
     <string name="phone_new_code">New code</string>
     <string name="phone_question">Sign in?</string>
     <string name="phone_question_who">%1$s on %2$s</string>
@@ -228,10 +228,10 @@
     <string name="open_app">Open app</string>
     <string name="menu">Menu</string>
     <string name="display_options">Layout and shortcuts</string>
-    <string name="start_today">Start on Today</string>
+    <string name="start_today">Start with Today</string>
     <string name="show_time">Show the time at the top</string>
-    <string name="tile_times">Show times on the tile</string>
-    <string name="tile_add_today">Tile adds to Today</string>
+    <string name="tile_times">Times on the tile</string>
+    <string name="tile_add_today">Tile: new tasks for today</string>
     <string name="shortcut_speech">Dictate from watch face</string>
     <string name="reminder_text_only">Reminder not recognized</string>
     <string name="tile_overdue">Overdue</string>
@@ -241,10 +241,11 @@
         <item quantity="other">%d changes waiting to sync</item>
     </plurals>
     <string name="in_minutes">In %1$d minutes</string>
+    <string name="snooze_minutes">Snooze %1$d min</string>
     <string name="behaviour">Times and reminders</string>
-    <string name="undo_time">Time to undo</string>
+    <string name="undo_time">Undo for</string>
     <string name="put_off_by">Put off by</string>
-    <string name="sync_every">Sync every</string>
+    <string name="sync_every">Sync interval</string>
     <string name="title_in_notification">Task names in notifications</string>
     <string name="n_seconds">%1$d seconds</string>
     <string name="n_minutes">%1$d minutes</string>
@@ -263,6 +264,7 @@
     <string name="reminder_place">At a place</string>
     <string name="reminder_place_why">Only your phone can remind you there</string>
     <string name="reminder_passed">This time has already passed</string>
+    <string name="reminder_over">already over</string>
     <string name="reminders_on_watch">Reminders on the watch</string>
     <string name="reminders_off">Reminders are switched off on this watch</string>
     <string name="allow_notifications">Allow notifications</string>

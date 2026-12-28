@@ -163,7 +163,7 @@ internal object ReminderAlarm {
                 if (locked) return@apply
                 // Nobody should tick off a task without knowing which.
                 if (open) button(R.drawable.ic_check, context.getString(R.string.complete), ReminderReceiver.COMPLETE)
-                button(R.drawable.ic_timer, context.getString(R.string.in_minutes, settings.putOffMinutes), ReminderReceiver.LATER)
+                button(R.drawable.ic_timer, context.getString(R.string.snooze_minutes, settings.putOffMinutes), ReminderReceiver.LATER)
             }
             .build()
     }

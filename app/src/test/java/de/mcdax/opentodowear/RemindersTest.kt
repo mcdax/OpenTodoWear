@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -218,6 +219,21 @@ class RemindersTest {
         assertEquals(listOf("deadline 0", "deadline -1440"), offered(Task("t", deadline = "2026-12-03")))
         assertEquals(emptyList<String>(), offered(Task("t")))
         assertEquals("on the next date", 5, offered(task.copy(due = Due("2026-11-30", "09:00"), recurrence = "every day")).size)
+    }
+
+    @Test
+    fun `a reminder whose time has passed is told apart from one still to come`() {
+        val clock = Clock(LocalDate.parse("2026-12-01"), LocalDateTime.parse("2026-12-01T08:20"), zone)
+        val task = Task("t", due = Due("2026-12-01", "09:00"))
+        fun over(offset: Int, of: Task = task, repeat: Int? = null) = Reminder(kind = RELATIVE, offset = offset, repeat = repeat).over(of, clock)
+        assertTrue("an hour before", over(-60))
+        assertTrue("this very minute", over(-40))
+        assertFalse(over(-30))
+        assertFalse("on the next date", over(-60, task.copy(recurrence = "every day")))
+        assertFalse("again until the task is done", over(-60, repeat = 30))
+        assertFalse("without a date", over(-60, Task("t")))
+        assertTrue(Reminder(kind = ABSOLUTE, fireAt = at("2026-12-01", "08:00")).over(task, clock))
+        assertFalse("put off", Reminder(kind = RELATIVE, offset = -60, fireAt = at("2026-12-01", "08:45")).over(task, clock))
     }
 
     @Test

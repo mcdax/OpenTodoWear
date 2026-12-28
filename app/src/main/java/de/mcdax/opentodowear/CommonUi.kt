@@ -3,36 +3,50 @@ package de.mcdax.opentodowear
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
@@ -48,6 +62,8 @@ import androidx.wear.compose.material3.ListHeaderDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.SwitchButton
+import androidx.wear.compose.material3.SwitchButtonDefaults
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
@@ -56,12 +72,20 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 /** Room that "Undo" takes at the bottom while it is offered; every [Page] can be scrolled out from under it. */
 internal val LocalUndoRoom = compositionLocalOf { 0.dp }
 
+/** So large that second lines and big headings leave no room for what matters. */
+@Composable
+internal fun largeText() = LocalConfiguration.current.fontScale > 1.15f
+
 /** Text at the very top starts where the round edge is still narrow. */
 @Composable
 internal fun topTextPadding() = if (LocalConfiguration.current.isScreenRound) 24.dp else 14.dp
 
 /** A button that only shows its [icon]. */
 internal class Action(val label: String, @param:DrawableRes val icon: Int, val onClick: () -> Unit)
+
+/** Like the library's compact button: lower than what a finger needs, which its surroundings make up for. */
+@Composable
+private fun pairHeight() = if (largeText()) 36.dp else 44.dp
 
 /** Adds the entries of a [Page]; every entry shrinks towards the round edge like the system's own lists. */
 internal class PageScope(private val scope: TransformingLazyColumnScope, val spec: TransformationSpec) {
@@ -95,7 +119,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
     /** [first]: directly below the title, which brings enough distance of its own. */
     fun heading(text: String, key: Any = "heading $text", first: Boolean = false) = entry(key) { modifier, transformation ->
         Headline(
-            text, modifier.fading(transformation).padding(start = 14.dp, end = 14.dp, top = if (first) 2.dp else 12.dp, bottom = 2.dp),
+            text, modifier.fading(transformation).padding(start = 14.dp, end = 14.dp, top = if (first) 0.dp else 12.dp, bottom = 2.dp),
             MaterialTheme.typography.labelMedium, plainTextAlign(), MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -113,16 +137,43 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         }
     }
 
-    /** Two ways to do the same thing, side by side. */
+    /** Two ways to do the same thing, side by side; lower than other buttons, for it stands above what the page is about. */
     fun pair(key: Any, first: Action, second: Action) = entry(key) { modifier, transformation ->
         Row(modifier.fading(transformation), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (action in listOf(first, second)) {
-                Button(onClick = action.onClick, Modifier.weight(1f), colors = ButtonDefaults.filledTonalButtonColors()) {
+                Button(onClick = action.onClick, Modifier.weight(1f).height(pairHeight()), colors = ButtonDefaults.filledTonalButtonColors()) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Icon(painterResource(action.icon), action.label, Modifier.size(ButtonDefaults.LargeIconSize))
                     }
                 }
             }
+        }
+    }
+
+    /** On or off; neutral, since the accent may be a red like that of [dangerColors]. */
+    fun switch(label: String, key: Any, checked: Boolean, onChange: (Boolean) -> Unit) = entry(key) { modifier, transformation ->
+        SwitchButton(
+            checked = checked, onCheckedChange = onChange, modifier = modifier, transformation = transformation,
+            colors = SwitchButtonDefaults.switchButtonColors(
+                checkedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        ) { Text(label) }
+    }
+
+    /** A text of any length under a small [header]; can be tapped to change it if [onClick] is given. */
+    fun card(header: String, text: String, key: Any, hint: String? = null, clickLabel: String? = null, onClick: (() -> Unit)? = null) = entry(key) { modifier, transformation ->
+        Column(
+            modifier.fading(transformation).clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .then(if (onClick != null) Modifier.clickable(onClickLabel = clickLabel, onClick = onClick) else Modifier)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+            if (onClick != null) EditableText(header, MaterialTheme.typography.labelSmall, color = quiet)
+            else Text(header, style = MaterialTheme.typography.labelSmall, color = quiet)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.labelSmall, color = quiet)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
 
@@ -165,6 +216,24 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
         )
     }
 }
+
+private const val PENCIL = "pencil"
+
+/** [text] with a small pencil behind its last word: it can be tapped to change it. */
+@Composable
+internal fun EditableText(text: String, style: TextStyle, modifier: Modifier = Modifier, align: TextAlign? = null, color: Color = Color.Unspecified) = Text(
+    buildAnnotatedString {
+        append(text)
+        append('\u00A0')
+        appendInlineContent(PENCIL)
+    },
+    // Without the pencil, which nobody wants to have read out.
+    modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
+    style = style, textAlign = align, color = color,
+    inlineContent = mapOf(PENCIL to InlineTextContent(Placeholder(0.8.em, 0.8.em, PlaceholderVerticalAlign.TextCenter)) {
+        Icon(painterResource(R.drawable.ic_edit), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }),
+)
 
 /** For what deletes or ends something, so that it does not look like the entries around it. */
 @Composable

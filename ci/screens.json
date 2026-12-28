@@ -319,7 +319,7 @@
         ["tap_text", "^Layout and shortcuts$"]
       ],
       "extras": "--es route settings",
-      "expect": "^Start on Today$"
+      "expect": "^Start with Today$"
     },
     {
       "name": "layout scrolled",
@@ -338,7 +338,7 @@
         ["tap_text", "^Times and reminders$"]
       ],
       "extras": "--es route settings",
-      "expect": "^Time to undo$"
+      "expect": "^Reminders on the watch$"
     },
     {
       "name": "unlock",

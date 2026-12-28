@@ -55,13 +55,13 @@ sync, by default within half an hour. An encrypted account is unlocked with its 
 ### Layout and shortcuts
 
 By default the app starts in Today, with Add and Menu above the list. The menu shows every list on one
-page: Inbox, Today, Important, Upcoming, projects, labels, filters and favourites. A task likewise
+page: Inbox, Today, Important, Upcoming, favourites, projects, labels and filters. A task likewise
 shows everything you can do with it on one page, the most common actions first.
 Under **Settings → Layout and shortcuts** you can change the start screen, hide the time at the top, show or hide
 tile times, choose where the tile's plus adds a task, or turn the watch face shortcut into a dictation button.
 Dictation always opens a preview and never saves until you confirm. **Settings → Times and reminders** sets how
-long "Undo" is offered, by how much a task is put off, about how often the app syncs in the background (Android
-decides when exactly), whether the watch reminds you, and whether notifications name the task.
+long "Undo" is offered, by how much a task is put off, whether the watch reminds you, and whether notifications name
+the task. About how often the app syncs in the background is set right below that switch; Android decides when exactly.
 
 ## Install
 

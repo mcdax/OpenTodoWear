@@ -260,6 +260,10 @@ internal fun viewRows(tasks: List<Task>, ids: List<String>): List<Row> {
     return flatRows(ids.mapNotNull(byId::get), names)
 }
 
+/** "Next week" is its Monday; null on a Sunday, when that is tomorrow. */
+internal fun nextWeek(today: LocalDate): LocalDate? =
+    today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).takeIf { it != today.plusDays(1) }
+
 /** Dated before today, or a time that has passed today. */
 internal fun overdue(moment: Moment, clock: Clock): Boolean =
     moment.date < clock.today ||

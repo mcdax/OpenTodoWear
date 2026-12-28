@@ -101,7 +101,7 @@ internal fun RemindersDialog(
             for (r in reminders) {
                 button(
                     texts.reminder(r, task), key = r.id, icon = if (r.kind == DEADLINE) R.drawable.ic_deadline else R.drawable.ic_bell,
-                    value = if (r.atPlace) placeWhy else r.at(task, clock)?.let { texts.moment(it, clock) },
+                    value = if (r.atPlace) placeWhy else texts.due(r, task, clock),
                 ) { editing = r.id }
             }
             button(add, icon = R.drawable.ic_add) { editing = "" }
@@ -131,12 +131,13 @@ internal fun RemindersDialog(
                 for (r in reminderChoices(task, shown, reminders.filter { it.id != shown?.id }, now, clock)) {
                     button(
                         texts.reminder(r, task), key = "${r.kind} ${r.offset}", icon = if (r.kind == DEADLINE) R.drawable.ic_deadline else R.drawable.ic_bell,
-                        value = r.at(task, clock)?.takeIf { it > now }?.let { texts.moment(it, clock) },
+                        // A repeating task has another date to come.
+                        value = if ((r.at(task, clock) ?: 0) > now || r.over(task, clock)) texts.due(r, task, clock) else null,
                         selected = if (shown == null) null else r.kind == shown.kind && r.offset == shown.offset,
                     ) { choose(r) }
                 }
                 val at = shown?.takeIf { it.kind == ABSOLUTE }?.at(task, clock)
-                button(fixed, icon = R.drawable.ic_edit, value = at?.let { texts.moment(it, clock) } ?: pick, selected = if (shown == null) null else at != null) {
+                button(fixed, icon = R.drawable.ic_edit, value = shown?.takeIf { at != null }?.let { texts.due(it, task, clock) } ?: pick, selected = if (shown == null) null else at != null) {
                     passed = false
                     picking = true
                 }
@@ -144,7 +145,7 @@ internal fun RemindersDialog(
             if (shown != null) button(delete, icon = R.drawable.ic_delete, colors = { dangerColors() }) { deleting = true }
         }
     }
-    DeleteDialog(visible && deleting, { deleting = false }, stringResource(R.string.delete_reminder), current?.let { texts.reminder(it, task) }.orEmpty()) {
+    DeleteDialog(visible && deleting, { deleting = false }, stringResource(R.string.delete_reminder), current?.let { texts.named(it, task, clock) }.orEmpty()) {
         current?.let { onDelete(it.id) }
         editing = null
         if (reminders.size <= 1) onDismiss()
@@ -169,14 +170,4 @@ internal fun RemindersDialog(
             })
         }
     }
-}
-
-/** When it goes off next: put off, that is not what the date of the task says. */
-private fun Reminder.at(task: Task, clock: Clock): Long? = fireAt ?: dueAt(task, clock.zone)
-
-/** The value of the row that leads to the [reminders] of [task]; null without any. */
-internal fun Texts.reminders(reminders: List<Reminder>, task: Task, clock: Clock): String? = when (reminders.size) {
-    0 -> null
-    1 -> reminders.single().let { r -> r.at(task, clock)?.takeIf { r.kind == ABSOLUTE }?.let { moment(it, clock) } ?: reminder(r, task) }
-    else -> reminders.size.toString()
 }

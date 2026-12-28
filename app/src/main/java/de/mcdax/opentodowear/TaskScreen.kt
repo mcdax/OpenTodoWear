@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
@@ -81,6 +83,7 @@ internal fun TaskScreen(
     // Only known once they were opened.
     val comments = if (taskId in data.commentsOf) data.comments.count { it.taskId == taskId } else 0
     val name = stringResource(R.string.name)
+    val edit = stringResource(R.string.edit)
     val description = stringResource(R.string.description)
     val projectTitle = stringResource(R.string.project)
     val labelsTitle = stringResource(R.string.labels)
@@ -96,9 +99,13 @@ internal fun TaskScreen(
     }
 
     Page(list) {
+        // What this watch cannot read it must not overwrite either.
         head { modifier ->
-            Column(modifier.padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(task.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            val change = if (task.title == UNREADABLE) Modifier else Modifier.clickable(onClickLabel = edit, role = Role.Button) { editor = Editor.NAME }
+            Column(modifier.then(change).padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val style = if (largeText()) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium
+                if (task.title == UNREADABLE) Text(task.title, style = style, textAlign = TextAlign.Center)
+                else EditableText(task.title, style, align = TextAlign.Center)
                 val place = listOf(project?.name ?: inbox) + labels
                 Text(
                     place.joinToString(" · "), Modifier.padding(top = 2.dp), textAlign = TextAlign.Center,
@@ -113,13 +120,14 @@ internal fun TaskScreen(
             value = listOfNotNull(dateText ?: none, repeats.takeIf { task.recurrence != null }).joinToString(" · "),
         ) { editor = Editor.DATE }
         button(remindersTitle, icon = R.drawable.ic_bell, value = texts.reminders(reminders, task, clock) ?: none) { editor = Editor.REMINDERS }
+        button(
+            deadlineTitle, icon = R.drawable.ic_deadline, iconColor = deadline?.let { deadlineColor(it, clock.today) },
+            value = deadline?.let { texts.day(it, clock.today) } ?: none,
+        ) { editor = Editor.DEADLINE }
         button(priority, icon = R.drawable.ic_flag, iconColor = priorityColor(task.priority), value = texts.priority(task.priority)) {
             editor = Editor.PRIORITY
         }
-        button(
-            deadlineTitle, icon = R.drawable.ic_deadline, iconColor = LateColor.takeIf { deadline != null && deadline <= clock.today },
-            value = deadline?.let { texts.day(it, clock.today) } ?: none,
-        ) { editor = Editor.DEADLINE }
+        button(commentsTitle, icon = R.drawable.ic_comment, value = comments.takeIf { it > 0 }?.toString()) { onComments(taskId) }
         button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
             scope.launch {
                 repo.saved {
@@ -129,19 +137,10 @@ internal fun TaskScreen(
         }
         button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
         // Of any length, so it comes after what is changed most often.
-        if (task.description.isNotBlank()) {
-            entry("description") { modifier, transformation ->
-                Text(
-                    plainText(task.description), modifier.fading(transformation).padding(horizontal = 10.dp, vertical = 4.dp), textAlign = plainTextAlign(),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        button(commentsTitle, icon = R.drawable.ic_comment, value = comments.takeIf { it > 0 }?.toString()) { onComments(taskId) }
-        // Before the sub-tasks, of which there may be many.
-        // What this watch cannot read it must not overwrite either.
-        if (task.title != UNREADABLE) button(name, icon = R.drawable.ic_edit, value = task.title) { editor = Editor.NAME }
-        if (task.description != UNREADABLE) button(description, key = "edit description", icon = R.drawable.ic_notes, value = plainText(task.description).ifBlank { none }) { editor = Editor.DESCRIPTION }
+        val about = plainText(task.description)
+        val describe = { editor = Editor.DESCRIPTION }.takeIf { task.description != UNREADABLE }
+        if (about.isBlank()) button(description, key = "description", icon = R.drawable.ic_notes, value = none) { describe?.invoke() }
+        else card(description, about, "description", clickLabel = edit, onClick = describe)
         if (projects.isNotEmpty()) button(
             projectTitle, icon = if (project == null) R.drawable.ic_inbox else R.drawable.ic_project,
             iconColor = if (project == null) InboxColor else listColor(project.color), value = project?.name ?: inbox,

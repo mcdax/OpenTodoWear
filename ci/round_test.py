@@ -45,7 +45,7 @@ SCREENS = [
     {"name": "phone unreachable", "signed_out": True, "extras": NO_RELAY, "steps": [["tap_text", "^Sign in on phone$"]],
      "shows": r"^The sign-in service cannot be reached"},
     {"name": "phone code", "signed_out": True, "extras": NO_RELAY,
-     "steps": [["tap_text", "^Sign in on phone$"], ["tap_text", "^Show Wi-Fi code$"]], "shows": r"^Scan with phone$"},
+     "steps": [["tap_text", "^Sign in on phone$"], ["tap_text", "^Sign in over Wi-Fi$"]], "shows": r"^Scan with phone$"},
     {"name": "sign in", "signed_out": True, "steps": [["tap_text", "^Sign in on watch$"]], "shows": r"^Server$"},
     {"name": "start", "steps": [], "shows": r"^Menu$"},
     {"name": "menu", "extras": "--es route menu", "steps": [], "shows": r"^Inbox$"},
@@ -72,9 +72,9 @@ SCREENS = [
      "shows": r"Buy milk"},
     {"name": "settings", "extras": "--es route settings", "steps": [], "shows": r"^Settings$"},
     {"name": "layout", "extras": "--es route settings", "steps": [["tap_text", "^Layout and shortcuts$"]],
-     "shows": r"^Start on Today$"},
+     "shows": r"^Start with Today$"},
     {"name": "behaviour", "extras": "--es route settings", "steps": [["tap_text", "^Times and reminders$"]],
-     "shows": r"^Time to undo$"},
+     "shows": r"^Reminders on the watch$"},
     {"name": "sign out", "extras": "--es route settings", "steps": [["tap_text", "^Sign out$"]], "shows": r"^Sign out\?$"},
 ]
 MARGIN = 0.01        # fraction of the radius

@@ -61,6 +61,16 @@ internal fun Reminder.dueAt(task: Task, zone: ZoneId): Long? {
     return from?.plus((offset ?: 0) * MINUTE_MS)
 }
 
+/** When it goes off next: put off, that is not what the date of the task says. */
+internal fun Reminder.at(task: Task, clock: Clock): Long? = fireAt ?: dueAt(task, clock.zone)
+
+/** Whether its time has passed and it does not come again by itself: it only reminds if the task gets a later date. */
+internal fun Reminder.over(task: Task, clock: Clock): Boolean {
+    if (repeat != null || kind == RELATIVE && task.recurrence != null) return false
+    val at = at(task, clock) ?: return false
+    return at <= clock.now.atZone(clock.zone).toInstant().toEpochMilli()
+}
+
 /** Reminders after the dates of [task] have changed: they go with them, and count as new. */
 internal fun List<Reminder>.follow(task: Task, fields: Set<Field>, zone: ZoneId): List<Reminder> = map {
     val follows = it.kind == RELATIVE && Field.DUE in fields || it.kind == DEADLINE && Field.DEADLINE in fields

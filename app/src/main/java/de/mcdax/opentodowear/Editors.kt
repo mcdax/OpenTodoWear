@@ -23,9 +23,7 @@ import androidx.wear.compose.material3.TimePicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.temporal.TemporalAdjusters
 
 /*
  * Full-screen choices for one field of a task, for a new task and an existing one alike.
@@ -138,7 +136,6 @@ internal fun DateDialog(
         Page(list) {
             title(title)
             if (message != null) note(message, "message", error.takeIf { problem != null }, live = true)
-            if (onSkip != null) button(postpone, icon = R.drawable.ic_next, value = postponeWhy) { onSkip(); onDismiss() }
             val s = input.speak
             if (s == null) button(type, icon = R.drawable.ic_keyboard, value = example) { input.type(example) }
             // One row for both: on a small watch the quick choices should show without scrolling.
@@ -147,13 +144,15 @@ internal fun DateDialog(
             // What is due today already is opened to move it away.
             if (current != today) todayButton()
             button(tomorrow, icon = R.drawable.ic_next) { choose(at(today.plusDays(1))) }
-            button(nextWeek, icon = R.drawable.ic_upcoming) { choose(at(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)))) }
+            nextWeek(today)?.let { button(nextWeek, icon = R.drawable.ic_upcoming) { choose(at(it)) } }
             if (current == today) todayButton()
             if (!deadline) {
                 button(inMinutes, icon = R.drawable.ic_timer) { choose(DateChoice(dueIn(putOff, repo.instant()))) }
                 button(pickTime, icon = R.drawable.ic_timer) { pickingTime = true }
             }
             button(pick, icon = R.drawable.ic_edit) { picking = true }
+            // Away from the quick choices: it is not another date for this one.
+            if (onSkip != null) button(postpone, icon = R.drawable.ic_repeat, value = postponeWhy) { onSkip(); onDismiss() }
             if (current != null) button(none, icon = R.drawable.ic_clear) { choose(DateChoice(null)) }
         }
     }

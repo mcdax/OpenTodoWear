@@ -13,6 +13,7 @@
     <string name="evening">Heute Abend</string>
     <string name="waiting">Wartet</string>
     <string name="favourites">Favoriten</string>
+    <string name="all_lists">Alle Listen</string>
     <string name="projects">Projekte</string>
     <string name="project">Projekt</string>
     <string name="labels">Labels</string>
@@ -29,11 +30,11 @@
     <string name="priority_none">Keine Priorität</string>
     <string name="none">Keine Angabe</string>
     <string name="no_date">Kein Datum</string>
-    <string name="no_date_repeating">Nicht wiederholen, kein Datum</string>
+    <string name="no_date_repeating">Datum und Serie entfernen</string>
     <string name="no_deadline">Keine Deadline</string>
-    <string name="repeats">wiederholt</string>
+    <string name="repeats">wiederkehrend</string>
     <string name="postpone">Termin auslassen</string>
-    <string name="postpone_why">Diesen Termin auslassen</string>
+    <string name="postpone_why">Die Serie bleibt bestehen</string>
     <string name="speak">Sprechen</string>
     <string name="type">Tippen</string>
     <string name="pick_date">Datum wählen</string>
@@ -66,7 +67,6 @@
     <string name="less">Weniger</string>
     <string name="more_of">Mehr</string>
     <string name="background_sync">Im Hintergrund</string>
-    <string name="background_sync_why">Abgleich etwa alle %1$d Minuten</string>
     <string name="sync_now">Jetzt abgleichen</string>
     <string name="syncing">Läuft …</string>
     <string name="up_to_date">Auf aktuellem Stand</string>
@@ -90,7 +90,7 @@
     <string name="code">Code</string>
     <string name="code_why">Code aus der Authenticator-App oder Wiederherstellungscode eingeben</string>
     <string name="error_address">Das ist keine gültige Serveradresse</string>
-    <string name="error_insecure">Dieser Server braucht https</string>
+    <string name="error_insecure">HTTPS erforderlich</string>
     <string name="error_offline">Der Server ist nicht erreichbar</string>
     <string name="error_not_opentodo">Unter dieser Adresse läuft kein OpenTodo</string>
     <string name="error_credentials">E-Mail oder Passwort ist falsch</string>
@@ -98,17 +98,17 @@
     <string name="error_locked">Zu viele Versuche. In ein paar Minuten noch einmal.</string>
     <string name="error_token">Der Server nimmt dieses Token nicht an</string>
     <string name="error_other">Die Anmeldung hat nicht geklappt</string>
-    <string name="phone_scan">Mit Handy scannen</string>
+    <string name="phone_scan">Mit dem Handy scannen</string>
     <string name="phone_wifi">Das Handy muss im selben WLAN sein</string>
     <string name="phone_any_network">Geht in jedem Netz</string>
     <string name="phone_on_wifi">Im selben WLAN</string>
     <string name="phone_over_internet">Über das Internet</string>
     <string name="phone_connecting">Wird verbunden …</string>
     <string name="phone_no_relay">Der Anmeldedienst ist nicht erreichbar.</string>
-    <string name="phone_show_wifi">WLAN-Code zeigen</string>
+    <string name="phone_show_wifi">Per WLAN anmelden</string>
     <string name="phone_trusted">Nur in einem WLAN, dem du vertraust</string>
     <string name="phone_continue">Am Handy weiter</string>
-    <string name="phone_continue_why">Lass das hier offen, bis dein Handy fertig meldet.</string>
+    <string name="phone_continue_why">Lass diese Seite offen, bis die Anmeldung am Handy abgeschlossen ist.</string>
     <string name="phone_new_code">Neuer Code</string>
     <string name="phone_question">Anmelden?</string>
     <string name="phone_question_who">%1$s auf %2$s</string>
@@ -227,10 +227,10 @@
     <string name="open_app">App öffnen</string>
     <string name="menu">Menü</string>
     <string name="display_options">Ansicht und Kurzbefehle</string>
-    <string name="start_today">In Heute starten</string>
+    <string name="start_today">Mit „Heute“ starten</string>
     <string name="show_time">Uhrzeit oben anzeigen</string>
-    <string name="tile_times">Uhrzeit auf der Kachel zeigen</string>
-    <string name="tile_add_today">Kachel legt für heute an</string>
+    <string name="tile_times">Zeiten auf der Kachel</string>
+    <string name="tile_add_today">Kachel: neue Aufgaben für heute</string>
     <string name="shortcut_speech">Diktat vom Zifferblatt</string>
     <string name="reminder_text_only">Erinnerung nicht erkannt</string>
     <string name="tile_overdue">Überfällig</string>
@@ -240,10 +240,11 @@
         <item quantity="other">%d Änderungen warten auf Übertragung</item>
     </plurals>
     <string name="in_minutes">In %1$d Minuten</string>
+    <string name="snooze_minutes">In %1$d Min. erinnern</string>
     <string name="behaviour">Zeiten und Erinnerungen</string>
-    <string name="undo_time">Zeit für Rückgängig</string>
+    <string name="undo_time">Rückgängig für</string>
     <string name="put_off_by">Verschieben um</string>
-    <string name="sync_every">Abgleichen alle</string>
+    <string name="sync_every">Abgleichintervall</string>
     <string name="title_in_notification">Aufgabennamen in Benachrichtigungen</string>
     <string name="n_seconds">%1$d Sekunden</string>
     <string name="n_minutes">%1$d Minuten</string>
@@ -251,7 +252,7 @@
     <string name="reminders">Erinnerungen</string>
     <string name="add_reminder">Neue Erinnerung</string>
     <string name="change_reminder">Erinnerung ändern</string>
-    <string name="reminder_at_time">Zur Uhrzeit</string>
+    <string name="reminder_at_time">Zum Termin</string>
     <string name="reminder_on_day">Am selben Tag</string>
     <string name="reminder_before">%1$s vorher</string>
     <string name="reminder_after">%1$s danach</string>
@@ -262,6 +263,7 @@
     <string name="reminder_place">An einem Ort</string>
     <string name="reminder_place_why">Daran erinnert nur dein Handy</string>
     <string name="reminder_passed">Dieser Zeitpunkt ist schon vorbei</string>
+    <string name="reminder_over">schon vorbei</string>
     <string name="reminders_on_watch">Erinnerungen auf der Uhr</string>
     <string name="reminders_off">Erinnerungen sind auf dieser Uhr ausgeschaltet</string>
     <string name="allow_notifications">Benachrichtigungen erlauben</string>
