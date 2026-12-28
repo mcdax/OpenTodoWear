@@ -222,6 +222,15 @@ def phone_sign_in():
         raise RuntimeError(f"{before} tokens before, now: {watch_tokens(api)}")
 
 
+def chip():
+    """"Add task" above a list is a chip in the middle: unlike an entry of the list, whose text starts at the left."""
+    x1, _, x2, _ = shown("^Add task$")
+    middle = (x1 + x2) / 2 / size()[0]
+    # The text is a little right of the middle, since the icon in front of it belongs to the chip.
+    if not 0.5 <= middle <= 0.62:
+        raise RuntimeError(f"\"Add task\" is centred at {middle:.2f} of the width")
+
+
 @step
 def menu():
     """The app starts with today's tasks; the menu is one tap away and leads to every list."""
@@ -231,12 +240,15 @@ def menu():
     shown("^Inbox$")
     all_on_page("Inbox", "Today", "Upcoming", "Projects", "Labels", "Filters", "Settings")
     open_app("--es route menu")
-    # An entry like the others: its text starts where theirs does.
-    add, inbox = shown("^Add task$"), shown("^Inbox$")
-    if abs(add[0] - inbox[0]) > size()[0] * 0.06:
-        raise RuntimeError(f"\"Add task\" at {add} is not in line with \"Inbox\" at {inbox}")
+    chip()
+    inbox = shown("^Inbox$")
+    if inbox[1] < shown("^Add task$")[3]:
+        raise RuntimeError("\"Add task\" is not above the lists")
     tap("^Filters$")
     shown("^Errands$")
+    for ref in "UPCOMING", "INBOX":
+        open_app(f"--es list {ref}")
+        chip()
 
 
 @step

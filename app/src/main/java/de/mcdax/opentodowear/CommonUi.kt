@@ -54,6 +54,7 @@ import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonColors
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
@@ -133,6 +134,20 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
                 color = color ?: MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+
+    /** What can be done with the list below: narrow, so that it does not look like one of its entries. [top]: the first entry of the page, which may sit higher. */
+    fun chip(label: String, @DrawableRes icon: Int, top: Boolean = false, onClick: () -> Unit) {
+        val content: @Composable (Modifier) -> Unit = { modifier ->
+            Box(modifier, contentAlignment = Alignment.Center) {
+                CompactButton(
+                    onClick = onClick,
+                    shape = cardShape(),
+                    icon = { Icon(iconPainter(icon), contentDescription = null, Modifier.size(ButtonDefaults.ExtraSmallIconSize)) },
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        if (top) head(content) else entry("chip") { modifier, transformation -> content(modifier.fading(transformation)) }
     }
 
     /** Two ways to do the same thing, side by side; lower than other buttons, for it stands above what the page is about. */

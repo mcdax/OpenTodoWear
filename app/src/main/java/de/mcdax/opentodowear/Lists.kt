@@ -133,8 +133,6 @@ internal fun HomeScreen(
     val important = ListRef(ListKind.IMPORTANT)
     val upcoming = ListRef(ListKind.UPCOMING)
     val add = stringResource(R.string.add_task)
-    val accent = MaterialTheme.colorScheme.tertiary
-    val name = stringResource(R.string.app_name)
     val favouritesTitle = stringResource(R.string.favourites)
     val all = stringResource(R.string.all_lists)
     val projects = stringResource(R.string.projects)
@@ -155,9 +153,8 @@ internal fun HomeScreen(
     val signedOut = state.problem == Problem.SIGNED_OUT
     val halted = state.halted
     // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
-    LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 2 }) list.animateScrollToItem(0) }
+    LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
     Page(list) {
-        title(name)
         if (signedOut) {
             button(signIn, icon = R.drawable.ic_logout, value = signInWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onSignIn)
         } else if (state.encryptionOff) {
@@ -165,7 +162,7 @@ internal fun HomeScreen(
         } else if (state.locked) {
             button(unlock, icon = R.drawable.ic_lock, value = lockedWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onUnlock)
         }
-        button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
+        chip(add, R.drawable.ic_add, top = true, onClick = onAdd)
         if (timer) focusEntry(focus, focusPrefs, onFocus)
         // Locked, there is nothing to list.
         if (!state.locked) {
@@ -285,11 +282,10 @@ internal fun ListScreen(
     }
     val add = stringResource(R.string.add_task)
     val menu = stringResource(R.string.menu)
-    val accent = MaterialTheme.colorScheme.tertiary
     Page(list) {
         title(texts.title(ref, data))
         if (onMenu != null) pair("shortcuts", Action(add, R.drawable.ic_add, onAdd), Action(menu, R.drawable.ic_menu, onMenu))
-        else button(add, key = "add", icon = R.drawable.ic_add, iconColor = accent, onClick = onAdd)
+        else chip(add, R.drawable.ic_add, onClick = onAdd)
         if (start && timer) focusEntry(focus, focusPrefs, onFocus)
         if (status != null) note(status, "status")
         if (rows.isEmpty()) note(empty, "empty")
