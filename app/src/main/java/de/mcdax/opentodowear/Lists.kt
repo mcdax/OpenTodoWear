@@ -110,6 +110,20 @@ private fun PageScope.listEntry(ref: ListRef, data: Snapshot, clock: Clock, text
     ) { open(ref) }
 }
 
+/**
+ * When the session appears on a page that is already open, once the data is read or because it was started elsewhere: the
+ * list would keep the entries in the middle in place and push those at the top out of sight. Not for someone further down.
+ */
+@Composable
+private fun StayAtTop(list: TransformingLazyColumnState, session: Boolean) {
+    var before by remember { mutableStateOf(session) }
+    LaunchedEffect(session) {
+        val appeared = session && !before
+        before = session
+        if (appeared && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0)
+    }
+}
+
 enum class Browse { PROJECTS, LABELS, FILTERS }
 
 /** Start: add a task, the fixed lists, the favourites, and the way to projects, labels and filters. */
@@ -154,6 +168,7 @@ internal fun HomeScreen(
     val halted = state.halted
     // Comes above what was at the top, where the list would leave it out of sight. Not for someone further down.
     LaunchedEffect(signedOut, halted) { if ((signedOut || halted) && list.layoutInfo.visibleItems.any { it.index <= 1 }) list.animateScrollToItem(0) }
+    StayAtTop(list, timer)
     Page(list) {
         if (signedOut) {
             button(signIn, icon = R.drawable.ic_logout, value = signInWhy, colors = { ButtonDefaults.buttonColors() }, onClick = onSignIn)
@@ -247,6 +262,7 @@ internal fun ListScreen(
     val focus = rememberFocus(repo, state)
     val timer by remember { derivedStateOf { focus.value.onHome() } }
     val focusPrefs = remember(data.prefs) { FocusPrefs(data.prefs.focus) }
+    StayAtTop(list, start && timer)
     if (ref.kind == ListKind.VIEW) {
         DisposableEffect(ref.id) {
             repo.openView = ref.id

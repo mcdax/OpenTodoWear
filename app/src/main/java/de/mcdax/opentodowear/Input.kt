@@ -5,7 +5,11 @@ import android.app.RemoteInput
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.speech.RecognizerIntent
+import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -33,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +56,9 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.input.RemoteInputIntentHelper
 import androidx.wear.input.wearableExtender
 import java.util.Locale
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val KEY = "text"
 
@@ -129,6 +138,7 @@ internal fun TextDialog(
     Dialog(visible = visible, onDismissRequest = onDismiss) {
         var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
         val focus = remember { FocusRequester() }
+        val view = LocalView.current
         val valid = !required || field.text.isNotBlank()
         fun save() {
             if (!valid) return
@@ -156,6 +166,30 @@ internal fun TextDialog(
             )
             CompactButton(onClick = ::save, enabled = valid, shape = cardShape()) { Text(stringResource(R.string.ok)) }
         }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+        LaunchedEffect(Unit) {
+            view.awaitKeyboardControl()
+            focus.requestFocus()
+        }
+    }
+}
+
+/**
+ * Android 11 remembers a keyboard that was asked for before the window may control it, and shows it once more after
+ * Back has closed it. So wait until the window has that control; the time limit is for a watch that never reports it.
+ */
+private suspend fun View.awaitKeyboardControl() {
+    if (Build.VERSION.SDK_INT != Build.VERSION_CODES.R) return
+    val insets = windowInsetsController ?: return
+    withTimeoutOrNull(1_000) {
+        suspendCancellableCoroutine { waiting ->
+            val listener = object : WindowInsetsController.OnControllableInsetsChangedListener {
+                override fun onControllableInsetsChanged(controller: WindowInsetsController, typeMask: Int) {
+                    if ((typeMask and WindowInsets.Type.ime()) == 0 || !waiting.isActive) return
+                    waiting.resume(Unit)
+                }
+            }
+            waiting.invokeOnCancellation { insets.removeOnControllableInsetsChangedListener(listener) }
+            insets.addOnControllableInsetsChangedListener(listener)
+        }
     }
 }

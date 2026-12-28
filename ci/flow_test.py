@@ -23,12 +23,13 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import screens  # noqa: E402
-from screens import PKG, sh, start_app, tap_text, wait_for  # noqa: E402
+from screens import PKG, sh, start_app, tap_text  # noqa: E402
 from seed_server import EMAIL, PASSWORD, Api  # noqa: E402
 
 SERIAL, APK, SERVER, RELAY = sys.argv[1:5]
 ONLY = set(filter(None, sys.argv[5].split(","))) if len(sys.argv) > 5 else set()
 STEPS = []
+in_vain = None  # the screen when something was last waited for in vain
 UNDO_SECONDS = 7  # UNDO_MS in Repository.kt: a task ticked off is sent only after this
 
 api = Api(SERVER)
@@ -37,6 +38,16 @@ api = Api(SERVER)
 def step(f):
     STEPS.append(f)
     return f
+
+
+def wait_for(what, check, timeout=60):
+    """As in screens.py, and keeps a picture of what is on screen when the time is up."""
+    global in_vain
+    try:
+        return screens.wait_for(what, check, timeout)
+    except RuntimeError:
+        in_vain = screens.screencap()
+        raise
 
 
 def shown(pattern, timeout=15):
@@ -351,12 +362,14 @@ def keyboard_open():
 
 
 def close_keyboard():
-    """The keyboard of Android 11 sometimes misses the key while it still works on what was typed."""
-    until = time.time() + 20
-    while keyboard_open():
-        if time.time() > until:
-            raise RuntimeError("the keyboard does not go away")
-        sh("input keyevent BACK; sleep 3")
+    """One press has to do: Android 11 used to open the keyboard again by itself, see awaitKeyboardControl in Input.kt."""
+    if not keyboard_open():
+        return
+    sh("input keyevent BACK")
+    wait_for("the keyboard to go", lambda: not keyboard_open(), 10)
+    time.sleep(3)
+    if keyboard_open():
+        raise RuntimeError("the keyboard has come back")
 
 
 def field():
@@ -444,7 +457,7 @@ def rewrite(pattern, text):
 
 
 def answer(prompt, text):
-    """Types [text] where the app asks for it: on the watch's own screen, or in the app where there is none."""
+    """Types [text] where "Repeat" of the date page asks for it: on the watch's own screen, or in the app where there is none."""
     # Android 11 calls it mResumedActivity.
     front = lambda: "WearRemoteInputActivity" in sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true")
     try:
@@ -463,6 +476,12 @@ def answer(prompt, text):
             except RuntimeError:
                 if attempt == 2:
                     raise
+        # The key that got lost may arrive together with the second one and close the page of the app too.
+        try:
+            wait_for("the page of the app", lambda: screens.node_bounds("^Repeat$"), 10)
+        except RuntimeError:
+            tap("^Date & time$")
+            shown("^Speak$|^Type$")
         # That button is at the top of the page, and `tap` only looks further down.
         for _ in range(4):
             sh(f"input swipe {width // 2} {int(height * 0.35)} {width // 2} {int(height * 0.8)} 150; sleep 0.5")
@@ -730,9 +749,12 @@ def delete_task():
 @step
 def focus_timer():
     """A focus session started on the watch is the account's, so the other apps show it too; stopping it logs the time."""
+    def runs():
+        return [op["value"] for op in changes() if (op["entity"], op["field"]) == ("user_prefs", "focus_run") and op["value"]]
+
     def phase():
-        runs = [json.loads(op["value"] or "{}") for op in changes() if (op["entity"], op["field"]) == ("user_prefs", "focus_run")]
-        return bool(runs) and runs[-1].get("taskId") == task and runs[-1]["phase"]
+        run = json.loads((runs() or ["{}"])[-1])
+        return run.get("taskId") == task and run["phase"]
 
     def changes():
         ops, cursor = [], 0
@@ -768,6 +790,22 @@ def focus_timer():
     wait_for("the end of the session on the server", lambda: phase() == "done", 30)
     if api.call("GET", "/time-entries/running")["entry"]:
         raise RuntimeError("the time is still running")
+    # Started elsewhere, it appears on a start page that is already open. What is at the top of that page stays in sight.
+    running, over = next(run for run in reversed(runs()) if json.loads(run)["phase"] == "work"), runs()[-1]
+    try:
+        for extras, first in (("", "^Today$"), ("--es route menu", "^Add task$")):
+            write("user_prefs", "me", focus_run=None)
+            open_app(extras)
+            shown(first)
+            wait_for("the page without a session", lambda: not screens.node_bounds("^Focus"), 30)
+            before = shown(first)
+            write("user_prefs", "me", focus_run=running)
+            sh("input keyevent HOME; sleep 2")
+            start_app("")  # looks for news, with the page still open
+            shown("^Focus", 30)
+            wait_for(f"{first!r} where it was", lambda: screens.node_bounds(first) == before, 15)
+    finally:
+        write("user_prefs", "me", focus_run=over)
 
 
 @step
@@ -1148,18 +1186,21 @@ def crashed():
 
 
 def main():
+    global in_vain
     screens.SERIAL = SERIAL
     api.call("POST", "/auth/login", {"email": EMAIL, "password": PASSWORD})
     chosen = [s for s in STEPS if not ONLY or s.__name__ in ONLY]
     if ONLY - {s.__name__ for s in STEPS}:
         sys.exit(f"unknown steps; known: {', '.join(s.__name__ for s in STEPS)}")
     screens.prepare(APK)
+    sh("logcat -G 16M || true")  # else only the last steps are in it at the end
     sh("logcat -b crash -c")
     if ONLY and "phone_sign_in" not in ONLY:
         screens.sign_in(SERVER)
     failed = 0
     for f in chosen:
         start = time.monotonic()
+        in_vain = None
         try:
             f()
             if trace := crashed():
@@ -1170,8 +1211,11 @@ def main():
             failed += 1
             front = sh("dumpsys activity activities | grep -m1 ResumedActivity || true").strip()
             print(f"FAIL {f.__name__} ({time.monotonic() - start:.0f} s): {e}\n     in front: {front}", flush=True)
-            with open(f"flow-fail-{f.__name__}.png", "wb") as image:
-                image.write(screens.screencap())
+            # Now, and when something was last waited for in vain: a step tidies up before it gets here.
+            for name, picture in ((f.__name__, screens.screencap()), (f"{f.__name__}-waited", in_vain)):
+                if picture:
+                    with open(f"flow-fail-{name}.png", "wb") as image:
+                        image.write(picture)
             if f is phone_sign_in:  # the others need an account
                 screens.sign_in(SERVER)
     print(f"\n{len(chosen) - failed} passed, {failed} failed")
