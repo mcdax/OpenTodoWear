@@ -55,7 +55,7 @@ SCREENS = [
     {"name": "project", "extras": "--es list PROJECT --es id {project:Lisbon trip}", "steps": [], "shows": r"^Lisbon trip$"},
     {"name": "filters", "extras": "--es route browse/FILTERS", "steps": [], "shows": r"^Filters$"},
     {"name": "task", "extras": TASK, "steps": [], "shows": r"^Finish the slides"},
-    {"name": "date", "extras": TASK, "steps": [["tap_text", "^Date$"]], "shows": r"^Speak$"},
+    {"name": "date", "extras": TASK, "steps": [["tap_text", "^Date & time$"]], "shows": r"^Speak$"},
     {"name": "priority", "extras": TASK, "steps": [["tap_text", "^Priority$"]], "shows": r"^Priority 1$"},
     {"name": "reminders", "extras": TASK, "steps": [["tap_text", "^Reminders$"]], "shows": r"^Fixed time$"},
     {"name": "reminder choices", "extras": "--es task {task:Team lunch}", "steps": [["tap_text", "^Reminders$"], ["tap_text", "^Add reminder$"]],

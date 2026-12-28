@@ -174,7 +174,7 @@
       "name": "date",
       "group": "task",
       "steps": [
-        ["tap_text", "^Date$"]
+        ["tap_text", "^Date & time$"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}",
       "expect": "^Speak$|^Type$"
@@ -183,7 +183,7 @@
       "name": "date scrolled",
       "group": "task",
       "steps": [
-        ["tap_text", "^Date$"],
+        ["tap_text", "^Date & time$"],
         ["swipe", 0.5, 0.8, 0.5, 0.35, 1500],
         ["swipe", 0.5, 0.8, 0.5, 0.35, 1500]
       ],
@@ -194,7 +194,7 @@
       "name": "time",
       "group": "task",
       "steps": [
-        ["tap_text", "^Date$"],
+        ["tap_text", "^Date & time$"],
         ["tap_text", "^Pick time$"]
       ],
       "extras": "--es task {task:Finish the slides for Monday's review}"

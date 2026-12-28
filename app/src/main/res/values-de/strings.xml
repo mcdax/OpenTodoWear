@@ -21,7 +21,7 @@
     <string name="filters">Filter</string>
     <string name="settings">Einstellungen</string>
     <string name="name">Name</string>
-    <string name="date">Datum</string>
+    <string name="date">Zeitpunkt</string>
     <string name="deadline">Deadline</string>
     <string name="priority">Priorität</string>
     <string name="description">Beschreibung</string>
@@ -29,8 +29,8 @@
     <string name="priority_n">Priorität %1$d</string>
     <string name="priority_none">Keine Priorität</string>
     <string name="none">Keine Angabe</string>
-    <string name="no_date">Kein Datum</string>
-    <string name="no_date_repeating">Datum und Serie entfernen</string>
+    <string name="no_date">Kein Zeitpunkt</string>
+    <string name="no_date_repeating">Zeitpunkt und Serie entfernen</string>
     <string name="no_deadline">Keine Deadline</string>
     <string name="repeats">wiederkehrend</string>
     <string name="postpone">Termin auslassen</string>

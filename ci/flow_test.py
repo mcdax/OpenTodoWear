@@ -287,7 +287,7 @@ def change_task():
     tap("^Compare phone plans$")
     tap("^Priority$")
     tap("^Priority 2$")
-    tap("^Date$")
+    tap("^Date & time$")
     tap("^Tomorrow$")
     on_server("Compare phone plans", lambda t: t["priority"] == 2 and (t.get("due") or {}).get("date") == today(1))
     shown("^Priority 2$")  # the open page follows the change
@@ -341,7 +341,7 @@ def edit_task():
     api.call("POST", "/tasks", {"title": "Clean bike"})
     open_app("--es list INBOX")
     tap("^Clean bike$")
-    shown("^Date$")
+    shown("^Date & time$")
     tap("^Clean bike$")
     rewrite("^Name$", "Repair the bike")
     on_server("Repair the bike", lambda t: True)
@@ -395,7 +395,7 @@ def edit_reminders():
     tap("^Delete$")
     confirm(r"^Delete reminder\?$")
     wait()
-    shown("^Date$")
+    shown("^Date & time$")
     sh(f"pm revoke {PKG} android.permission.POST_NOTIFICATIONS")
     try:
         open_app(f"--es task {task}")
@@ -503,7 +503,7 @@ def in_thirty_minutes():
     api.call("POST", "/tasks", {"title": "Call the garage"})
     open_app("--es list INBOX")
     tap("^Call the garage$")
-    tap("^Date$")
+    tap("^Date & time$")
     put_off("Call the garage", 30)
 
 
@@ -541,9 +541,9 @@ def delete_task():
     for undo in (True, False):
         open_app("--es list INBOX")
         tap("^Old note$")
-        shown("^Date$")
+        shown("^Date & time$")
         if undo:
-            all_on_page("Complete", "Date", "Reminders", "Deadline", "Priority", "Comments", "Start timer", "Description",
+            all_on_page("Complete", "Date & time", "Reminders", "Deadline", "Priority", "Comments", "Start timer", "Description",
                         "Project", "Labels", "Add sub-task", "Delete")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
@@ -668,7 +668,7 @@ def behaviour_options():
         api.call("POST", "/tasks", {"title": "Call the bank"})
         open_app("--es list INBOX")
         tap("^Call the bank$")
-        tap("^Date$")
+        tap("^Date & time$")
         shown("^Speak$|^Type$")
         put_off("Call the bank", 60)
     finally:
@@ -841,7 +841,7 @@ def encrypted_account():
         raise RuntimeError(f"readable on the server: {titles()}")
     open_app("--es list UPCOMING")
     tap("^Buy flowers$")
-    shown("^Date$")
+    shown("^Date & time$")
     # A new name, description and comment are sealed as well, and readable on the watch.
     before = vault.call("GET", "/tasks")["tasks"]
     tap("^Buy flowers$")
