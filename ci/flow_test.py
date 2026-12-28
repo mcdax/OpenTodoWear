@@ -368,7 +368,7 @@ def time_and_repeat():
 
 @step
 def edit_task():
-    """Name, description, project and labels of a task that is already there."""
+    """Name, project, labels and description of a task that is already there."""
     api.call("POST", "/tasks", {"title": "Clean bike"})
     open_app("--es list INBOX")
     tap("^Clean bike$")
@@ -376,9 +376,6 @@ def edit_task():
     tap("^Clean bike$")
     rewrite("^Name$", "Repair the bike")
     on_server("Repair the bike", lambda t: True)
-    tap("^Description$")
-    rewrite("^Description$", "Front brake")
-    on_server("Repair the bike", lambda t: t.get("description") == "Front brake")
     tap("^Project$")
     tap("^Home$")
     projects = {p["id"]: p["name"] for p in api.call("GET", "/projects")["projects"]}
@@ -397,6 +394,9 @@ def edit_task():
     time.sleep(5)
     if len(tasks()["Repair the bike"]["labels"]) != 2:
         raise RuntimeError("going back has changed the labels")
+    tap("^Description$")
+    rewrite("^Description$", "Front brake")
+    on_server("Repair the bike", lambda t: t.get("description") == "Front brake")
 
 
 @step
@@ -436,7 +436,7 @@ def edit_reminders():
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     open_app(f"--es task {task}")
     tap("^Reminders$")
-    shown("^30 min before$")
+    shown("^At the time$")
     if screens.node_bounds("^Allow notifications$"):
         raise RuntimeError("asks for what it has")
 
@@ -514,7 +514,7 @@ def comments():
     tap("^Comments$")
     shown("^The old one ends in March$")
     # Without speech recognition there is only one button.
-    tap("^Type$|^Add comment$")
+    tap("^Comment: Type$|^Add comment$")
     rewrite("^Add comment$", "Ask Kim")
     wait("The old one ends in March", "Ask Kim")
     tap("^Ask Kim$")
@@ -890,7 +890,7 @@ def encrypted_account():
     open_app(f"--es task {task}")
     shown("^Buy tulips$")
     tap("^Comments$")
-    tap("^Type$|^Add comment$")
+    tap("^Comment: Type$|^Add comment$")
     rewrite("^Add comment$", "From the market")
     shown("^From the market$")
     comments = wait_for("the comment on the server", lambda: vault.call("GET", f"/tasks/{task}/comments")["comments"], 30)

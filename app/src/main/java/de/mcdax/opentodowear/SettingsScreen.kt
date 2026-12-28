@@ -72,7 +72,7 @@ internal fun SettingsScreen(session: Session, repo: Repository, state: AppState,
         if (settings.backgroundSync) button(interval, value = intervalText) { pick = Pick.SYNC }
         button(syncNow, icon = R.drawable.ic_sync, value = syncState, enabled = !state.syncing) { repo.launch { repo.sync(full = true) } }
         button(signOut, icon = R.drawable.ic_logout, value = account?.email, colors = { dangerColors() }) { choice = Choice.SIGN_OUT }
-        note(listOfNotNull(account?.server?.host, "OpenTodoWear ${BuildConfig.VERSION_NAME}").joinToString("\n"), "about")
+        note(listOfNotNull(account?.server?.host, "OpenTodo Wear ${BuildConfig.VERSION_NAME}").joinToString("\n"), "about")
     }
 
     Dialog(visible = choice == Choice.DISPLAY, onDismissRequest = { choice = null }) {
