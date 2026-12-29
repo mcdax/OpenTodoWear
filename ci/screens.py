@@ -320,7 +320,7 @@ def prepare(apk):
     # Languages per app exist since Android 13; the older images are in English anyway.
     if int(sh("getprop ro.build.version.sdk")) >= 33:
         sh(f"cmd locale set-app-locales {PKG} --locales en-US")
-        # Else the system asks for it above the lists as soon as the account has a reminder.
+        # Else the app offers to allow it, above the lists.
         sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     allow_exact_alarms()
     # Keep the display fully on: otherwise it dims after a few seconds and the screenshots come out grey,

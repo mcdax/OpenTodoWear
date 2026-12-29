@@ -155,6 +155,8 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     val state by current
     val wanted by open.collectAsState()
     val settings by session.settings.flow.collectAsState()
+    // Whoever opens the app from a tile or a notification is after something else.
+    val calledFor = remember { wanted != null }
     LaunchedEffect(wanted, state.loaded) {
         val asked = wanted ?: return@LaunchedEffect
         // Only then it is known whether the account is locked.
@@ -169,18 +171,12 @@ private fun SignedIn(session: Session, repo: Repository, open: MutableStateFlow<
     LaunchedEffect(state.halted) {
         if (state.halted && nav.currentDestination?.route?.let(Routes::showsTask) == true) nav.popBackStack(Routes.HOME, inclusive = false)
     }
-    // Reminders set elsewhere would otherwise go by unnoticed. Asked once; later only when one is set on the watch.
-    val permission = rememberReminderPermission(repo)
-    val reminds = settings.reminders && state.data.reminders.any { !it.atPlace }
-    LaunchedEffect(reminds) {
-        if (!reminds || session.settings.askedToNotify) return@LaunchedEffect
-        session.settings.askedToNotify = true
-        permission.ask()
-    }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalUndoRoom provides if (state.undo != null) 40.dp else 0.dp) { AppNav(nav, session, repo, current) }
         UndoBar(state.undo, Modifier.align(Alignment.BottomCenter)) { undo -> repo.launch { repo.undo(undo.opIds.last()) } }
     }
+    // The first sync tells whether the account is locked; without the passphrase there is nothing to remind of.
+    AllowScreen(repo, session.settings, ready = !calledFor && state.data.syncedAt != 0L && !state.halted && state.problem != Problem.SIGNED_OUT)
     val refused = state.refused
     val shown = remember(refused != null) { refused }
     AlertDialog(

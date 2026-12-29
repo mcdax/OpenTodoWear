@@ -48,6 +48,7 @@ never reach another one.
 | | `HabitsScreen.kt` | The habits of today, and one habit. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |
 | | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt`, `LookScreen.kt` | Signing in and unlocking on the watch or the phone, settings, appearance. |
+| | `AllowScreen.kt` | The offer to allow notifications and exact alarms, once after signing in. |
 | | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Look.kt`, `Theme.kt`, `AppIcon.kt` | Shared pieces: list frame, voice and keyboard input, dates as text; what can be chosen about the appearance and the colours, type and shapes that follow from it; the icon in the launcher. |
 | Outside the app | `Tiles.kt`, `Complications.kt`, `Surfaces.kt` | Tiles and complications from stored data, and refreshing them. |
 | | `ReminderAlarm.kt` | The alarm for the next reminder, its notification and the buttons on it. |

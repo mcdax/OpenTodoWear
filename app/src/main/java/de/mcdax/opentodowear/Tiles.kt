@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ActionBuilders
+import androidx.wear.protolayout.ColorBuilders.ColorProp
 import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
 import androidx.wear.protolayout.DimensionBuilders.ContainerDimension
 import androidx.wear.protolayout.DimensionBuilders.dp
@@ -14,6 +15,10 @@ import androidx.wear.protolayout.DimensionBuilders.weight
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
+import androidx.wear.protolayout.ModifiersBuilders.ElementMetadata
+import androidx.wear.protolayout.ModifiersBuilders.Modifiers
+import androidx.wear.protolayout.ModifiersBuilders.Padding
+import androidx.wear.protolayout.ModifiersBuilders.SEMANTICS_ROLE_BUTTON
 import androidx.wear.protolayout.ResourceBuilders.AndroidImageResourceByResId
 import androidx.wear.protolayout.ResourceBuilders.ImageResource
 import androidx.wear.protolayout.ResourceBuilders.Resources
@@ -35,6 +40,8 @@ import androidx.wear.protolayout.modifiers.background
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.clip
 import androidx.wear.protolayout.modifiers.contentDescription
+import androidx.wear.protolayout.modifiers.padding
+import androidx.wear.protolayout.modifiers.semanticsRole
 import androidx.wear.protolayout.modifiers.toProtoLayoutModifiers
 import androidx.wear.protolayout.types.LayoutColor
 import androidx.wear.protolayout.types.argb
@@ -54,12 +61,16 @@ import kotlinx.coroutines.launch
 private const val FRESH_MS = 30 * 60_000L
 
 /** Raise it whenever [images] changes, otherwise the watch keeps the old ones. */
-private const val IMAGES_VERSION = "4"
+private const val IMAGES_VERSION = "5"
 private const val ADD_ICON = "add"
 private const val UNDO_ICON = "undo"
 private const val CIRCLE = "circle"
 private const val CHECK = "check"
-private val images = mapOf(ADD_ICON to R.drawable.ic_add, UNDO_ICON to R.drawable.ic_undo, CIRCLE to R.drawable.ic_circle, CHECK to R.drawable.ic_check)
+private const val EDGE = "edge"
+private val images = mapOf(
+    ADD_ICON to R.drawable.ic_add, UNDO_ICON to R.drawable.ic_undo, CIRCLE to R.drawable.ic_circle, CHECK to R.drawable.ic_check,
+    EDGE to R.drawable.tile_edge_button,
+)
 
 /** Screens lower than this get the low layouts. */
 private const val SMALL_DP = 210
@@ -68,6 +79,10 @@ private const val BAR_DP = 6f
 /** What a finger needs, and the ring to be seen in it. */
 private const val CIRCLE_DP = 48f
 private const val RING_DP = 22f
+
+/** The button at the lower edge and the space below it. */
+private const val EDGE_DP = 46f
+private const val EDGE_MARGIN_DP = 3f
 
 /**
  * How large a ring is on a screen of [screenDp]; [half] if it shares the row with something else. Tile renderers
@@ -80,6 +95,12 @@ internal fun share(value: Int, goal: Int) = if (goal <= 0) 1f else (value.toFloa
 
 /** How much of a ring is filled. Below 1.403 a full one would be drawn empty, as only what is left after whole rounds counts. */
 internal fun ringShare(value: Int, goal: Int) = share(value, goal).coerceAtMost(0.9999f)
+
+/** Whether the renderer draws the button at the lower edge along the curve; before 1.303 (Wear OS 5 and older) it is a pill. */
+internal fun drawsEdge(renderer: VersionInfo) = renderer.major > 1 || renderer.major == 1 && renderer.minor >= 303
+
+/** How wide that button is, as in the library. */
+internal fun edgeWidth(screenDp: Int) = screenDp * if (screenDp >= 225) 0.48f else 0.52f
 
 /**
  * How many tasks the tile lists: no more than can each be hit with a finger, and one less where a large font would cut
@@ -99,11 +120,7 @@ abstract class WristTile : TileService() {
         if (progress.leftToday == 0) getString(R.string.all_done) else resources.getQuantityString(R.plurals.left_today, progress.leftToday, progress.leftToday)
 
     /** The button at the lower edge; null leaves its room to the tile. */
-    internal open fun MaterialScope.edge(settings: Settings): LayoutElement? = iconEdgeButton(
-        onClick = open(ListKind.TODAY.takeIf { settings.tileAddToday }, add = true),
-        modifier = LayoutModifier.contentDescription(getString(R.string.add_task)),
-        iconContent = { icon(ADD_ICON) },
-    )
+    internal open fun MaterialScope.edge(settings: Settings): LayoutElement? = iconButton(ADD_ICON, getString(R.string.add_task), open(ListKind.TODAY.takeIf { settings.tileAddToday }, add = true))
 
     /** Where the tile leads to. */
     internal open fun target(): Clickable = open(ListKind.TODAY)
@@ -161,11 +178,8 @@ abstract class WristTile : TileService() {
             else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock)
             else if (data.syncedAt == 0L) closed(R.string.loading, R.string.open_app)
             else {
-                val bottom = if (undo == null) edge(settings) else iconEdgeButton(
-                    onClick = tap(TasksTile.undoId(undo.opIds.last())),
-                    modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
-                    iconContent = { icon(UNDO_ICON) },
-                )
+                val bottom = if (undo == null) edge(settings)
+                else iconButton(UNDO_ICON, getString(R.string.undo_task, undo.title), tap(TasksTile.undoId(undo.opIds.last())))
                 primaryLayout(
                     titleSlot = { text(title(data, progress, clock).layoutString, maxLines = 1) },
                     mainSlot = { main(data, progress, clock, settings) },
@@ -182,8 +196,43 @@ abstract class WristTile : TileService() {
     private fun MaterialScope.closed(why: Int, what: Int) = primaryLayout(
         titleSlot = { text(getString(R.string.app_name).layoutString) },
         mainSlot = { text(getString(why).layoutString, typography = Typography.BODY_LARGE, color = colorScheme.onSurface, maxLines = 4) },
-        bottomSlot = { textEdgeButton(onClick = open()) { text(getString(what).layoutString) } },
+        bottomSlot = { textButton(getString(what), open()) },
     )
+
+    private fun MaterialScope.iconButton(image: String, description: String, onClick: Clickable): LayoutElement {
+        val modifier = LayoutModifier.contentDescription(description)
+        return if (drawsEdge(deviceConfiguration.rendererSchemaVersion)) iconEdgeButton(onClick, modifier, iconContent = { icon(image) })
+        else drawnEdge(onClick, modifier, icon(image, width = dp(24f), height = dp(24f), tintColor = colorScheme.onPrimary), LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+    }
+
+    private fun MaterialScope.textButton(label: String, onClick: Clickable): LayoutElement {
+        if (drawsEdge(deviceConfiguration.rendererSchemaVersion)) return textEdgeButton(onClick) { text(label.layoutString) }
+        // At the top, where the shape is still wide.
+        val text = LayoutElementBuilders.Box.Builder()
+            .setModifiers(LayoutModifier.padding(padding(start = 8f, top = 12f, end = 8f)).toProtoLayoutModifiers())
+            .addContent(text(label.layoutString, typography = Typography.LABEL_MEDIUM, color = colorScheme.onPrimary, scalable = false))
+        return drawnEdge(onClick, LayoutModifier, text.build(), LayoutElementBuilders.VERTICAL_ALIGN_TOP)
+    }
+
+    /**
+     * The library's edge button for renderers on which that is a pill. They cannot clip to its shape, so here it is an
+     * image. Sizes and margins are the library's.
+     */
+    private fun MaterialScope.drawnEdge(onClick: Clickable, modifier: LayoutModifier, content: LayoutElement, align: Int): LayoutElement {
+        val width = dp(edgeWidth(deviceConfiguration.screenWidthDp))
+        val shape = LayoutElementBuilders.Image.Builder().setResourceId(EDGE).setWidth(width).setHeight(dp(EDGE_DP))
+            .setContentScaleMode(LayoutElementBuilders.CONTENT_SCALE_MODE_FILL_BOUNDS)
+            .setColorFilter(LayoutElementBuilders.ColorFilter.Builder().setTint(ColorProp.Builder(colorScheme.primary.staticArgb).build()).build())
+        val button = LayoutElementBuilders.Box.Builder().setWidth(width).setHeight(dp(EDGE_DP)).setVerticalAlignment(align)
+            .setModifiers((LayoutModifier.semanticsRole(SEMANTICS_ROLE_BUTTON) then modifier).clickable(onClick).toProtoLayoutModifiers())
+            .addContent(shape.build()).addContent(content)
+        // The tag is how primaryLayout knows an edge button, which it gives the room down to the edge.
+        val room = Modifiers.Builder().setMetadata(ElementMetadata.Builder().setTagData("EB".toByteArray()).build())
+            .setPadding(Padding.Builder().setBottom(dp(EDGE_MARGIN_DP)).build())
+        return LayoutElementBuilders.Box.Builder().setWidth(dp(deviceConfiguration.screenWidthDp.toFloat())).setHeight(dp(EDGE_DP + EDGE_MARGIN_DP))
+            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_BOTTOM)
+            .setModifiers(room.build()).addContent(button.build()).build()
+    }
 
     /** Comes back to this tile as [tapped]. */
     internal fun tap(what: String): Clickable =

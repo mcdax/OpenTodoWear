@@ -192,6 +192,14 @@ def forget():
     screens.allow_exact_alarms()
 
 
+def exact_alarm_page():
+    """Whether the watch has a page of its settings on which to allow exact alarms."""
+    if sdk() < 31:  # Before, every app was allowed to.
+        return False
+    there = sh(f"cmd package resolve-activity --brief -a android.settings.REQUEST_SCHEDULE_EXACT_ALARM -d package:{PKG}")
+    return PKG not in there and "/" in there
+
+
 def network(on):
     """Airplane mode: Wear OS turns Wi-Fi that was only switched off back on after a few seconds."""
     sh(f"cmd connectivity airplane-mode {'disable' if on else 'enable'}")
@@ -242,6 +250,54 @@ def chip():
     # The text is a little right of the middle, since the icon in front of it belongs to the chip.
     if not 0.5 <= middle <= 0.62:
         raise RuntimeError(f"\"Add task\" is centred at {middle:.2f} of the width")
+
+
+@step
+def offers_to_allow():
+    """Right after signing in, one page offers whatever reminders need and the watch does not allow yet. Skipped, it does
+    not come back; allowed, it goes by itself; and with nothing missing nobody sees it."""
+    bell, alarm = "Allow notifications", "Allow exact alarms"
+    missing = ([bell] if sdk() >= 33 else []) + ([alarm] if exact_alarm_page() else [])
+
+    def notifications(yes):
+        if sdk() >= 33:  # Before, there was no such permission.
+            sh(f"pm {'grant' if yes else 'revoke'} {PKG} android.permission.POST_NOTIFICATIONS")
+
+    def sign_in_anew():
+        sh(f"pm clear {PKG}")
+        notifications(False)
+        screens.allow_exact_alarms(False)
+        screens.sign_in(SERVER)
+
+    def not_offered():
+        shown("^Today$")
+        time.sleep(3)
+        if screens.node_bounds("^Later$") or screens.node_bounds(f"^({bell}|{alarm})$"):
+            raise RuntimeError(f"offers to allow something; on screen: {screens.visible_texts(screens.ui_dump())}")
+
+    try:
+        sign_in_anew()
+        if missing:
+            shown(f"^{missing[0]}$", 30)
+            all_on_page(*missing, "Later")
+            tap("^Later$")
+            gone("^Later$")
+        not_offered()
+        open_app("")
+        not_offered()
+        if missing:
+            sign_in_anew()
+            shown(f"^{missing[0]}$", 30)
+            for allow, name in ((notifications, bell), (screens.allow_exact_alarms, alarm)):
+                sh("input keyevent HOME; sleep 2")
+                allow(True)
+                start_app("")
+                gone(f"^{name}$")
+            not_offered()
+    finally:
+        forget()
+    screens.sign_in(SERVER)
+    not_offered()
 
 
 @step
@@ -867,7 +923,7 @@ def exact_alarms():
         return found[2] == "0" if found and abs(int(found[1]) - at) < 10_000 else None
 
     offer = "^Allow exact alarms$"
-    page = PKG not in (there := sh(f"cmd package resolve-activity --brief -a android.settings.REQUEST_SCHEDULE_EXACT_ALARM -d package:{PKG}")) and "/" in there
+    page = exact_alarm_page()
     try:
         open_app("--es list INBOX")
         wait_for("the exact alarm", exact, 30)
