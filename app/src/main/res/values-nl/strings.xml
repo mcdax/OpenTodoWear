@@ -331,4 +331,21 @@
     <string name="edited">bewerkt</string>
     <string name="reply">Antwoord</string>
     <string name="edit">Bewerken</string>
+    <string name="habits">Gewoonten</string>
+    <string name="habits_done">%1$d van %2$d gewoonten vandaag klaar</string>
+    <string name="no_habits_today">Geen gewoonten vandaag</string>
+    <string name="not_today">Niet vandaag</string>
+    <string name="tile_habits_what">Vink je gewoonten af zonder de app te openen</string>
+    <string name="tiny_version">Mini-versie</string>
+    <string name="habit_skip">Overslaan</string>
+    <string name="log_slip">Uitglijder melden</string>
+    <string name="clear_slip">Uitglijder wissen</string>
+    <string name="streak">Reeks</string>
+    <string name="best_streak">Beste</string>
+    <string name="skipped">overgeslagen</string>
+    <string name="slipped">uitgegleden</string>
+    <string name="x_of_y">%1$s van %2$s</string>
+    <string name="x_of_y_week">%1$d van %2$d deze week</string>
+    <string name="x_of_y_month">%1$d van %2$d deze maand</string>
+    <string name="open_as_task">Openen als taak</string>
 </resources>

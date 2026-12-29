@@ -137,6 +137,7 @@ internal fun HomeScreen(
     onBrowse: (Browse) -> Unit,
     onSettings: () -> Unit,
     onFocus: () -> Unit,
+    onHabits: () -> Unit,
     onSignIn: () -> Unit,
     onUnlock: () -> Unit,
 ) {
@@ -153,6 +154,8 @@ internal fun HomeScreen(
     val labels = stringResource(R.string.labels)
     val filters = stringResource(R.string.filters)
     val settings = stringResource(R.string.settings)
+    val habits = stringResource(R.string.habits)
+    val habitDay = remember(data, clock) { data.habitDay(clock) }
     val status = statusText(state)
     val signIn = stringResource(R.string.sign_in_again)
     val signInWhy = stringResource(R.string.sign_in_again_why)
@@ -183,6 +186,7 @@ internal fun HomeScreen(
         if (!state.locked) {
             listEntry(ListRef(ListKind.INBOX), data, clock, texts, "menu", onList)
             listEntry(ListRef(ListKind.TODAY), data, clock, texts, "menu", onList)
+            if (data.habitsOn) habitsEntry(habits, habitDay, onHabits)
             if (rows(important, data, clock).isNotEmpty()) listEntry(important, data, clock, texts, "menu", onList)
             button(texts.title(upcoming, data), key = "upcoming", icon = R.drawable.ic_upcoming, iconColor = UpcomingColor) { onList(upcoming) }
         }
@@ -253,6 +257,7 @@ internal fun ListScreen(
     onAdd: () -> Unit,
     onMenu: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
+    onHabits: () -> Unit = {},
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
@@ -273,10 +278,14 @@ internal fun ListScreen(
     val problem = data.viewProblems[ref.id]?.takeIf { ref.kind == ListKind.VIEW }
     val unknown = ref.kind == ListKind.VIEW && ref.id !in data.viewTasks && problem == null || data.syncedAt == 0L && rows.isEmpty()
     val status = statusText(state).takeIf { !unknown } // else the empty list says it
+    val habitDay = remember(data, clock) { data.habitDay(clock) }
+    val habits = stringResource(R.string.habits)
+    val withHabits = ref.kind == ListKind.TODAY && habitDay.now.isNotEmpty()
+    val habitsFirst = withHabits && !habitDay.allKept // else out of the way
     LaunchedEffect(state.restored) {
         val id = state.restored ?: return@LaunchedEffect
         val row = rows.indexOfFirst { it is Row.Item && it.task.id == id }
-        val at = row + 1 + listOf(true, start && timer, status != null).count { it } // after the title and what else is above
+        val at = row + 1 + listOf(true, start && timer, status != null, habitsFirst).count { it } // after the title and what else is above
         // Left out if it is on screen anyway. Coming back above the first visible task, it would go unnoticed.
         if (row >= 0 && list.layoutInfo.visibleItems.none { it.index == at }) list.animateScrollToItem(at)
         repo.seenRestored()
@@ -304,6 +313,7 @@ internal fun ListScreen(
         else chip(add, R.drawable.ic_add, onClick = onAdd)
         if (start && timer) focusEntry(focus, focusPrefs, onFocus)
         if (status != null) note(status, "status")
+        if (habitsFirst) habitsEntry(habits, habitDay, onHabits)
         if (rows.isEmpty()) note(empty, "empty")
         rows.forEachIndexed { i, row ->
             when (row) {
@@ -313,6 +323,7 @@ internal fun ListScreen(
                 }
             }
         }
+        if (withHabits && !habitsFirst) habitsEntry(habits, habitDay, onHabits)
     }
 }
 
@@ -347,7 +358,10 @@ internal fun TaskRow(
         Row(Modifier.height(IntrinsicSize.Min).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             var ticked by remember(task.id, task.due?.date) { mutableStateOf(false) }
             var saving by remember(task.id) { mutableStateOf(false) }
+            // Of a habit to break there is nothing to tick off.
+            val avoid = data.habit(task.id)?.avoid == true
             CheckCircle(task, ticked, enabled = !ticked && !saving, Modifier.fillMaxHeight()) {
+                if (avoid) return@CheckCircle onOpen()
                 saving = true
                 // Not tied to this screen: leaving it right away must not lose the tick.
                 repo.launch {
@@ -418,7 +432,8 @@ private fun Details(row: Row.Item, ref: ListRef?, data: Snapshot, clock: Clock, 
         (ref?.kind == ListKind.TODAY && moment.date == clock.today) || ref?.kind == ListKind.UPCOMING -> moment.time?.let(texts::time)
         else -> texts.moment(moment, clock.today)
     }
-    val color = moment?.let { dateColor(it, clock) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+    // A habit is never late.
+    val color = moment?.takeIf { data.habit(task.id) == null }?.let { dateColor(it, clock) } ?: MaterialTheme.colorScheme.onSurfaceVariant
     val deadline = parseDate(task.deadline)
     val project = task.projectId?.takeIf { ref?.kind != ListKind.PROJECT }?.let { id -> data.projects.firstOrNull { it.id == id } }
     val place = listOfNotNull(row.parent?.let { "↳ $it" }, project?.name).firstOrNull()

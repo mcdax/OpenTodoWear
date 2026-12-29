@@ -10,10 +10,10 @@ import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUp
 /** What is shown outside the app: tiles and complications. */
 internal object Surfaces {
     /** Everything they show; they are only redrawn when it changes. */
-    fun content(repo: Repository): Any = listOf(repo.progress(), repo.now().today, repo.state.value.undo, repo.state.value.locked, repo.state.value.data.syncedAt != 0L)
+    fun content(repo: Repository): Any = listOf(repo.progress(), repo.now().today, repo.state.value.data.habitDay(repo.now()).now, repo.state.value.undo, repo.state.value.locked, repo.state.value.data.syncedAt != 0L)
 
     fun update(context: Context) {
-        for (tile in listOf(TasksTile::class.java, DayTile::class.java, GoalsTile::class.java)) {
+        for (tile in listOf(TasksTile::class.java, DayTile::class.java, GoalsTile::class.java, HabitsTile::class.java)) {
             runCatching { TileService.getUpdater(context).requestUpdate(tile) }.onFailure { log("Tile not updated", it) }
         }
         for (service in COMPLICATIONS) {

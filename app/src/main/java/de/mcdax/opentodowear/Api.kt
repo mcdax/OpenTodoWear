@@ -116,7 +116,12 @@ interface Backend {
     /** Also completed ones; the only list of tasks the server gives out for encrypted accounts. */
     suspend fun allTasks(): List<Task>
     suspend fun task(id: String): Task
+    /** Also the skipped dates of repeating tasks and the slips of habits, see [Done.state]. */
     suspend fun doneSince(date: String, zone: String): List<Done>
+    /** The open habits with their numbers; empty from a server that does not have them yet. */
+    suspend fun habits(zone: String): List<Habit>
+    /** Writes down how a habit went on [date]: a [state], or the whole [amount] of that day. */
+    suspend fun logHabit(id: String, date: String, state: String, amount: Double?, zone: String): Habit
     suspend fun projects(): List<Project>
     suspend fun sections(): List<Section>
     suspend fun labels(): List<Label>
@@ -283,9 +288,39 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
 
     override suspend fun doneSince(date: String, zone: String): List<Done> =
         items<Task>(call("GET", "tasks", query = mapOf("completed_after" to date, "timezone" to zone)), "tasks")
-            // A skipped date of a repeating task is closed, but nobody did anything.
-            .filter { !it.skipped && it.deletedAt == null }
-            .mapNotNull { t -> t.completedAt?.let { Done(t.id, it, t.completedBy ?: t.assigneeId) } }
+            .filter { it.deletedAt == null }
+            .mapNotNull { t ->
+                val state = when {
+                    t.skipped -> HabitState.SKIPPED
+                    t.slipped -> HabitState.SLIPPED
+                    t.tiny -> HabitState.TINY
+                    else -> HabitState.DONE
+                }
+                t.completedAt?.let { Done(t.id, it, t.completedBy ?: t.assigneeId, t.seriesId.orEmpty(), t.occurrenceDate.orEmpty(), state) }
+            }
+
+    override suspend fun habits(zone: String): List<Habit> {
+        val answer = try {
+            call("GET", "habits", query = mapOf("timezone" to zone))
+        } catch (e: ApiError) {
+            if (e.status != 404) throw e
+            return emptyList()
+        } catch (_: NotOpenTodo) {
+            // The page of the web app, which an older server answers with where it knows nothing.
+            return emptyList()
+        }
+        val today = (answer as? JsonObject)?.text("today").orEmpty()
+        return items<Habit>(answer, "habits").map { it.copy(day = today) }
+    }
+
+    override suspend fun logHabit(id: String, date: String, state: String, amount: Double?, zone: String): Habit {
+        val answer = call("POST", "habits/$id/log", buildJsonObject {
+            put("date", date)
+            if (amount != null) put("set_amount", amount) else put("state", state)
+            put("timezone", zone)
+        })
+        return AppJson.decodeFromJsonElement((answer as? JsonObject)?.get("habit") ?: throw NotOpenTodo())
+    }
 
     override suspend fun projects(): List<Project> = items(call("GET", "projects"), "projects")
     override suspend fun sections(): List<Section> = items(call("GET", "sections"), "sections")

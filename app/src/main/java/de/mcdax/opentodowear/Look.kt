@@ -137,6 +137,7 @@ private val filled = mapOf(
     R.drawable.ic_filter to R.drawable.ic_filter_filled,
     R.drawable.ic_flag to R.drawable.ic_flag_filled,
     R.drawable.ic_goal to R.drawable.ic_goal_filled,
+    R.drawable.ic_habit to R.drawable.ic_habit_filled,
     R.drawable.ic_inbox to R.drawable.ic_inbox_filled,
     R.drawable.ic_key to R.drawable.ic_key_filled,
     R.drawable.ic_keyboard to R.drawable.ic_keyboard_filled,

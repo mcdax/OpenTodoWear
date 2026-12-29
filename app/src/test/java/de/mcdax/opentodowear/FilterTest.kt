@@ -37,7 +37,7 @@ class FilterTest {
 
     /** Terms the watch does not know. */
     private val unknown = Regex(
-        "\\b(tracked|origin|habit|billable|request|available|cost|account|team|hours)\\b|workspace:|assigned: (?!me\\b)",
+        "\\b(tracked|origin|billable|request|available|cost|account|team|hours)\\b|workspace:|assigned: (?!me\\b)",
         RegexOption.IGNORE_CASE,
     )
 

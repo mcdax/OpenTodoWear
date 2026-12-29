@@ -347,4 +347,21 @@
     <string name="edited">изменено</string>
     <string name="reply">Ответ</string>
     <string name="edit">Изменить</string>
+    <string name="habits">Привычки</string>
+    <string name="habits_done">Привычки за сегодня: %1$d из %2$d</string>
+    <string name="no_habits_today">На сегодня привычек нет</string>
+    <string name="not_today">Не сегодня</string>
+    <string name="tile_habits_what">Отмечайте привычки, не открывая приложение</string>
+    <string name="tiny_version">Мини-версия</string>
+    <string name="habit_skip">Пропустить</string>
+    <string name="log_slip">Отметить срыв</string>
+    <string name="clear_slip">Убрать срыв</string>
+    <string name="streak">Серия</string>
+    <string name="best_streak">Рекорд</string>
+    <string name="skipped">пропущено</string>
+    <string name="slipped">срыв</string>
+    <string name="x_of_y">%1$s из %2$s</string>
+    <string name="x_of_y_week">%1$d из %2$d на этой неделе</string>
+    <string name="x_of_y_month">%1$d из %2$d в этом месяце</string>
+    <string name="open_as_task">Открыть как задачу</string>
 </resources>

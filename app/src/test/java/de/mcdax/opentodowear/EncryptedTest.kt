@@ -81,6 +81,22 @@ class EncryptedTest {
     }
 
     @Test
+    fun `the texts of a habit are read from its task, as the server only has them sealed`() = runTest {
+        fun seal(field: String, text: String) = vault.seal("task", "run", field, text)
+        val task = Task(
+            "run", title = seal("title", "Run"), projectId = "home", recurrence = "every day", habit = true, due = Due("2026-03-20"),
+            habitTiny = seal("habit_tiny", "Put on the shoes"), habitAnchor = seal("habit_anchor", "After work"), habitUnit = seal("habit_unit", "km"),
+        )
+        val server = SealedServer().apply {
+            tasks = tasks + task
+            habits = listOf(Habit("run", HabitText(task.title, task.habitTiny, task.habitAnchor, task.habitUnit)))
+        }
+        val repo = repository(server)
+        assertTrue(repo.sync())
+        assertEquals(HabitText("Run", "Put on the shoes", "After work", "km"), repo.state.value.data.habit("run")?.text)
+    }
+
+    @Test
     fun `a typed line reaches the server sealed, with a new label`() = runTest {
         val server = SealedServer()
         val repo = repository(server)

@@ -331,4 +331,21 @@
     <string name="edited">bearbeitet</string>
     <string name="reply">Antwort</string>
     <string name="edit">Bearbeiten</string>
+    <string name="habits">Gewohnheiten</string>
+    <string name="habits_done">%1$d von %2$d Gewohnheiten heute erledigt</string>
+    <string name="no_habits_today">Heute keine Gewohnheiten</string>
+    <string name="not_today">Nicht heute</string>
+    <string name="tile_habits_what">Gewohnheiten abhaken, ohne die App zu öffnen</string>
+    <string name="tiny_version">Mini-Version</string>
+    <string name="habit_skip">Überspringen</string>
+    <string name="log_slip">Ausrutscher eintragen</string>
+    <string name="clear_slip">Ausrutscher entfernen</string>
+    <string name="streak">Serie</string>
+    <string name="best_streak">Bestwert</string>
+    <string name="skipped">übersprungen</string>
+    <string name="slipped">ausgerutscht</string>
+    <string name="x_of_y">%1$s von %2$s</string>
+    <string name="x_of_y_week">%1$d von %2$d diese Woche</string>
+    <string name="x_of_y_month">%1$d von %2$d diesen Monat</string>
+    <string name="open_as_task">Als Aufgabe öffnen</string>
 </resources>

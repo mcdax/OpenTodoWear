@@ -339,4 +339,21 @@
     <string name="edited">editado</string>
     <string name="reply">Respuesta</string>
     <string name="edit">Editar</string>
+    <string name="habits">Hábitos</string>
+    <string name="habits_done">%1$d de %2$d hábitos hechos hoy</string>
+    <string name="no_habits_today">Hoy no hay hábitos</string>
+    <string name="not_today">Hoy no</string>
+    <string name="tile_habits_what">Marca tus hábitos sin abrir la app</string>
+    <string name="tiny_version">Versión mínima</string>
+    <string name="habit_skip">Omitir</string>
+    <string name="log_slip">Registrar tropiezo</string>
+    <string name="clear_slip">Quitar tropiezo</string>
+    <string name="streak">Racha</string>
+    <string name="best_streak">Mejor</string>
+    <string name="skipped">omitido</string>
+    <string name="slipped">con tropiezo</string>
+    <string name="x_of_y">%1$s de %2$s</string>
+    <string name="x_of_y_week">%1$d de %2$d esta semana</string>
+    <string name="x_of_y_month">%1$d de %2$d este mes</string>
+    <string name="open_as_task">Abrir como tarea</string>
 </resources>

@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         val kind = ListKind.entries.firstOrNull { it.name == intent.getStringExtra(EXTRA_LIST) }
         val ref = ListRef(kind ?: ListKind.INBOX, intent.getStringExtra(EXTRA_ID).orEmpty())
         val task = intent.getStringExtra(EXTRA_TASK)
+        val habit = intent.getStringExtra(EXTRA_HABIT)
         open.value = when {
             intent.getStringExtra(EXTRA_ADD) != null ->
                 Routes.add(ref, line = if (BuildConfig.DEBUG) intent.getStringExtra("line") else null,
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
             }
             kind != null -> Routes.list(ref)
             intent.getStringExtra(EXTRA_FOCUS) != null -> Routes.FOCUS
+            habit != null -> if (habit.isEmpty()) Routes.HABITS else Routes.habit(habit)
             BuildConfig.DEBUG && intent.getStringExtra("route") != null -> intent.getStringExtra("route")
             intent.getBooleanExtra(EXTRA_HOME, false) -> Routes.HOME
             else -> return
@@ -93,6 +95,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_HOME = "home"
         const val EXTRA_TASK = "task"
         const val EXTRA_FOCUS = "focus"
+        /** One habit, or "" for all of them. */
+        const val EXTRA_HABIT = "habit"
     }
 }
 

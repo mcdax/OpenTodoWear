@@ -331,4 +331,21 @@
     <string name="edited">redigerad</string>
     <string name="reply">Svar</string>
     <string name="edit">Redigera</string>
+    <string name="habits">Vanor</string>
+    <string name="habits_done">%1$d av %2$d vanor klara idag</string>
+    <string name="no_habits_today">Inga vanor idag</string>
+    <string name="not_today">Inte idag</string>
+    <string name="tile_habits_what">Bocka av dina vanor utan att öppna appen</string>
+    <string name="tiny_version">Minimiversion</string>
+    <string name="habit_skip">Hoppa över</string>
+    <string name="log_slip">Registrera snedsteg</string>
+    <string name="clear_slip">Ta bort snedsteg</string>
+    <string name="streak">Svit</string>
+    <string name="best_streak">Bäst</string>
+    <string name="skipped">överhoppad</string>
+    <string name="slipped">snedsteg</string>
+    <string name="x_of_y">%1$s av %2$s</string>
+    <string name="x_of_y_week">%1$d av %2$d den här veckan</string>
+    <string name="x_of_y_month">%1$d av %2$d den här månaden</string>
+    <string name="open_as_task">Öppna som en uppgift</string>
 </resources>

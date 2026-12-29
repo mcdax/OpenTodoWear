@@ -290,7 +290,9 @@ private class Parser(private val tokens: List<Token>, private val context: Filte
                 if (dated) instant { it.completedAt } else { t -> t.completedAt != null }
             }
             "open" -> { namesState = true; { it.completedAt == null } }
-            "overdue" -> { t -> t.day()?.let { it < today } == true }
+            // A habit that was missed is not late, it simply goes on.
+        "overdue" -> { t -> !t.habit && t.day()?.let { it < today } == true }
+        "habit" -> { t -> t.habit }
             "today" -> { t -> t.day() == today }
             "tomorrow" -> { t -> t.day() == today.plusDays(1) }
             "someday" -> { t -> t.start == SOMEDAY }
@@ -308,7 +310,7 @@ private class Parser(private val tokens: List<Token>, private val context: Filte
             "assigned" -> { t -> t.assigneeId != null }
             "unassigned" -> { t -> t.assigneeId == null }
             "no" -> without()
-            "tracked", "available", "habit", "origin", "billable", "request" -> throw NotOnWatch(word)
+            "tracked", "available", "origin", "billable", "request" -> throw NotOnWatch(word)
             else -> when {
                 priority.matches(word) -> { t -> t.priority == word.drop(1).toInt() }
                 Regex("p\\d+").matches(word) -> throw FilterError(word)

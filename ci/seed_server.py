@@ -109,6 +109,23 @@ def main(base):
         done = task(title)
         api.call("PATCH", f"/tasks/{done}", {"completed_at": int(noon.timestamp() * 1000) + i})
 
+    def habit(title, days, **more):
+        """A daily habit. [days] is how it went on the last days, today at the end: "x" is kept, "-" not, a number an amount."""
+        start = 1 - len(days)
+        made = task(title, recurrence="every day", due={"date": day(start)}, habit=True)
+        api.call("PATCH", f"/tasks/{made}", more)
+        for n, what in enumerate(days, start):
+            if what != "-":
+                # Else the oldest open date is what the server takes as done.
+                api.call("PATCH", f"/tasks/{made}", {"due": {"date": day(n)}})
+                api.call("POST", f"/habits/{made}/log", {"date": day(n), **({"state": "done"} if what == "x" else {"set_amount": what})})
+        api.call("PATCH", f"/tasks/{made}", {"due": {"date": day(1 if days[-1] == "x" else 0)}})
+
+    habit("Stretch", "xxx-xxxxxx", day_part="morning", habit_color="#14a3a8")
+    habit("Drink water", [8, 6, 8, 8, 8, 3], habit_amount=8, habit_unit="glasses", habit_color="#2f7de1")
+    habit("Gym", "x-x---x--x-", habit_target=3, habit_period="week", habit_color="#e0533d")
+    habit("Read", "x" * 14 + "-", evening=True, habit_color="#8e5bd9", habit_tiny="One page", habit_anchor="After dinner")
+
     urgent = api.call("POST", "/views", {"name": "Priority 1", "query": "p1", "color": "#e0533d"})["id"]
     api.call("POST", "/views", {"name": "Errands", "query": "@errand", "color": "#14a3a8"})
     # The sidebar's favourites are a preference, which only the change log can set; reminders and the time of a comment

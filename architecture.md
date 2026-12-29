@@ -25,6 +25,7 @@ never reach another one.
 | Data | `Model.kt` | Tasks, projects, labels, filters, completions, and the queued changes (`Op`). |
 | | `TaskLogic.kt` | What a list contains and in which order, repeating tasks, postponing, goals. Plain Kotlin. |
 | | `Filter.kt`, `QuickAdd.kt` | Saved filters and the line typed for a new task, read on the watch: for encrypted accounts, whose texts the server cannot read. |
+| | `Habits.kt` | What a habit counts today, what a tap on it means, and which tile rows show it. Plain Kotlin. |
 | | `Focus.kt` | The focus timer: phases, breaks, the logged time. Plain Kotlin. |
 | | `Store.kt` | Reads and writes the snapshot, the queue and the account; encrypts the token and the account key with a Keystore key. |
 | | `Session.kt` | Who is signed in: loads the account, changes it, signs out. |
@@ -44,6 +45,7 @@ never reach another one.
 | | `Lists.kt` | Menu, task lists, undo. |
 | | `TaskScreen.kt`, `AddScreen.kt`, `Editors.kt`, `ReminderEditor.kt` | One task, adding a task, and the pages for date, priority, project, labels and reminders. |
 | | `CommentsScreen.kt` | The comments of a task. |
+| | `HabitsScreen.kt` | The habits of today, and one habit. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |
 | | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt`, `LookScreen.kt` | Signing in and unlocking on the watch or the phone, settings, appearance. |
 | | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Look.kt`, `Theme.kt`, `AppIcon.kt` | Shared pieces: list frame, voice and keyboard input, dates as text; what can be chosen about the appearance and the colours, type and shapes that follow from it; the icon in the launcher. |

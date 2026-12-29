@@ -332,4 +332,21 @@
     <string name="edited">edited</string>
     <string name="reply">Reply</string>
     <string name="edit">Edit</string>
+    <string name="habits">Habits</string>
+    <string name="habits_done">%1$d of %2$d habits done today</string>
+    <string name="no_habits_today">No habits today</string>
+    <string name="not_today">Not today</string>
+    <string name="tile_habits_what">Keep your habits without opening the app</string>
+    <string name="tiny_version">Tiny version</string>
+    <string name="habit_skip">Skip</string>
+    <string name="log_slip">Log slip</string>
+    <string name="clear_slip">Clear slip</string>
+    <string name="streak">Streak</string>
+    <string name="best_streak">Best</string>
+    <string name="skipped">skipped</string>
+    <string name="slipped">slipped</string>
+    <string name="x_of_y">%1$s of %2$s</string>
+    <string name="x_of_y_week">%1$d of %2$d this week</string>
+    <string name="x_of_y_month">%1$d of %2$d this month</string>
+    <string name="open_as_task">Open as a task</string>
 </resources>

@@ -46,10 +46,10 @@ private val FOCUS_PREFS = setOf(
     "focus_auto_start", "focus_sound", "focus_alert", "focus_presets", "focus_flow_ratio",
 )
 
-private val PREF_FIELDS = setOf("favourites", "day_start", "week_start", "focus_run", "away", "reminder_default_timed", "reminder_default_dated")
+private val PREF_FIELDS = setOf("favourites", "day_start", "week_start", "focus_run", "away", "reminder_default_timed", "reminder_default_dated", "habits")
 
 /** One more whenever further fields are followed: the log is then read from the start once, as they may have been set long ago. */
-internal const val LOG_VERSION = 1
+internal const val LOG_VERSION = 2
 
 /** True for the fields [with] understands; all others need not be kept. */
 internal fun followed(entity: String, id: String, field: String): Boolean = id == ME && when (entity) {
@@ -76,6 +76,7 @@ internal fun Snapshot.with(op: SyncOp): Snapshot {
         op.field == "away" -> copy(prefs = prefs.copy(away = text))
         op.field == "reminder_default_timed" -> copy(prefs = prefs.copy(reminderTimed = text))
         op.field == "reminder_default_dated" -> copy(prefs = prefs.copy(reminderDated = text))
+        op.field == "habits" -> copy(prefs = prefs.copy(habits = text))
         else -> copy(prefs = prefs.copy(focus = prefs.focus + (op.field to text)))
     }
     return new.copy(stamps = stamps + (key to stamp))

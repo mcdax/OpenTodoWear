@@ -250,7 +250,7 @@ def menu():
     shown("^Overdue$")
     tap("^Menu$")
     shown("^Inbox$")
-    all_on_page("Inbox", "Today", "Upcoming", "Projects", "Labels", "Filters", "Settings")
+    all_on_page("Inbox", "Today", "Habits", "Upcoming", "Projects", "Labels", "Filters", "Settings")
     open_app("--es route menu")
     chip()
     inbox = shown("^Inbox$")
@@ -686,6 +686,48 @@ def comments():
     confirm(r"^Delete comment\?$")
     wait("The old one ends in March")
     gone("^Ask Kim and Sam$")
+
+
+def habits():
+    """The habits of the demo account on the server by title."""
+    return {h["untrusted_text"]["title"]: h for h in api.call("GET", "/habits?timezone=UTC")["habits"]}
+
+
+def kept_today(title):
+    """What the server has for a habit today: it closes that date with a task of its own, and moves the habit on."""
+    found = habits()[title]
+    return any(t.get("series_id") == found["id"] and (t.get("due") or {}).get("date") == today() and t.get("completed_at")
+               for t in api.call("GET", "/tasks")["tasks"]) and found["current_date"] > today()
+
+
+@step
+def habits_kept():
+    """A habit is kept and taken back with its circle and stays on the page; one with an amount counts up with every tap,
+    and both are no longer among today's tasks but one tap away."""
+    open_app("--es list TODAY")
+    if "Read" in (texts := whole_page()):
+        raise RuntimeError(f"a habit among today's tasks: {texts}")
+    open_app("--es list TODAY")
+    tap("^Habits$")
+    shown("^Habits, 1 of 4 habits done today$")
+    tap("^Complete “Read”$")
+    shown("^15 days$")  # stays, with the streak the server counts
+    wait_for("the habit on the server", lambda: kept_today("Read"), 30)
+    tap("^Complete “Read”$")
+    wait_for("the habit open again on the server", lambda: not kept_today("Read") and habits()["Read"]["current_date"] == today(), 30)
+    shown("^14 days$", 30)
+    tap("^Complete “Drink water”$")
+    shown("^4 of 8 glasses$")
+    tap("^Complete “Drink water”$")
+    wait_for("two more on the server", lambda: habits()["Drink water"]["today_amount"] == 5, 30)
+    tap("^Drink water$")
+    tap("^Less$")
+    wait_for("one less on the server", lambda: habits()["Drink water"]["today_amount"] == 4, 30)
+    open_app("--es route habits")
+    tap("^Read$")
+    tap("^Tiny version$")
+    shown("^Undo$")
+    wait_for("the tiny version on the server", lambda: kept_today("Read"), 30)
 
 
 @step

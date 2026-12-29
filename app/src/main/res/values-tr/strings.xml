@@ -331,4 +331,21 @@
     <string name="edited">düzenlendi</string>
     <string name="reply">Yanıt</string>
     <string name="edit">Düzenle</string>
+    <string name="habits">Alışkanlıklar</string>
+    <string name="habits_done">Bugün %2$d alışkanlıktan %1$d tanesi tamam</string>
+    <string name="no_habits_today">Bugün alışkanlık yok</string>
+    <string name="not_today">Bugün değil</string>
+    <string name="tile_habits_what">Uygulamayı açmadan alışkanlıklarını işaretle</string>
+    <string name="tiny_version">Küçük sürüm</string>
+    <string name="habit_skip">Atla</string>
+    <string name="log_slip">İhlal kaydet</string>
+    <string name="clear_slip">İhlali kaldır</string>
+    <string name="streak">Seri</string>
+    <string name="best_streak">En iyi</string>
+    <string name="skipped">atlandı</string>
+    <string name="slipped">ihlal edildi</string>
+    <string name="x_of_y">%1$s / %2$s</string>
+    <string name="x_of_y_week">Bu hafta %1$d / %2$d</string>
+    <string name="x_of_y_month">Bu ay %1$d / %2$d</string>
+    <string name="open_as_task">Görev olarak aç</string>
 </resources>
