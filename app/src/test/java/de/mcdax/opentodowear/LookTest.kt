@@ -161,6 +161,17 @@ class LookTest {
     }
 
     @Test
+    fun `the list shows through the darkening behind undo`() {
+        for (backdrop in Backdrop.entries) {
+            val back = wristColors(Look(backdrop = backdrop)).background
+            val veil = undoVeil(back)
+            assertEquals("$backdrop: no edge at the top", 0f, veil.first().alpha, 0f)
+            assertEquals("$backdrop: darker, but not covered", 0.6f, veil.last().alpha, 0.01f)
+            assertEquals("$backdrop: in the colour of the background", back, veil.last().copy(alpha = 1f))
+        }
+    }
+
+    @Test
     fun `only what a line cannot break counts as a whole word`() {
         assertEquals(listOf("Times", "and", "reminders"), wholeWords("Times and reminders"))
         assertEquals("between any two characters", listOf("時", "間"), wholeWords("時間"))
