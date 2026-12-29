@@ -244,7 +244,7 @@ jobs:
       !cancelled() && needs.plan.result == 'success' && needs.apk.result == 'success' &&
       needs.plan.outputs.screens != '' && needs.plan.outputs.screens != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45  # every page anew takes up to about 30; the same limit as in screens.yml
     permissions:
       contents: read
       actions: read   # the previous run's screenshots
