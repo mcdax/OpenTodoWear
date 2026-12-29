@@ -76,6 +76,11 @@ private const val RING_DP = 22f
 internal fun ringSize(renderer: VersionInfo, screenDp: Int, half: Boolean): ContainerDimension =
     if (renderer.major > 1 || renderer.major == 1 && renderer.minor >= 403) expand() else dp(screenDp * if (half) 0.4f else 0.5f)
 
+internal fun share(value: Int, goal: Int) = if (goal <= 0) 1f else (value.toFloat() / goal).coerceIn(0f, 1f)
+
+/** How much of a ring is filled. Below 1.403 a full one would be drawn empty, as only what is left after whole rounds counts. */
+internal fun ringShare(value: Int, goal: Int) = share(value, goal).coerceAtMost(0.9999f)
+
 /**
  * How many tasks the tile lists: no more than can each be hit with a finger, and one less where a large font would cut
  * off their titles after a word, which does not say what the circle ticks off.
@@ -198,10 +203,11 @@ abstract class WristTile : TileService() {
     internal val MaterialScope.small get() = deviceConfiguration.screenHeightDp < SMALL_DP
 
     internal fun MaterialScope.ring(value: Int, goal: Int, stroke: Float, description: String, half: Boolean) = circularProgressIndicator(
-        staticProgress = share(value, goal),
+        staticProgress = ringShare(value, goal),
         modifier = LayoutModifier.contentDescription(description),
         strokeWidth = stroke,
-        colors = ProgressIndicatorColors(colorScheme.tertiary, colorScheme.surfaceContainerHigh),
+        // What is left of the track shows as a dot between the ends of a full ring.
+        colors = ProgressIndicatorColors(colorScheme.tertiary, if (share(value, goal) < 1f) colorScheme.surfaceContainerHigh else colorScheme.tertiary),
         size = ringSize(deviceConfiguration.rendererSchemaVersion, deviceConfiguration.screenHeightDp, half),
     )
 
@@ -287,7 +293,6 @@ abstract class WristTile : TileService() {
 
     internal fun space(size: Float) = LayoutElementBuilders.Spacer.Builder().setWidth(dp(size)).setHeight(dp(size)).build()
 
-    private fun share(value: Int, goal: Int) = if (goal <= 0) 1f else (value.toFloat() / goal).coerceIn(0f, 1f)
 }
 
 /**

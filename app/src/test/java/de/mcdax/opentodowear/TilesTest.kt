@@ -48,6 +48,14 @@ class TilesTest {
     }
 
     @Test
+    fun `a ring stays full once the goal is reached`() {
+        // Whole rounds are dropped when it is drawn: 1 would be an empty ring.
+        for ((value, goal) in listOf(25 to 25, 34 to 25, 0 to 0)) assertTrue(ringShare(value, goal) % 1f > 0.99f)
+        assertEquals(0.6f, ringShare(3, 5), 0.001f)
+        assertEquals(0f, ringShare(0, 5), 0f)
+    }
+
+    @Test
     fun `a ring gets a size of its own where the renderer cannot fit it`() {
         fun renderer(minor: Int) = VersionInfo.Builder().setMajor(1).setMinor(minor).build()
         assertTrue(ringSize(renderer(403), 227, half = false) is ExpandedDimensionProp)
