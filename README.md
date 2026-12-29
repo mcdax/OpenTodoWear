@@ -44,10 +44,12 @@ Not affiliated with OpenTodo, Todoist or Google.
 - **Focus timer:** pomodoro or stopwatch for a task, with breaks. The session belongs to your account: start it on
   the watch and stop it in the web app, or the other way round. The watch vibrates when a phase is over, and the time
   is logged on the task.
+- **Habits:** today's habits on a page and a tile of their own, with a ring for the day. Tap the circle to keep one,
+  count up an amount such as glasses of water, or open it for the tiny version, to skip the day and to see its streak.
 - **End-to-end encryption:** enter your passphrase once, on the phone or on the watch. The watch then encrypts and
   decrypts itself; the server never sees the passphrase or your texts. (Shared projects are not encrypted in OpenTodo.)
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.
-- **Three tiles:** the next tasks, to tick off right there; progress of the day; daily and weekly goal.
+- **Four tiles:** the next tasks and the habits, to tick off right there; progress of the day; daily and weekly goal.
 - **Five complications:** progress of the day, daily goal, weekly goal, next task, and a shortcut.
 - **Sign in on the phone:** scan the code on the watch and type the password on the phone. It works on any network,
   through a relay that cannot read what it passes on, or without any other server if both are in the same Wi-Fi.
@@ -79,7 +81,7 @@ reminders of a task and before the timer starts; without it, both may come late.
 
 ## Install
 
-You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.29) that the watch can reach.
+You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.32) that the watch can reach.
 
 Download `opentodowear-<version>.apk` from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest).
 Then, on the watch, turn on the developer options (in the settings under "About", tap the build or software version

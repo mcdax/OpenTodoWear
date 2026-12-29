@@ -1,6 +1,7 @@
 package de.mcdax.opentodowear
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.concurrent.futures.CallbackToFutureAdapter
@@ -92,8 +93,8 @@ abstract class WristTile : TileService() {
     internal open fun title(data: Snapshot, progress: Progress, clock: Clock): String =
         if (progress.leftToday == 0) getString(R.string.all_done) else resources.getQuantityString(R.plurals.left_today, progress.leftToday, progress.leftToday)
 
-    /** The button at the lower edge. */
-    internal open fun MaterialScope.edge(settings: Settings): LayoutElement = iconEdgeButton(
+    /** The button at the lower edge; null leaves its room to the tile. */
+    internal open fun MaterialScope.edge(settings: Settings): LayoutElement? = iconEdgeButton(
         onClick = open(ListKind.TODAY.takeIf { settings.tileAddToday }, add = true),
         modifier = LayoutModifier.contentDescription(getString(R.string.add_task)),
         iconContent = { icon(ADD_ICON) },
@@ -104,6 +105,9 @@ abstract class WristTile : TileService() {
 
     /** Something on the tile itself was tapped, not a link into the app. */
     internal open suspend fun tapped(repo: Repository, id: String) = Unit
+
+    /** How long the tile stands as it is before it has to be drawn again. */
+    internal open fun freshMs(): Long = FRESH_MS
 
     /** A task ticked off on this tile can still be taken back. */
     internal open val offersUndo = false
@@ -151,20 +155,21 @@ abstract class WristTile : TileService() {
             if (repo == null || progress == null || data == null || clock == null) closed(R.string.tile_signed_out, R.string.sign_in)
             else if (repo.state.value.locked) closed(R.string.tile_locked, R.string.unlock)
             else if (data.syncedAt == 0L) closed(R.string.loading, R.string.open_app)
-            else primaryLayout(
-                titleSlot = { text(title(data, progress, clock).layoutString, maxLines = 1) },
-                mainSlot = { main(data, progress, clock, settings) },
-                bottomSlot = {
-                    if (undo != null) iconEdgeButton(
-                        onClick = tap(TasksTile.undoId(undo.opIds.last())),
-                        modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
-                        iconContent = { icon(UNDO_ICON) },
-                    ) else edge(settings)
-                },
-                onClick = target(),
-            )
+            else {
+                val bottom = if (undo == null) edge(settings) else iconEdgeButton(
+                    onClick = tap(TasksTile.undoId(undo.opIds.last())),
+                    modifier = LayoutModifier.contentDescription(getString(R.string.undo_task, undo.title)),
+                    iconContent = { icon(UNDO_ICON) },
+                )
+                primaryLayout(
+                    titleSlot = { text(title(data, progress, clock).layoutString, maxLines = 1) },
+                    mainSlot = { main(data, progress, clock, settings) },
+                    bottomSlot = bottom?.let { { it } },
+                    onClick = target(),
+                )
+            }
         }
-        val fresh = if (undo != null) Session.get(this).undoMs() + 1_000 else FRESH_MS
+        val fresh = if (undo != null) Session.get(this).undoMs() + 1_000 else freshMs()
         return Tile.Builder().setResourcesVersion(IMAGES_VERSION).setFreshnessIntervalMillis(fresh).setTileTimeline(Timeline.fromLayoutElement(layout)).build()
     }
 
@@ -200,10 +205,10 @@ abstract class WristTile : TileService() {
         size = ringSize(deviceConfiguration.rendererSchemaVersion, deviceConfiguration.screenHeightDp, half),
     )
 
-    /** An entry of a list: what the circle in front does, and what the rest does. */
+    /** An entry of a list: what the circle in front does, and what the rest does. [end] stays readable behind a long [label]. */
     internal fun MaterialScope.line(
         circle: LayoutElement, tick: Clickable, tickLabel: String, label: String, lines: Int, onClick: Clickable, settings: Settings,
-        background: LayoutColor = colorScheme.surfaceContainer, color: LayoutColor = colorScheme.onSurface,
+        background: LayoutColor = colorScheme.surfaceContainer, color: LayoutColor = colorScheme.onSurface, end: String? = null,
     ): LayoutElement {
         val front = LayoutElementBuilders.Box.Builder().setWidth(dp(CIRCLE_DP)).setHeight(expand())
             .setModifiers(LayoutModifier.contentDescription(tickLabel).clickable(tick).toProtoLayoutModifiers())
@@ -214,11 +219,17 @@ abstract class WristTile : TileService() {
             .setModifiers(LayoutModifier.clickable(onClick).toProtoLayoutModifiers())
             .addContent(text(label.layoutString, typography = Typography.LABEL_MEDIUM, color = color, maxLines = lines, alignment = LayoutElementBuilders.TEXT_ALIGN_START))
             .build()
-        return LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
+        val row = LayoutElementBuilders.Row.Builder().setWidth(expand()).setHeight(weight(1f))
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(LayoutModifier.background(background).clip(settings.look.corners.dp.coerceAtMost(20).toFloat()).toProtoLayoutModifiers())
-            .addContent(front).addContent(title).addContent(space(10f))
-            .build()
+            .addContent(front).addContent(title)
+        if (end != null) row.addContent(space(4f)).addContent(
+            LayoutElementBuilders.Box.Builder().setHeight(expand())
+                .setModifiers(LayoutModifier.clickable(onClick).toProtoLayoutModifiers())
+                .addContent(text(end.layoutString, typography = Typography.LABEL_MEDIUM, color = color, maxLines = 1))
+                .build(),
+        )
+        return row.addContent(space(if (end == null) 10f else 14f)).build()
     }
 
     /** [lines] below each other, sharing the height. */
@@ -371,28 +382,36 @@ class HabitsTile : WristTile() {
         return if (day.now.isEmpty()) getString(R.string.habits) else getString(R.string.habits) + " " + day.count
     }
 
-    override fun MaterialScope.edge(settings: Settings) = textEdgeButton(onClick = target()) { text(getString(R.string.open_app).layoutString) }
+    /** A third habit is worth more than a button: the title leads to all of them. */
+    override fun MaterialScope.edge(settings: Settings): LayoutElement? = null
 
     override fun target() = open(habit = "")
 
     override suspend fun tapped(repo: Repository, id: String) {
         val tap = Taps.what(id)?.let(::tapOf) ?: return
         if (!current(tap, repo.state.value.data)) return
+        held = tap.shown
+        heldUntil = SystemClock.elapsedRealtime() + HOLD_MS
         repo.saved { repo.log(tap.habit, tap.day, tap.wish) }
     }
 
+    private fun held() = if (SystemClock.elapsedRealtime() < heldUntil) held else emptyList()
+
+    override fun freshMs() = if (held().isEmpty()) super.freshMs() else HOLD_MS + 1_000
+
     override fun MaterialScope.main(data: Snapshot, progress: Progress, clock: Clock, settings: Settings): LayoutElement {
-        val habits = data.habitDay(clock).first(tileTasks(small, deviceConfiguration.fontScale))
+        val habits = data.habitDay(clock).first(tileTasks(small, deviceConfiguration.fontScale) + 1, held())
         if (habits.isEmpty()) return text(getString(R.string.no_habits_today).layoutString, typography = Typography.BODY_LARGE, maxLines = 3)
-        return list(habits.map { row(it, data, if (habits.size == 1) 3 else 2, settings) })
+        return list(habits.map { row(it, habits.map(Habit::id), data, if (habits.size == 1) 3 else 2, settings) })
     }
 
-    private fun MaterialScope.row(habit: Habit, data: Snapshot, lines: Int, settings: Settings): LayoutElement {
+    private fun MaterialScope.row(habit: Habit, shown: List<String>, data: Snapshot, lines: Int, settings: Settings): LayoutElement {
         val texts = Texts(this@HabitsTile)
         val open = open(habit = habit.id)
         val wish = habit.tap()
-        val streak = habit.streak.takeIf { it > 0 }?.let { texts.streak(habit, it) }
-        val label = tileLine(habit.text.title, texts.habitCount(habit) ?: streak, null)
+        // A streak in words would push the title out of a narrow line.
+        val roomy = !small && deviceConfiguration.fontScale <= 1.1f
+        val end = texts.shortCount(habit) ?: habit.streak.takeIf { it > 0 && roomy }?.let { texts.streak(habit, it) }
         val color = data.habitColor(habit)?.toArgb()?.argb ?: colorScheme.onSurfaceVariant
         val circle = when {
             habit.isKept -> LayoutElementBuilders.Box.Builder().setWidth(dp(RING_DP)).setHeight(dp(RING_DP))
@@ -403,23 +422,32 @@ class HabitsTile : WristTile() {
             habit.counted -> icon(ADD_ICON, width = dp(RING_DP), height = dp(RING_DP), tintColor = color)
             else -> icon(CIRCLE, width = dp(RING_DP), height = dp(RING_DP), tintColor = color)
         }
-        val tick = if (wish == null) open else tap(tapId(HabitTap(habit.id, habit.day, wish)))
+        val tick = if (wish == null) open else tap(tapId(HabitTap(habit.id, habit.day, wish, shown)))
         val tickLabel = listOf(getString(R.string.complete_task, habit.text.title), getString(if (habit.isKept) R.string.is_done else R.string.is_open)).joinToString(", ")
-        return if (habit.isKept) line(circle, tick, tickLabel, label, lines, open, settings, colorScheme.tertiaryContainer, colorScheme.onTertiaryContainer)
-        else line(circle, tick, tickLabel, label, lines, open, settings)
+        return if (habit.isKept) line(circle, tick, tickLabel, habit.text.title, lines, open, settings, colorScheme.tertiaryContainer, colorScheme.onTertiaryContainer, end)
+        else line(circle, tick, tickLabel, habit.text.title, lines, open, settings, end = end)
     }
 
-    /** What a circle asks for: [wish] for [habit] on the [day] the tile showed. */
-    internal data class HabitTap(val habit: String, val day: String, val wish: Wish)
+    /** What a circle asks for: [wish] for [habit] on the [day] the tile showed, next to the others [shown]. */
+    internal data class HabitTap(val habit: String, val day: String, val wish: Wish, val shown: List<String>)
 
     companion object {
-        internal fun tapId(tap: HabitTap) = "${tap.day}|${tap.wish.state}|${tap.wish.amount ?: ""}|${tap.habit}"
+        /** After a tap the lines keep their places for a while, or the next tap would hit another habit. */
+        private const val HOLD_MS = 10_000L
+
+        @Volatile private var held = emptyList<String>()
+        @Volatile private var heldUntil = 0L
+
+        internal fun tapId(tap: HabitTap) = (listOf("${tap.day}|${tap.wish.state}|${tap.wish.amount ?: ""}|${tap.habit}") + tap.shown).joinToString("\n")
 
         /** The tile may be older than a change made elsewhere, and must not undo it. */
         internal fun current(tap: HabitTap, data: Snapshot) = data.habit(tap.habit)?.on(tap.day)?.tap() == tap.wish
 
-        internal fun tapOf(id: String): HabitTap? =
-            id.split('|', limit = 4).takeIf { it.size == 4 }?.let { (day, state, amount, habit) -> HabitTap(habit, day, Wish(state, amount.toDoubleOrNull())) }
+        internal fun tapOf(id: String): HabitTap? {
+            val lines = id.split('\n')
+            return lines[0].split('|', limit = 4).takeIf { it.size == 4 }
+                ?.let { (day, state, amount, habit) -> HabitTap(habit, day, Wish(state, amount.toDoubleOrNull()), lines.drop(1)) }
+        }
     }
 }
 

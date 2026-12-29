@@ -9,6 +9,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
+/** How far a habit is where there is no room for words: "2/8" today, or "1/3" of its week or month. */
+internal fun shortCount(habit: Habit, locale: Locale): String? = when {
+    habit.counted -> amountText(habit.amount, locale) + "/" + amountText(habit.goal, locale)
+    habit.target > 0 -> "${habit.kept}/${habit.target}"
+    else -> null
+}
+
 /** Words for dates and lists, for screens, tiles and complications alike. */
 internal class Texts(private val context: Context) {
     private val locale: Locale = context.resources.configuration.locales[0]
@@ -44,6 +51,8 @@ internal class Texts(private val context: Context) {
         habit.target > 0 -> context.getString(if (habit.period == "month") R.string.x_of_y_month else R.string.x_of_y_week, habit.kept, habit.target)
         else -> null
     }
+
+    fun shortCount(habit: Habit): String? = shortCount(habit, locale)
 
     /** [length] of a streak: in days, or in weeks or months for a habit with a target in each of them. */
     fun streak(habit: Habit, length: Int): String =

@@ -130,8 +130,12 @@ class HabitDay(all: List<Habit>, today: String) {
     /** "1/3" */
     val count: String get() = "$kept/${now.size}"
 
-    /** The [n] to show where there is no room for more: those still to do before those done, but in the usual order. */
-    fun first(n: Int): List<Habit> = now.sortedBy { it.isKept }.take(n).toSet().let { shown -> now.filter { it in shown } }
+    /**
+     * The [n] to show where there is no room for more: those still to do before those done, but in the usual order.
+     * The [held] ones stay instead, as long as they are all still there.
+     */
+    fun first(n: Int, held: List<String> = emptyList()): List<Habit> = now.filter { it.id in held }.takeIf { it.isNotEmpty() && it.size == held.size }
+        ?: now.sortedBy { it.isKept }.take(n).toSet().let { shown -> now.filter { it in shown } }
 }
 
 internal fun Snapshot.habitDay(clock: Clock) = HabitDay(if (habitsOn) habits else emptyList(), clock.today.toString())

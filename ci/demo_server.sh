@@ -5,7 +5,7 @@
 # Usage: demo_server.sh
 set -euo pipefail
 
-version=1.29.0
+version=1.32.0
 docker rm -fv opentodowear-demo > /dev/null 2>&1 || true
 docker run -d --name opentodowear-demo -p 8080:8080 -e TZ="$(date +%Z)" \
   -e OPENTODO_SETUP_CODE=off -e OPENTODO_BASE_URL=http://localhost:8080 \

@@ -147,6 +147,45 @@
       "expect": "^Projects$"
     },
     {
+      "name": "habits",
+      "group": "habits",
+      "steps": [],
+      "extras": "--es route habits",
+      "expect": "^Stretch$"
+    },
+    {
+      "name": "habits end",
+      "group": "habits",
+      "steps": [
+        ["to_end"]
+      ],
+      "extras": "--es route habits",
+      "expect": "^Read$"
+    },
+    {
+      "name": "habit",
+      "group": "habits",
+      "steps": [],
+      "extras": "--es route habit/{task:Read}",
+      "expect": "^Tiny version$"
+    },
+    {
+      "name": "habit end",
+      "group": "habits",
+      "steps": [
+        ["to_end"]
+      ],
+      "extras": "--es route habit/{task:Read}",
+      "expect": "^Open as a task$"
+    },
+    {
+      "name": "habit amount",
+      "group": "habits",
+      "steps": [],
+      "extras": "--es route habit/{task:Drink water}",
+      "expect": "^Drink water$"
+    },
+    {
       "name": "task",
       "group": "task",
       "steps": [],

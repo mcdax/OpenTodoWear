@@ -241,8 +241,19 @@ class HabitsTest {
     }
 
     @Test
+    fun `the lines of a tile keep their places after a tap`() {
+        fun day(vararg done: String) = HabitDay(listOf("a", "b", "c", "d").map { habit(it).copy(state = if (it in done) HabitState.DONE else "") }, today)
+        val before = day("a").first(3).map { it.id }
+        assertEquals(listOf("b", "c", "d"), before)
+        assertEquals(listOf("a", "b", "d"), day("a", "c").first(3).map { it.id })
+        assertEquals(before, day("a", "c").first(3, before).map { it.id })
+        // One of them is gone: nothing left to hold on to.
+        assertEquals(listOf("a", "b", "d"), day("a", "c").first(3, listOf("b", "c", "x")).map { it.id })
+    }
+
+    @Test
     fun `a tap on an old tile counts for nothing`() {
-        fun shown(habit: Habit) = HabitsTile.HabitTap(habit.id, today, habit.on(today).tap()!!)
+        fun shown(habit: Habit) = HabitsTile.HabitTap(habit.id, today, habit.on(today).tap()!!, listOf("water|a", "run"))
         val water = habit("water|a").copy(goal = 8.0, step = 0.5, amount = 2.0, day = today)
         val run = habit("run").copy(day = today)
         val taps = listOf(shown(water), shown(run))
@@ -276,5 +287,13 @@ class HabitsTest {
     fun `amounts are written without a needless fraction`() {
         assertEquals(listOf("8", "7.5"), listOf(8.0, 7.5).map { amountText(it, Locale.US) })
         assertEquals("7,5", amountText(7.5, Locale.GERMANY))
+    }
+
+    @Test
+    fun `a tile line has room for the numbers alone`() {
+        val water = habit("water").copy(goal = 8.0, amount = 2.5, target = 3, kept = 1)
+        assertEquals("2,5/8", shortCount(water, Locale.GERMANY))
+        assertEquals("1/3", shortCount(habit("gym").copy(target = 3, kept = 1), Locale.US))
+        assertNull(shortCount(habit("read").copy(streak = 14), Locale.US))
     }
 }
