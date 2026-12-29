@@ -108,7 +108,7 @@ jobs:
             echo "|---|---|---|"
             jq -r --argjson missing "$missing" '.[] | "| \(.cache) | \(.image) | \(if (.cache as $k | $missing | any(.[]; .cache == $k)) then "created now" else "cached" end) |"' <<< "$all"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      # All screens of this commit (its own screens.json), one runner per emulator (it is not waited for, and fewer
+      # All screens of this commit (its own screens.json), one or two runners per emulator (it is not waited for, and fewer
       # runners leave more for "/test" and "/screens"), and the latest earlier run of this workflow with "before"
       # screenshots, for those that have not changed. The plan job only runs on the default branch (ref_name).
       # A failure here only skips the screenshots, never the AVDs.
@@ -244,7 +244,7 @@ jobs:
       !cancelled() && needs.plan.result == 'success' && needs.apk.result == 'success' &&
       needs.plan.outputs.screens != '' && needs.plan.outputs.screens != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 45  # every page anew takes up to about 30; the same limit as in screens.yml
+    timeout-minutes: 45  # every page anew takes up to about 30 (the round displays are split for that); the same limit as in screens.yml
     permissions:
       contents: read
       actions: read   # the previous run's screenshots

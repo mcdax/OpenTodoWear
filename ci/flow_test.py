@@ -10,6 +10,7 @@ through the debug build's extras.
 Checks use the UI tree (uiautomator dump) and the server's API, never screenshots.
 """
 import datetime as dt
+import gzip
 import json
 import os
 import re
@@ -329,22 +330,30 @@ def change_task():
     shown("^Inbox$")
 
 
-def dump(entity):
-    """What the account's change log says about every reminder or comment, by id: field to value."""
-    found, cursor = {}, 0
+def changes():
+    """The account's change log."""
+    ops, cursor = [], 0
     while True:
         page = api.call("POST", "/sync", {"device": "flow-test", "cursor": cursor, "ops": []})
-        for op in page["ops"]:
-            if op["entity"] == entity:
-                found.setdefault(op["entityId"], {})[op["field"]] = op["value"]
+        ops += page["ops"]
         cursor = page["cursor"]
         if not page["hasMore"]:
-            return found
+            return ops
+
+
+def dump(entity):
+    """What the account's change log says about every reminder or comment, by id: field to value."""
+    found = {}
+    for op in changes():
+        if op["entity"] == entity:
+            found.setdefault(op["entityId"], {})[op["field"]] = op["value"]
+    return found
 
 
 def write(entity, entity_id, **fields):
-    """Changes something the way another device of the account would: not the one of dump(), nobody is told his own changes."""
-    now = int(time.time() * 1000)
+    """Changes something the way another device of the account would: not the one of dump(), nobody is told his own changes.
+    Stamped later than all there is, as the apps do it: the clock of the watch may be ahead, and the latest stamp wins."""
+    now = max(int(time.time() * 1000), max((op["ts"] for op in changes()), default=0) + 1)
     answer = api.call("POST", "/sync", {"device": "flow-other", "cursor": 0, "ops": [
         {"id": str(uuid.uuid4()), "entity": entity, "entityId": entity_id, "field": f, "value": v, "ts": now, "device": "flow-other"}
         for f, v in fields.items()]})
@@ -798,15 +807,6 @@ def focus_timer():
         run = json.loads((runs() or ["{}"])[-1])
         return run.get("taskId") == task and run["phase"]
 
-    def changes():
-        ops, cursor = [], 0
-        while True:
-            page = api.call("POST", "/sync", {"device": "flow-test", "cursor": cursor, "ops": []})
-            ops += page["ops"]
-            cursor = page["cursor"]
-            if not page["hasMore"]:
-                return ops
-
     task = tasks()["Pick up the parcel"]["id"]
     open_app(f"--es route startfocus/{task}")
     tap("^Pomodoro$")
@@ -903,7 +903,8 @@ def filter_opens():
 def time_at_top():
     """Whether something is drawn in the top middle of the screen. The time is not in the UI dump."""
     top = content_top()  # The status bar of plain Android has a time of its own.
-    frame = screens.adb("exec-out", "screencap", binary=True)
+    # Compressed: the connection to the Wear OS 5 emulator repeatedly broke while it sent the 800 KB of the plain image.
+    frame = gzip.decompress(screens.adb("exec-out", "screencap | gzip -c", binary=True))
     width, height = struct.unpack("<II", frame[:8])
     start = len(frame) - width * height * 4  # the length of the header depends on the Android version
     rows = (frame[start + (y * width + width // 3) * 4:start + (y * width + width * 2 // 3) * 4] for y in range(top, top + height // 11))

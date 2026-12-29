@@ -9,7 +9,8 @@ The round displays get one runner per group. Every other emulator (ci/screens_co
 takes all chosen screens on SHARDS runners (whole groups each, so screens taken in one sequence stay together), named
 after the emulator ("square-1", "square-2"; just "square" if the chosen screens are in one group). The groups are
 spread by their estimated time (start, steps and swipes per sequence, as ci/screens.py takes them), not their count.
---by-emulator: one runner per emulator instead (the warm-up's "before" screenshots, .github/workflows/warm-up.yml).
+--by-emulator: fewer runners (the warm-up's "before" screenshots, .github/workflows/warm-up.yml): the round displays
+are split like that too, every other emulator gets one runner.
 The word "fresh" sets "fresh" in every entry: the run takes all "before" screenshots itself instead of reusing the
 warm-up's (e.g. when one of those is wrong).
 Unknown words are reported on stderr and make the run fail, so typos do not silently take everything.
@@ -108,8 +109,6 @@ if not chosen:
     chosen = {s["name"] for s in screens}
 by_emulator = args.by_emulator
 runners = [(g, "round", [s["name"] for s in screens if s["group"] == g and s["name"] in chosen]) for g in groups]
-if by_emulator:
-    runners = [("round", "round", [s["name"] for s in screens if s["name"] in chosen])]
 
 
 def step_seconds(step):
@@ -143,7 +142,7 @@ def shards(device):
     """The chosen screens of one emulator, split by group into up to SHARDS runners of about equal time: the longest
     group first, each to the runner with the least so far."""
     taken = [g for g in groups if any(s["group"] == g and s["name"] in chosen for s in screens)]
-    count = 1 if by_emulator else min(SHARDS, len(taken))
+    count = 1 if by_emulator and device != "round" else min(SHARDS, len(taken))
     cost = {g: seconds(g) for g in taken}
     parts, load = [[] for _ in range(count)], [0.0] * count
     for g in sorted(taken, key=lambda g: -cost[g]):
@@ -160,6 +159,8 @@ def shards(device):
     return result
 
 
+if by_emulator:
+    runners = shards("round")
 others = sorted({d["device"] for d in displays()} - {"round"}, key=list(DEVICES).index)
 for device in others:
     runners += shards(device)
