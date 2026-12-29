@@ -160,7 +160,7 @@
         ["to_end"]
       ],
       "extras": "--es route habits",
-      "expect": "^Read$"
+      "expect": "^Gym$"
     },
     {
       "name": "habit",
