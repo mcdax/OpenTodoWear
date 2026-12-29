@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -316,6 +318,9 @@ private fun androidx.navigation.NavBackStackEntry.ref() = ListRef(
     arguments?.getString("id").orEmpty(),
 )
 
+/** Darkens the list behind "Undo", from top to bottom, so that the button stands out while the tasks stay readable. */
+internal fun undoVeil(back: Color) = listOf(back.copy(alpha = 0f), back.copy(alpha = 0.6f), back.copy(alpha = 0.6f))
+
 /** "Undo" for a few seconds after ticking off, above whatever screen is shown. */
 @Composable
 private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: (Undo) -> Unit) {
@@ -324,7 +329,10 @@ private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: (Undo) -> Unit) {
     if (undo != null) last = undo
     val what = stringResource(if (last?.deleted == true) R.string.undo_delete else R.string.undo_task, last?.title.orEmpty())
     AnimatedVisibility(undo != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-        Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().background(Brush.verticalGradient(undoVeil(MaterialTheme.colorScheme.background))).padding(top = 18.dp, bottom = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             CompactButton(
                 onClick = { last?.let(onUndo) },
                 shape = cardShape(),
