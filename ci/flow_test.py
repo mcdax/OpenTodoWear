@@ -330,22 +330,30 @@ def change_task():
     shown("^Inbox$")
 
 
-def dump(entity):
-    """What the account's change log says about every reminder or comment, by id: field to value."""
-    found, cursor = {}, 0
+def changes():
+    """The account's change log."""
+    ops, cursor = [], 0
     while True:
         page = api.call("POST", "/sync", {"device": "flow-test", "cursor": cursor, "ops": []})
-        for op in page["ops"]:
-            if op["entity"] == entity:
-                found.setdefault(op["entityId"], {})[op["field"]] = op["value"]
+        ops += page["ops"]
         cursor = page["cursor"]
         if not page["hasMore"]:
-            return found
+            return ops
+
+
+def dump(entity):
+    """What the account's change log says about every reminder or comment, by id: field to value."""
+    found = {}
+    for op in changes():
+        if op["entity"] == entity:
+            found.setdefault(op["entityId"], {})[op["field"]] = op["value"]
+    return found
 
 
 def write(entity, entity_id, **fields):
-    """Changes something the way another device of the account would: not the one of dump(), nobody is told his own changes."""
-    now = int(time.time() * 1000)
+    """Changes something the way another device of the account would: not the one of dump(), nobody is told his own changes.
+    Stamped later than all there is, as the apps do it: the clock of the watch may be ahead, and the latest stamp wins."""
+    now = max(int(time.time() * 1000), max((op["ts"] for op in changes()), default=0) + 1)
     answer = api.call("POST", "/sync", {"device": "flow-other", "cursor": 0, "ops": [
         {"id": str(uuid.uuid4()), "entity": entity, "entityId": entity_id, "field": f, "value": v, "ts": now, "device": "flow-other"}
         for f, v in fields.items()]})
@@ -798,15 +806,6 @@ def focus_timer():
     def phase():
         run = json.loads((runs() or ["{}"])[-1])
         return run.get("taskId") == task and run["phase"]
-
-    def changes():
-        ops, cursor = [], 0
-        while True:
-            page = api.call("POST", "/sync", {"device": "flow-test", "cursor": cursor, "ops": []})
-            ops += page["ops"]
-            cursor = page["cursor"]
-            if not page["hasMore"]:
-                return ops
 
     task = tasks()["Pick up the parcel"]["id"]
     open_app(f"--es route startfocus/{task}")
