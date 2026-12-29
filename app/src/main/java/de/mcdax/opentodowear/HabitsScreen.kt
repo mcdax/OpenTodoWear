@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -38,6 +40,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -90,25 +93,51 @@ internal fun HabitsScreen(repo: Repository, state: AppState, list: TransformingL
     }
 }
 
+/** How a title of one line fits: with the ring [beside] it or else below, and how much smaller its letters have to be. */
+internal class TitleFit(val beside: Boolean, val scale: Float)
+
+/** All widths in pixels. The title is one word in many languages, and half a word says less than a smaller one. */
+internal fun titleFit(title: Int, ring: Int, room: Int): TitleFit =
+    TitleFit(beside = title + ring <= room, scale = if (title <= room) 1f else 0.97f * room / title)
+
 /** The title, with a ring that closes as the habits of the day are done. */
 @Composable
 private fun Progress(title: String, day: HabitDay, modifier: Modifier) {
     val spoken = if (day.now.isEmpty()) title else title + ", " + stringResource(R.string.habits_done, day.kept, day.now.size)
-    FlowRow(
+    val style = MaterialTheme.typography.titleMedium
+    val measurer = rememberTextMeasurer()
+    val width = remember(measurer, title, style) { measurer.measure(title, style, maxLines = 1, softWrap = false).size.width }
+    BoxWithConstraints(
         modifier.padding(start = topTextPadding(), end = topTextPadding(), bottom = 6.dp).clearAndSetSemantics {
             heading()
             contentDescription = spoken
         },
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (day.now.isNotEmpty()) Ring(day.kept.toFloat() / day.now.size, MaterialTheme.colorScheme.tertiary, Modifier.size(20.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val ring = if (day.now.isEmpty()) 0.dp else RING + RING_GAP
+        val density = LocalDensity.current
+        val fit = with(density) { titleFit(width, ring.roundToPx(), constraints.maxWidth) }
+        // By way of pixels, since large fonts do not grow evenly.
+        val size = if (fit.scale == 1f) style.fontSize else with(density) { (style.fontSize.toPx() * fit.scale).toSp() }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(RING_GAP, Alignment.CenterHorizontally),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            val drawn = @Composable { if (day.now.isNotEmpty()) Ring(day.kept.toFloat() / day.now.size, MaterialTheme.colorScheme.tertiary, Modifier.size(RING)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(RING_GAP), verticalAlignment = Alignment.CenterVertically) {
+                if (fit.beside) drawn()
+                Text(title, style = style, fontSize = size, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (day.now.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(RING_GAP), verticalAlignment = Alignment.CenterVertically) {
+                if (!fit.beside) drawn()
+                Text(day.count, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        if (day.now.isNotEmpty()) Text(day.count, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+private val RING = 20.dp
+private val RING_GAP = 6.dp
 
 @Composable
 private fun Ring(progress: Float, color: Color, modifier: Modifier) = CircularProgressIndicator(

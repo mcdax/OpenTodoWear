@@ -296,4 +296,14 @@ class HabitsTest {
         assertEquals("1/3", shortCount(habit("gym").copy(target = 3, kept = 1), Locale.US))
         assertNull(shortCount(habit("read").copy(streak = 14), Locale.US))
     }
+
+    @Test fun `a long title is never cut off`() {
+        fun fits(title: Int) = titleFit(title, ring = 52, room = 288)
+        assertTrue(fits(236).beside)
+        assertEquals(1f, fits(236).scale)
+        assertFalse("no room for the ring", fits(237).beside)
+        assertEquals("alone it fits", 1f, fits(288).scale)
+        assertFalse(fits(310).beside)
+        assertTrue("smaller, but whole", 310 * fits(310).scale <= 288)
+    }
 }
