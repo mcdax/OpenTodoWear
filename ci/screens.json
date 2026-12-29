@@ -88,6 +88,15 @@
       "expect": "^Pick up the parcel$"
     },
     {
+      "name": "undo",
+      "group": "lists",
+      "steps": [
+        ["tap_text", "^Complete “Send invoice to Alex”$"]
+      ],
+      "extras": "--es list TODAY",
+      "expect": "^Undo “Send invoice to Alex”$"
+    },
+    {
       "name": "important",
       "group": "lists",
       "steps": [],
@@ -341,6 +350,13 @@
       "steps": [],
       "extras": "--es route settings",
       "expect": "^Settings$"
+    },
+    {
+      "name": "settings wide font",
+      "group": "setup",
+      "steps": [],
+      "extras": "--es route settings --es look typeface=INTER,textSize=LARGEST",
+      "expect": "^Appearance$"
     },
     {
       "name": "settings scrolled",

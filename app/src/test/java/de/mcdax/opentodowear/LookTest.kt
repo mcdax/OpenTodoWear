@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -147,5 +148,21 @@ class LookTest {
             }
             assertEquals(listOf(chosen), on)
         }
+    }
+
+    @Test
+    fun `a label gets only as small as its longest word needs`() {
+        fun scale(width: Int, room: Int) = wholeWordScale { width * it <= room }
+        assertEquals("it fits as it is", 1f, scale(100, room = 100))
+        val smaller = scale(110, room = 100)!!
+        assertTrue("in one piece", 110 * smaller <= 100)
+        assertTrue("and no smaller than that", 110 * (smaller + 0.03f) > 100)
+        assertNull("too small to read: the word is hyphenated instead", scale(200, room = 100))
+    }
+
+    @Test
+    fun `only what a line cannot break counts as a whole word`() {
+        assertEquals(listOf("Times", "and", "reminders"), wholeWords("Times and reminders"))
+        assertEquals("between any two characters", listOf("時", "間"), wholeWords("時間"))
     }
 }
