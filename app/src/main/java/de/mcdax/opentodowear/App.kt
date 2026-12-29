@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,6 +46,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TimeSource
 import androidx.wear.compose.material3.TimeText
+import androidx.wear.compose.material3.TimeTextDefaults
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -80,7 +82,7 @@ internal fun App(session: Session, open: MutableStateFlow<String?>) {
     val repo by session.repository.collectAsState()
     val switching by session.switching.collectAsState()
     WristTheme(settings.look) {
-        AppScaffold(timeText = { if (settings.showTime) FixedTime.time?.let { FixedTimeText(it) } ?: TimeText() }) {
+        AppScaffold(timeText = { if (settings.showTime) Clock() }) {
             val current = repo
             when {
                 // Behind the splash screen.
@@ -114,11 +116,24 @@ private fun SwitchDialog(session: Session, switching: Switching?) {
     )
 }
 
-/** The clock of a screenshot, see [FixedTime]. */
+/** The time at the top: along the edge of a round display, in a straight line on any other, where [TimeText] would be curved as well. */
 @Composable
-private fun FixedTimeText(time: LocalTime) = TimeText(timeSource = object : TimeSource {
-    @Composable override fun currentTime() = time.toString()
-})
+private fun Clock() {
+    // The clock of a screenshot.
+    val fixed = FixedTime.time
+    val source = if (fixed == null) TimeTextDefaults.rememberTimeSource(TimeTextDefaults.timeFormat()) else object : TimeSource {
+        @Composable override fun currentTime() = fixed.toString()
+    }
+    if (LocalConfiguration.current.isScreenRound) TimeText(timeSource = source) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val colors = MaterialTheme.colorScheme
+        Text(
+            source.currentTime(),
+            // Dark behind it, as the list scrolls through below.
+            Modifier.padding(top = 2.dp).background(colors.background.copy(alpha = 0.85f), CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
+            color = colors.onBackground, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+        )
+    }
+}
 
 @Composable
 private fun SignInNav(session: Session) {
@@ -308,11 +323,7 @@ private fun UndoBar(undo: Undo?, modifier: Modifier, onUndo: (Undo) -> Unit) {
     if (undo != null) last = undo
     val what = stringResource(if (last?.deleted == true) R.string.undo_delete else R.string.undo_task, last?.title.orEmpty())
     AnimatedVisibility(undo != null, modifier, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
-        val back = MaterialTheme.colorScheme.background
-        Box(
-            Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(back.copy(alpha = 0f), back, back))).padding(top = 18.dp, bottom = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
             CompactButton(
                 onClick = { last?.let(onUndo) },
                 shape = cardShape(),

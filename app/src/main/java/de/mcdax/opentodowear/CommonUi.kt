@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,8 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -59,6 +63,7 @@ import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeaderDefaults
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -67,6 +72,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.TransformationSpec
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
+import java.text.BreakIterator
 
 /** Room that "Undo" takes at the bottom while it is offered; every [Page] can be scrolled out from under it. */
 internal val LocalUndoRoom = compositionLocalOf { 0.dp }
@@ -220,7 +226,7 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
             },
             secondaryLabel = value?.let { { Text(it, maxLines = 4, overflow = TextOverflow.Ellipsis) } },
             label = {
-                Text(label, Modifier.weight(1f), fontFamily = font, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                WholeWords(label, Modifier.weight(1f), LocalTextStyle.current.let { if (font == null) it else it.copy(fontFamily = font) }, maxLines = 3)
                 if (selected == true) Icon(iconPainter(R.drawable.ic_check), contentDescription = null, Modifier.size(18.dp))
                 if (trailing != null) {
                     Text(trailing, Modifier.padding(start = 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -228,6 +234,33 @@ internal class PageScope(private val scope: TransformingLazyColumnScope, val spe
             },
         )
     }
+}
+
+/** The size of a label whose words all stay in one piece, as a share of the usual one. [fit]: whether they do in a given size. */
+internal fun wholeWordScale(fit: (Float) -> Boolean): Float? = generateSequence(1f) { it - 0.02f }.takeWhile { it >= 0.7f }.firstOrNull(fit)
+
+/** What has to stay on one line in [text]: its words, or single characters in a language that breaks lines between them. */
+internal fun wholeWords(text: String): List<String> {
+    val breaks = BreakIterator.getLineInstance().apply { setText(text) }
+    return generateSequence(breaks.first()) { breaks.next().takeIf { it != BreakIterator.DONE } }
+        .zipWithNext { from, to -> text.substring(from, to).trim() }.toList()
+}
+
+/** A label or heading that gets smaller rather than break in the middle of a word, on a small watch with a large font. */
+@Composable
+private fun WholeWords(text: String, modifier: Modifier, style: TextStyle, maxLines: Int) = BoxWithConstraints(modifier, propagateMinConstraints = true) {
+    val measurer = rememberTextMeasurer()
+    val room = constraints.maxWidth
+    val scale = remember(text, style, room, measurer) {
+        // Measured at every size: the font size set on the watch does not enlarge all sizes alike.
+        wholeWordScale { scale ->
+            wholeWords(text).all { measurer.measure(it, style.copy(fontSize = style.fontSize * scale), softWrap = false, maxLines = 1).size.width <= room }
+        }
+    }
+    Text(
+        text, maxLines = maxLines, overflow = TextOverflow.Ellipsis,
+        style = if (scale == null) style.copy(hyphens = Hyphens.Auto) else style.copy(fontSize = style.fontSize * scale),
+    )
 }
 
 private const val PENCIL = "pencil"
@@ -258,7 +291,7 @@ internal fun dangerColors(): ButtonColors = with(MaterialTheme.colorScheme) {
 
 @Composable
 private fun Headline(text: String, modifier: Modifier, style: TextStyle, align: TextAlign, color: Color = MaterialTheme.colorScheme.onBackground) =
-    Text(text, modifier.semantics { heading() }, color = color, style = style, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    WholeWords(text, modifier.semantics(mergeDescendants = true) { heading() }, style.copy(color = color, textAlign = align), maxLines = 2)
 
 /** Text without a surface: centred where the round edge would otherwise cut off its beginning. */
 @Composable
