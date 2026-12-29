@@ -10,6 +10,7 @@ through the debug build's extras.
 Checks use the UI tree (uiautomator dump) and the server's API, never screenshots.
 """
 import datetime as dt
+import gzip
 import json
 import os
 import re
@@ -903,7 +904,8 @@ def filter_opens():
 def time_at_top():
     """Whether something is drawn in the top middle of the screen. The time is not in the UI dump."""
     top = content_top()  # The status bar of plain Android has a time of its own.
-    frame = screens.adb("exec-out", "screencap", binary=True)
+    # Compressed: the connection to the Wear OS 5 emulator repeatedly broke while it sent the 800 KB of the plain image.
+    frame = gzip.decompress(screens.adb("exec-out", "screencap | gzip -c", binary=True))
     width, height = struct.unpack("<II", frame[:8])
     start = len(frame) - width * height * 4  # the length of the header depends on the Android version
     rows = (frame[start + (y * width + width // 3) * 4:start + (y * width + width * 2 // 3) * 4] for y in range(top, top + height // 11))
