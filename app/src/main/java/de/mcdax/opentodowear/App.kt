@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -128,8 +129,8 @@ private fun Clock() {
         val colors = MaterialTheme.colorScheme
         Text(
             source.currentTime(),
-            // Dark behind it, as the list scrolls through below.
-            Modifier.padding(top = 2.dp).background(colors.background.copy(alpha = 0.85f), CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
+            // Dark behind it, as it comes back over a scrolled list. Not for TalkBack, like [TimeText].
+            Modifier.clearAndSetSemantics {}.padding(top = 2.dp).background(colors.background.copy(alpha = 0.85f), CircleShape).padding(horizontal = 8.dp, vertical = 1.dp),
             color = colors.onBackground, style = MaterialTheme.typography.labelMedium, maxLines = 1,
         )
     }
