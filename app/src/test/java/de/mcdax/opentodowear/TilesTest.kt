@@ -4,6 +4,7 @@ import androidx.wear.protolayout.DimensionBuilders.DpProp
 import androidx.wear.protolayout.DimensionBuilders.ExpandedDimensionProp
 import androidx.wear.protolayout.expression.VersionBuilders.VersionInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,6 +54,20 @@ class TilesTest {
         for ((value, goal) in listOf(25 to 25, 34 to 25, 0 to 0)) assertTrue(ringShare(value, goal) % 1f > 0.99f)
         assertEquals(0.6f, ringShare(3, 5), 0.001f)
         assertEquals(0f, ringShare(0, 5), 0f)
+    }
+
+    @Test
+    fun `the button follows the edge by itself only on newer renderers`() {
+        fun renderer(major: Int, minor: Int) = VersionInfo.Builder().setMajor(major).setMinor(minor).build()
+        for (old in listOf(200, 300, 302)) assertFalse(drawsEdge(renderer(1, old)))
+        for (new in listOf(303, 403, 601)) assertTrue(drawsEdge(renderer(1, new)))
+        assertTrue(drawsEdge(renderer(2, 0)))
+    }
+
+    @Test
+    fun `the drawn button is as wide as the library's`() {
+        assertEquals(99.8f, edgeWidth(192), 0.1f)
+        assertEquals(109f, edgeWidth(227), 0.1f)
     }
 
     @Test

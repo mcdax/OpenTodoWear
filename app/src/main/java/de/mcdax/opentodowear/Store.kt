@@ -326,7 +326,7 @@ class SettingsStore private constructor(context: Context) {
     )
     val flow: StateFlow<Settings> = state
 
-    /** Whether the app has asked by itself to show notifications; it does so only once. */
+    /** Whether the app has offered by itself to allow notifications and exact alarms; it does so only once. */
     var askedToNotify: Boolean
         get() = prefs.getBoolean("askedToNotify", false)
         set(value) = prefs.edit().putBoolean("askedToNotify", value).apply()
