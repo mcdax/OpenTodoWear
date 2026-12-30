@@ -47,6 +47,7 @@ Not affiliated with OpenTodo, Todoist or Google.
   is logged on the task.
 - **Habits:** today's habits on a page and a tile of their own, with a ring for the day. Tap the circle to keep one,
   count up an amount such as glasses of water, or open it for the tiny version, to skip the day and to see its streak.
+  If you have habits, Today shows them above the tasks, or below if you set it so.
 - **End-to-end encryption:** enter your passphrase once, on the phone or on the watch. The watch then encrypts and
   decrypts itself; the server never sees the passphrase or your texts. (Shared projects are not encrypted in OpenTodo.)
 - **Works offline:** changes show at once and are sent when there is a connection again, also while the app is closed.

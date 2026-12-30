@@ -232,7 +232,8 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
             if (settings.startToday && !state.halted && state.problem != Problem.SIGNED_OUT) {
                 val ref = ListRef(ListKind.TODAY)
                 ListScreen(repo, state, ref, rememberTransformingLazyColumnState(), ::openTask,
-                    onAdd = { nav.navigate(Routes.add(ref)) }, onMenu = ::menu, onFocus = { nav.navigate(Routes.FOCUS) }, onHabits = ::habits)
+                    onAdd = { nav.navigate(Routes.add(ref)) }, onMenu = ::menu, onFocus = { nav.navigate(Routes.FOCUS) }, onHabits = ::habits,
+                    habitsLast = settings.habitsLast)
             } else Menu()
         }
         composable(Routes.MENU) { Menu() }
@@ -241,7 +242,8 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         }
         composable("list/{kind}?id={id}") { entry ->
             val ref = entry.ref()
-            ListScreen(repo, current.value, ref, rememberTransformingLazyColumnState(), ::openTask, onAdd = { nav.navigate(Routes.add(ref)) }, onHabits = ::habits)
+            ListScreen(repo, current.value, ref, rememberTransformingLazyColumnState(), ::openTask, onAdd = { nav.navigate(Routes.add(ref)) }, onHabits = ::habits,
+                habitsLast = settings.habitsLast)
         }
         composable("task/{id}") { entry ->
             TaskScreen(

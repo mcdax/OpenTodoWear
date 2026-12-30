@@ -265,6 +265,7 @@
     <string name="display_options">Ansicht und Kurzbefehle</string>
     <string name="start_today">Mit „Heute“ starten</string>
     <string name="show_time">Uhrzeit oben anzeigen</string>
+    <string name="habits_last">Gewohnheiten unter den Aufgaben</string>
     <string name="tile_times">Zeiten auf der Kachel</string>
     <string name="tile_add_today">Kachel: neue Aufgaben für heute</string>
     <string name="shortcut_speech">Diktat vom Zifferblatt</string>

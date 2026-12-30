@@ -275,6 +275,7 @@
     <string name="display_options">Вигляд і швидкі дії</string>
     <string name="start_today">Починати з «Сьогодні»</string>
     <string name="show_time">Показувати час угорі</string>
+    <string name="habits_last">Звички під завданнями</string>
     <string name="tile_times">Час на плитці</string>
     <string name="tile_add_today">Плитка: нові завдання на сьогодні</string>
     <string name="shortcut_speech">Диктувати з циферблата</string>

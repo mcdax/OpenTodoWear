@@ -260,6 +260,7 @@
     <string name="display_options">화면 및 바로가기</string>
     <string name="start_today">‘오늘’로 시작</string>
     <string name="show_time">상단에 시간 표시</string>
+    <string name="habits_last">습관을 할 일 아래에 표시</string>
     <string name="tile_times">타일에 시간 표시</string>
     <string name="tile_add_today">타일: 새 할 일을 오늘로</string>
     <string name="shortcut_speech">시계 화면에서 음성 입력</string>

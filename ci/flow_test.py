@@ -796,6 +796,31 @@ def habits_kept():
 
 
 @step
+def habits_below_tasks():
+    """The habits are above the tasks of today, and below them once that is set, also after a restart."""
+    def order():
+        open_app("--es list TODAY")
+        page = whole_page()
+        return [next((i for i, text in enumerate(page) if text.startswith(start)), None) for start in ("Habits", "Pay the rent")]
+
+    def set_last(on):
+        open_app("--es route settings")
+        tap("^Layout and shortcuts$")
+        tap("^Habits below the tasks$")
+        stored("habitsLast", str(on).lower())
+
+    api.call("POST", "/tasks", {"title": "Pay the rent", "due": {"date": today()}})
+    wait_for("the habits above the task", lambda: None not in (at := order()) and at[0] < at[1], 180)  # reading the page takes a while
+    set_last(True)
+    try:
+        habits, task = order()
+        if None in (habits, task) or habits < task:
+            raise RuntimeError(f"habits at {habits}, the task at {task}")
+    finally:
+        set_last(False)
+
+
+@step
 def in_thirty_minutes():
     """A task put off by half an hour has that time on the server."""
     api.call("POST", "/tasks", {"title": "Call the garage"})

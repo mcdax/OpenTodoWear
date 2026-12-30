@@ -270,6 +270,7 @@
     <string name="display_options">Diseño y accesos directos</string>
     <string name="start_today">Empezar en «Hoy»</string>
     <string name="show_time">Mostrar la hora arriba</string>
+    <string name="habits_last">Hábitos debajo de las tareas</string>
     <string name="tile_times">Horas en la tarjeta</string>
     <string name="tile_add_today">Tarjeta: tareas nuevas para hoy</string>
     <string name="shortcut_speech">Dictar desde la esfera</string>

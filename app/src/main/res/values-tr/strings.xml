@@ -265,6 +265,7 @@
     <string name="display_options">Görünüm ve kısayollar</string>
     <string name="start_today">“Bugün” ile başla</string>
     <string name="show_time">Saati üstte göster</string>
+    <string name="habits_last">Alışkanlıklar görevlerin altında</string>
     <string name="tile_times">Kutucukta saatler</string>
     <string name="tile_add_today">Kutucuk: bugün için yeni görevler</string>
     <string name="shortcut_speech">Kadrandan dikte et</string>

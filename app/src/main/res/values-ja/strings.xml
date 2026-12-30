@@ -260,6 +260,7 @@
     <string name="display_options">表示とショートカット</string>
     <string name="start_today">「今日」から始める</string>
     <string name="show_time">上部に時刻を表示</string>
+    <string name="habits_last">習慣をタスクの下に表示</string>
     <string name="tile_times">タイルに時刻を表示</string>
     <string name="tile_add_today">タイル：新しいタスクを今日に</string>
     <string name="shortcut_speech">文字盤から音声入力</string>

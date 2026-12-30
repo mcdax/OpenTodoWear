@@ -270,6 +270,7 @@
     <string name="display_options">Layout e atalhos</string>
     <string name="start_today">Começar em “Hoje”</string>
     <string name="show_time">Mostrar a hora no topo</string>
+    <string name="habits_last">Hábitos abaixo das tarefas</string>
     <string name="tile_times">Horários no bloco</string>
     <string name="tile_add_today">Bloco: novas tarefas para hoje</string>
     <string name="shortcut_speech">Ditar pelo mostrador</string>

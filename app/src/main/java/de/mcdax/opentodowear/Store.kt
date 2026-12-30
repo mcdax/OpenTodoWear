@@ -294,6 +294,7 @@ data class Settings(
     val backgroundSync: Boolean = true,
     val startToday: Boolean = true,
     val showTime: Boolean = true,
+    val habitsLast: Boolean = false,
     val tileTimes: Boolean = true,
     val tileAddToday: Boolean = true,
     val shortcutSpeech: Boolean = false,
@@ -314,6 +315,7 @@ class SettingsStore private constructor(context: Context) {
             backgroundSync = prefs.getBoolean("backgroundSync", true),
             startToday = prefs.getBoolean("startToday", true),
             showTime = prefs.getBoolean("showTime", true),
+            habitsLast = prefs.getBoolean("habitsLast", false),
             tileTimes = prefs.getBoolean("tileTimes", true),
             tileAddToday = prefs.getBoolean("tileAddToday", true),
             shortcutSpeech = prefs.getBoolean("shortcutSpeech", false),
@@ -341,6 +343,7 @@ class SettingsStore private constructor(context: Context) {
             .putBoolean("backgroundSync", s.backgroundSync)
             .putBoolean("startToday", s.startToday)
             .putBoolean("showTime", s.showTime)
+            .putBoolean("habitsLast", s.habitsLast)
             .putBoolean("tileTimes", s.tileTimes)
             .putBoolean("tileAddToday", s.tileAddToday)
             .putBoolean("shortcutSpeech", s.shortcutSpeech)

@@ -275,6 +275,7 @@
     <string name="display_options">Wygląd i skróty</string>
     <string name="start_today">Zaczynaj od „Dziś”</string>
     <string name="show_time">Pokaż godzinę u góry</string>
+    <string name="habits_last">Nawyki pod zadaniami</string>
     <string name="tile_times">Godziny na kafelku</string>
     <string name="tile_add_today">Kafelek: nowe zadania na dziś</string>
     <string name="shortcut_speech">Dyktuj z tarczy</string>

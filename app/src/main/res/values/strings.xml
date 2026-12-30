@@ -266,6 +266,7 @@
     <string name="display_options">Layout and shortcuts</string>
     <string name="start_today">Start with Today</string>
     <string name="show_time">Show the time at the top</string>
+    <string name="habits_last">Habits below the tasks</string>
     <string name="tile_times">Times on the tile</string>
     <string name="tile_add_today">Tile: new tasks for today</string>
     <string name="shortcut_speech">Dictate from watch face</string>
