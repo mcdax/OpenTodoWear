@@ -11,7 +11,7 @@ Not affiliated with OpenTodo, Todoist or Google.
 
 ## Video
 
-<a href="https://youtu.be/gNlKOF0hrvw"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
+<a href="https://youtu.be/Q4xuK8yehLE"><img src="docs/screenshots/video.jpg" width="720" alt="Watch the OpenTodo Wear video on YouTube (1 minute)"></a>
 
 ## Screenshots
 
