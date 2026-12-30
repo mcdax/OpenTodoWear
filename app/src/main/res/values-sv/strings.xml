@@ -265,6 +265,7 @@
     <string name="display_options">Layout och genvägar</string>
     <string name="start_today">Börja med ”Idag”</string>
     <string name="show_time">Visa tiden överst</string>
+    <string name="habits_last">Vanor under uppgifterna</string>
     <string name="tile_times">Tider på rutan</string>
     <string name="tile_add_today">Ruta: nya uppgifter för idag</string>
     <string name="shortcut_speech">Diktera från urtavlan</string>

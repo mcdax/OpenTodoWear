@@ -258,6 +258,7 @@ internal fun ListScreen(
     onMenu: (() -> Unit)? = null,
     onFocus: () -> Unit = {},
     onHabits: () -> Unit = {},
+    habitsLast: Boolean = false,
 ) {
     val texts = rememberTexts()
     val clock = rememberClock(repo, state)
@@ -281,7 +282,7 @@ internal fun ListScreen(
     val habitDay = remember(data, clock) { data.habitDay(clock) }
     val habits = stringResource(R.string.habits)
     val withHabits = ref.kind == ListKind.TODAY && habitDay.now.isNotEmpty()
-    val habitsFirst = withHabits && !habitDay.allKept // else out of the way
+    val habitsFirst = withHabits && !habitsLast && !habitDay.allKept // else out of the way
     LaunchedEffect(state.restored) {
         val id = state.restored ?: return@LaunchedEffect
         val row = rows.indexOfFirst { it is Row.Item && it.task.id == id }

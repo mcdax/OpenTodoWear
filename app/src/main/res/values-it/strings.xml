@@ -270,6 +270,7 @@
     <string name="display_options">Aspetto e scorciatoie</string>
     <string name="start_today">Inizia da “Oggi”</string>
     <string name="show_time">Mostra l’ora in alto</string>
+    <string name="habits_last">Abitudini sotto le attività</string>
     <string name="tile_times">Orari nel riquadro</string>
     <string name="tile_add_today">Riquadro: nuove attività per oggi</string>
     <string name="shortcut_speech">Detta dal quadrante</string>

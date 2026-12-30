@@ -260,6 +260,7 @@
     <string name="display_options">顯示與捷徑</string>
     <string name="start_today">開啟時顯示「今天」</string>
     <string name="show_time">在頂端顯示時間</string>
+    <string name="habits_last">習慣顯示在任務下方</string>
     <string name="tile_times">在資訊方塊顯示時間</string>
     <string name="tile_add_today">資訊方塊：新任務設為今天</string>
     <string name="shortcut_speech">從錶面語音輸入</string>

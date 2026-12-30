@@ -260,6 +260,7 @@
     <string name="display_options">显示和快捷方式</string>
     <string name="start_today">打开时显示“今天”</string>
     <string name="show_time">在顶部显示时间</string>
+    <string name="habits_last">习惯显示在任务下方</string>
     <string name="tile_times">功能块显示时间</string>
     <string name="tile_add_today">功能块：新任务设为今天</string>
     <string name="shortcut_speech">从表盘语音输入</string>

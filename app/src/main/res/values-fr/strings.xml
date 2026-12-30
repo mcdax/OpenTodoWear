@@ -270,6 +270,7 @@
     <string name="display_options">Affichage et raccourcis</string>
     <string name="start_today">Démarrer sur « Aujourd’hui »</string>
     <string name="show_time">Afficher l’heure en haut</string>
+    <string name="habits_last">Habitudes sous les tâches</string>
     <string name="tile_times">Heures sur la tuile</string>
     <string name="tile_add_today">Tuile : nouvelles tâches pour aujourd’hui</string>
     <string name="shortcut_speech">Dicter depuis le cadran</string>

@@ -265,6 +265,7 @@
     <string name="display_options">Weergave en snelkoppelingen</string>
     <string name="start_today">Beginnen met ‘Vandaag’</string>
     <string name="show_time">Tijd bovenaan tonen</string>
+    <string name="habits_last">Gewoonten onder de taken</string>
     <string name="tile_times">Tijden op de tegel</string>
     <string name="tile_add_today">Tegel: nieuwe taken voor vandaag</string>
     <string name="shortcut_speech">Dicteren vanaf wijzerplaat</string>
