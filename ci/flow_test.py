@@ -841,7 +841,7 @@ def delete_task():
         tap("^Old note$")
         shown("^Date & time$")
         if undo:
-            all_on_page("Complete", "Date & time", "Reminders", "Deadline", "Priority", "Comments", "Start timer",
+            all_on_page("Complete", "Highlight for today", "Date & time", "Reminders", "Deadline", "Priority", "Comments", "Start timer",
                         "Project", "Labels", "Description", "Add sub-task", "Delete")
         tap("^Delete$")
         x1, y1, x2, y2 = shown("^Bring back “Old note”$")
