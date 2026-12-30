@@ -115,6 +115,13 @@ internal fun TaskScreen(
             }
         }
         if (habit?.avoid != true) button(complete, icon = R.drawable.ic_check, colors = { ButtonDefaults.buttonColors() }) { finish { repo.complete(taskId) } }
+        button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
+            scope.launch {
+                repo.saved {
+                    if (repo.setFocus(taskId, !focused)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) else editor = Editor.FOCUS_FULL
+                }
+            }
+        }
         button(
             date, icon = if (task.recurrence != null) R.drawable.ic_repeat else R.drawable.ic_today,
             iconColor = moment?.takeIf { habit == null }?.let { dateColor(it, clock) }, // a habit is never late
@@ -129,13 +136,6 @@ internal fun TaskScreen(
             editor = Editor.PRIORITY
         }
         button(commentsTitle, icon = R.drawable.ic_comment, value = comments.takeIf { it > 0 }?.toString()) { onComments(taskId) }
-        button(focus, key = "focus", icon = R.drawable.ic_goal, iconColor = TodayColor.takeIf { focused }) {
-            scope.launch {
-                repo.saved {
-                    if (repo.setFocus(taskId, !focused)) haptics.performHapticFeedback(HapticFeedbackType.Confirm) else editor = Editor.FOCUS_FULL
-                }
-            }
-        }
         button(timer, key = "timer", icon = R.drawable.ic_timer, iconColor = TodayColor.takeIf { session != null }) { onFocus(session != null) }
         if (projects.isNotEmpty()) button(
             projectTitle, icon = if (project == null) R.drawable.ic_inbox else R.drawable.ic_project,
