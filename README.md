@@ -4,8 +4,8 @@ Unofficial, standalone Wear OS app for the tasks on your [OpenTodo](https://gith
 see what is due, tick it off, add tasks by voice, and focus on one. It needs no phone app; the watch talks to your
 server itself, also with end-to-end encryption.
 
-**Try it:** download the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest) and see
-[Install](#install).
+**Try it:** get it on [Google Play](https://play.google.com/store/apps/details?id=de.mcdax.opentodowear), or install
+the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest), see [Install](#install).
 
 Not affiliated with OpenTodo, Todoist or Google.
 
@@ -85,6 +85,11 @@ reminders of a task and before the timer starts; without it, both may come late.
 
 You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.32) that the watch can reach.
 
+The easiest way is [Google Play](https://play.google.com/store/apps/details?id=de.mcdax.opentodowear), on the watch
+or from your phone. A new version can take a few days to get there.
+
+### Without Google Play
+
 Download `opentodowear-<version>.apk` from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest).
 Then, on the watch, turn on the developer options (in the settings under "About", tap the build or software version
 seven times), and in them "ADB debugging" and "Wireless debugging". Phone or computer and watch have to be in the same
@@ -106,7 +111,8 @@ If it does not connect, its [help page](https://freepoc.org/wear-installer-2-hel
 
 Turn "Wireless debugging" off again afterwards.
 
-Updates install over it the same way and keep everything.
+Updates install over it the same way and keep everything. Both versions are signed with the same key, so you can also
+switch to Google Play later without signing in again.
 
 `https://` is required, except for servers with a private address (such as `192.168.…` or a VPN like Tailscale).
 
