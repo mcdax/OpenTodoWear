@@ -253,8 +253,8 @@ internal inline fun <reified T> items(answer: JsonElement, name: String): List<T
     return list.mapNotNull { runCatching { AppJson.decodeFromJsonElement<T>(it) }.getOrNull() }
 }
 
-class Api(private val server: HttpUrl, private val token: String) : Backend {
-    private val auth = "Authorization" to "Bearer $token"
+class Api(private val access: Access) : Backend {
+    constructor(server: HttpUrl, token: String) : this(Access(Account(server, email = "", token, tokenId = "", userId = "")))
 
     private suspend fun call(
         method: String,
@@ -262,7 +262,18 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
         body: JsonObject? = null,
         query: Map<String, String> = emptyMap(),
         headers: Map<String, String> = emptyMap(),
-    ): JsonElement = request(server, method, path, body, auth, query, headers).body
+    ): JsonElement {
+        suspend fun send(token: String) =
+            request(access.account.server, method, path, body, "Authorization" to "Bearer $token", query, headers).body
+        val token = access.token()
+        return try {
+            send(token)
+        } catch (e: ApiError) {
+            // Ended before its time, or renewed while this was on its way.
+            if (!e.signedOut || !access.renews) throw e
+            send(access.renew(token))
+        }
+    }
 
     override suspend fun me(): Me {
         val me = call("GET", "me") as? JsonObject ?: throw NotOpenTodo()
@@ -275,7 +286,7 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
             keepOpenSubtasks = me.text("keep_open_subtasks") == "true",
             encrypted = (me["encryption"] as? JsonObject)?.text("enabled") == "true",
             // Tokens for assistants, workspaces and reading lack parts of the API that the app cannot do without.
-            canWrite = (auth?.text("scope") ?: "full") in setOf("full", "admin", "app") && !token.startsWith("otw_"),
+            canWrite = (auth?.text("scope") ?: "full") in setOf("full", "admin", "app") && !access.account.token.startsWith("otw_"),
         )
     }
 
@@ -400,7 +411,9 @@ class Api(private val server: HttpUrl, private val token: String) : Backend {
 
 internal fun JsonObject.text(name: String): String? = (get(name) as? JsonPrimitive)?.contentOrNull
 
-private fun JsonObject.long(name: String): Long? = (get(name) as? JsonPrimitive)?.longOrNull
+internal fun JsonObject.long(name: String): Long? = (get(name) as? JsonPrimitive)?.longOrNull
+
+internal fun JsonObject.isNull(name: String): Boolean = (get(name) ?: JsonNull) is JsonNull
 
 private fun syncBody(device: String, cursor: Long, ops: List<SyncOp>, vararg features: String) = buildJsonObject {
     put("device", device)

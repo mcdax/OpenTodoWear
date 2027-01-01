@@ -54,8 +54,9 @@ class Session private constructor(val context: Context) {
     /** Waits for an answer: [switchAccount] or [keepAccount]. */
     val switching: StateFlow<Switching?> = asking
 
-    @Volatile var account: Account? = null
-        private set
+    /** One for everybody who talks to the server as this account, see [Access]. */
+    @Volatile private var access: Access? = null
+    val account: Account? get() = access?.account
 
     init {
         // Reading the token needs the Keystore, which can take a while on a watch that has just started.
@@ -64,8 +65,8 @@ class Session private constructor(val context: Context) {
                 try {
                     storedKey = accounts.lastKey
                     store = storedKey?.let(::storeOf)
-                    account = accounts.load()
-                    current.value = account?.let(::open)
+                    access = accounts.load()?.let(::accessOf)
+                    current.value = access?.let(::open)
                     // From a sign-in that the end of the app has cut off.
                     accounts.spares().forEach(::unused)
                 } finally {
@@ -92,12 +93,15 @@ class Session private constructor(val context: Context) {
 
     private fun storeOf(key: String) = FileStore(File(folders, key))
 
-    private fun open(account: Account): Repository {
+    private fun accessOf(account: Account) = Access(account, accounts::renewed)
+
+    private fun open(access: Access): Repository {
+        val account = access.account
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         accountScope = scope
         val store = storeOf(account.key).also { store = it }
         val repo = Repository(
-            store, Api(account.server, account.token), accounts.device, scope,
+            store, Api(access), accounts.device, scope,
             onWaiting = { BackgroundSync.sendLater(context, undoMs()) }, undoMs = ::undoMs, keys = accounts.keyStorage(account),
         )
         scope.launch { repo.load() }
@@ -129,7 +133,7 @@ class Session private constructor(val context: Context) {
                 return@withLock
             }
             asking.value = null
-            val old = account
+            val old = access
             accountScope?.cancel()
             store?.close()
             try {
@@ -137,15 +141,14 @@ class Session private constructor(val context: Context) {
             } catch (e: Exception) {
                 store = storedKey?.let(::storeOf)
                 current.value = old?.let(::open)
-                if (new.token != old?.token) unused(new)
+                if (new.token != old?.account?.token) unused(new)
                 throw NotStored(e)
             }
             storedKey = new.key
-            account = new
-            current.value = open(new).also { it.syncSoon() }
+            access = accessOf(new).also { now -> current.value = open(now).also { it.syncSoon() } }
             // Only now that the new account is stored for sure.
             folders.listFiles { file -> file.name != new.key }?.forEach { it.deleteRecursively() }
-            if (old != null && old.token != new.token) scope.launch { revoke(old) }
+            if (old != null && old.account.token != new.token) scope.launch { revoke(old.account) }
         }
         BackgroundSync.schedule(context)
         // Changes that waited for this sign-in; the run that would have sent them has given up.
@@ -202,7 +205,7 @@ class Session private constructor(val context: Context) {
             val old = account
             accountScope?.cancel()
             current.value = null
-            account = null
+            access = null
             accounts.clear()
             store?.close()
             store = null
@@ -217,12 +220,13 @@ class Session private constructor(val context: Context) {
         if (old != null) revoke(old)
     }
 
-    /** Ends the access of a token this watch created; one the user typed in belongs to the user. */
+    /** Ends access that was given to this watch; a token the user typed in belongs to the user. */
     private suspend fun revoke(account: Account) {
         if (account.tokenId.isEmpty()) return
         withTimeoutOrNull(10_000) {
             try {
-                Api(account.server, account.token).deleteToken(account.tokenId)
+                if (account.refresh.isNotEmpty()) signOutDevice(account.server, account.refresh)
+                else Api(account.server, account.token).deleteToken(account.tokenId)
                 accounts.forgetSpare(account)
             } catch (e: CancellationException) {
                 throw e
