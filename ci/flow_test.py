@@ -233,7 +233,12 @@ def phone_sign_in():
     with Phone() as phone:
         sh("input keyevent HOME")
         time.sleep(6)  # longer than the watch stays connected without a screen
-        phone.server()
+        phone.do(server=screens.device_url(SERVER))
+        time.sleep(3)
+        start_app("")
+        phone.expect("account", "")
+        sh("input keyevent HOME")
+        time.sleep(6)
         phone.do(**account(password="wrong"))
         time.sleep(3)
         start_app("")
