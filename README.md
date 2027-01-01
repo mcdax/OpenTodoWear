@@ -58,6 +58,8 @@ Not affiliated with OpenTodo, Todoist or Google.
 - **Sign in on the phone:** scan the code on the watch and type the password on the phone. It works on any network,
   through a relay that cannot read what it passes on, or without any other server if both are in the same Wi-Fi.
   Two-factor codes and API tokens work too.
+- **Single sign-on:** if your server has it, sign in on the server's own page in the phone's browser and compare the code
+  with the one on the watch. This needs an OpenTodo server newer than 1.35.
 - 16 languages: Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean,
   Polish, Portuguese (Brazil), Russian, Spanish, Swedish, Turkish and Ukrainian. Tell me if a translation sounds off.
 - **Your colours, your font:** eight accent colours, vivid or toned down, three backgrounds, buttons, corners, five fonts,

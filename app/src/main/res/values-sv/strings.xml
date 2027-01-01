@@ -152,6 +152,14 @@
     <string name="phone_denied">Inte inloggad. Inget har ändrats.</string>
     <string name="phone_taken">En annan mobil har redan använt koden.</string>
     <string name="phone_failed">Anslutningen till mobilen bröts.</string>
+    <string name="signed_in">Inloggad</string>
+    <string name="compare">Jämför koden</string>
+    <string name="compare_why">Godkänn på telefonen om den visar samma kod</string>
+    <string name="sign_in_other">Andra sätt</string>
+    <string name="error_refused">Inloggningen nekades</string>
+    <string name="error_limited_title">Full åtkomst behövs</string>
+    <string name="error_limited">Klockan ändrar också uppgifter. Välj full åtkomst till alla arbetsytor.</string>
+    <string name="error_demo">En demoserver låter inte en klocka logga in</string>
     <string name="phone_done">Klart</string>
     <string name="page_language">sv</string>
     <string name="phone_wait">Ansluter till wifi…</string>

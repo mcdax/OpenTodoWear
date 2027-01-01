@@ -21,13 +21,14 @@ never reach another one.
 | Layer | Files | Purpose |
 |---|---|---|
 | Server | `Api.kt` | The OpenTodo REST API: requests, answers, stable error codes. The only file that talks to the server. |
+| | `Access.kt` | The access an account shows the server. That of a device ends after an hour: renewed once for the whole app, and stored before it is used. |
 | | `ChangeLog.kt` | The server's change log (`/sync`), for what REST does not offer: preferences, focus, reminders, comments, new encrypted tasks. |
 | Data | `Model.kt` | Tasks, projects, labels, filters, completions, and the queued changes (`Op`). |
 | | `TaskLogic.kt` | What a list contains and in which order, repeating tasks, postponing, goals. Plain Kotlin. |
 | | `Filter.kt`, `QuickAdd.kt` | Saved filters and the line typed for a new task, read on the watch: for encrypted accounts, whose texts the server cannot read. |
 | | `Habits.kt` | What a habit counts today, what a tap on it means, and which tile rows show it. Plain Kotlin. |
 | | `Focus.kt` | The focus timer: phases, breaks, the logged time. Plain Kotlin. |
-| | `Store.kt` | Reads and writes the snapshot, the queue and the account; encrypts the token and the account key with a Keystore key. |
+| | `Store.kt` | Reads and writes the snapshot, the queue and the account; encrypts the tokens and the account key with a Keystore key. |
 | | `Session.kt` | Who is signed in: loads the account, changes it, signs out. |
 | | `Repository.kt` | The state every screen reads. Applies changes at once, queues, sends and replays them; undo. |
 | | `Reminders.kt` | When a task's reminders are due, by the rules of the server, and how they are changed. |
@@ -36,6 +37,7 @@ never reach another one.
 | Encryption | `Crypto.kt` | OpenTodo's end-to-end encryption: passphrase → account key, sealing and opening a field. Plain Kotlin. |
 | | `Encrypted.kt` | An encrypted account: unlocking it, opening what the server sent, sealing what is sent. |
 | Sign-in | `SignIn.kt` | Password → API token, with two-factor code; why it failed. |
+| | `DeviceSignIn.kt` | Signing in on the server's own page, with single sign-on: what a server offers, the code, waiting for the approval. |
 | | `PhoneSignIn.kt` | Acts on what the phone sends: signs in or unlocks, asks on the watch before it does. |
 | | `Dialogue.kt` | The conversation with the phone: sealed questions and answers in rounds ([protocol](relay/PROTOCOL.md)). The same for both ways. |
 | | `RelayLink.kt`, `PhoneServer.kt` | The two ways: a relay on the internet, or a small HTTP server on the watch for the same Wi-Fi. |
@@ -47,7 +49,7 @@ never reach another one.
 | | `CommentsScreen.kt` | The comments of a task. |
 | | `HabitsScreen.kt` | The habits of today, and one habit. |
 | | `FocusScreen.kt` | Starting a focus session, and the running timer. |
-| | `SignInScreen.kt`, `PhoneScreen.kt`, `SettingsScreen.kt`, `LookScreen.kt` | Signing in and unlocking on the watch or the phone, settings, appearance. |
+| | `SignInScreen.kt`, `PhoneScreen.kt`, `BrowserScreen.kt`, `SettingsScreen.kt`, `LookScreen.kt` | Signing in and unlocking on the watch or the phone, signing in again on the server's page, settings, appearance. |
 | | `AllowScreen.kt` | The offer to allow notifications and exact alarms, once after signing in. |
 | | `CommonUi.kt`, `Input.kt`, `Texts.kt`, `Look.kt`, `Theme.kt`, `AppIcon.kt` | Shared pieces: list frame, voice and keyboard input, dates as text; what can be chosen about the appearance and the colours, type and shapes that follow from it; the icon in the launcher. |
 | Outside the app | `Tiles.kt`, `Complications.kt`, `Surfaces.kt` | Tiles and complications from stored data, and refreshing them. |

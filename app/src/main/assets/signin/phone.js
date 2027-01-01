@@ -15,21 +15,23 @@ export const RELAYS = {
 const NONCE = 12
 const TAG = 16
 const PROTOCOL = 'opentodowear-signin/v1'
-const ENDS = new Set(['done', 'watch', 'denied', 'taken'])
+const ENDS = new Set(['done', 'watch', 'denied', 'taken', 'refused', 'expired', 'limited', 'failed'])
 
 export const toBase64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 export const fromBase64 = text => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0))
 
 /**
  * What the code says after "#", or null if it is not one of ours. Without a relay the watch itself served the page.
- * @returns {{ base: string, sid: string, key: Uint8Array, unlock: boolean, language: string } | null}
+ * The last character of the key has four bits to spare. One of them says that the watch can tell how one signs in to a
+ * server; those of apps up to 0.5.0 are zero.
+ * @returns {{ base: string, sid: string, key: Uint8Array, ways: boolean, unlock: boolean, language: string } | null}
  */
 export function parseCode(fragment, relays = RELAYS) {
   const match = /^#?(?:([a-z])([\w-]{22}))?([\w-]{22})(u)?(?:\.([a-z]{2,3}))?$/.exec(fragment)
   if (!match) return null
   const [, relay, sid, key, unlock, language] = match
   if (relay && !Object.hasOwn(relays, relay)) return null
-  return { base: relay ? relays[relay] : '', sid: sid ?? 'local', key: fromBase64(key), unlock: !!unlock, language: language ?? 'en' }
+  return { base: relay ? relays[relay] : '', sid: sid ?? 'local', key: fromBase64(key), ways: 'BRhx'.includes(key.at(-1)), unlock: !!unlock, language: language ?? 'en' }
 }
 
 const aad = (sid, kind, round) => new TextEncoder().encode(`${PROTOCOL}|${sid}|${kind}|${round}`)

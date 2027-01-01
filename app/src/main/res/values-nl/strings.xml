@@ -152,6 +152,14 @@
     <string name="phone_denied">Niet aangemeld. Er is niets veranderd.</string>
     <string name="phone_taken">Een andere telefoon heeft deze code al gebruikt.</string>
     <string name="phone_failed">De verbinding met de telefoon is verbroken.</string>
+    <string name="signed_in">Aangemeld</string>
+    <string name="compare">Vergelijk de code</string>
+    <string name="compare_why">Keur goed op je telefoon als daar dezelfde code staat</string>
+    <string name="sign_in_other">Andere manieren</string>
+    <string name="error_refused">Het aanmelden is geweigerd</string>
+    <string name="error_limited_title">Volledige toegang nodig</string>
+    <string name="error_limited">Het horloge wijzigt ook taken. Kies volledige toegang voor alle werkruimten.</string>
+    <string name="error_demo">Op een demoserver kan een horloge zich niet aanmelden</string>
     <string name="phone_done">Klaar</string>
     <string name="page_language">nl</string>
     <string name="phone_wait">Verbinden met wifi…</string>

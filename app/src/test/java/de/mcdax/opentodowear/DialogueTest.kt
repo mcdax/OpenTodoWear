@@ -75,7 +75,9 @@ class DialogueTest {
     @Test
     fun `the code says which relay, session, key and language`() = runTest {
         val dialogue = Dialogue(backgroundScope, "s".repeat(22), { 0 }, ByteArray(16)) { PageAnswer("done") }
-        val key = "A".repeat(22)
+        // The last character also says that this watch can tell how one signs in to a server; the key is the same.
+        val key = "A".repeat(21) + "B"
+        assertArrayEquals(ByteArray(16), Base64.getUrlDecoder().decode(key))
         assertEquals("b${"s".repeat(22)}$key", codeFragment(dialogue, Relay('b', "https://example.org", "https://page.example/"), unlock = false, language = "en"))
         assertEquals("b${"s".repeat(22)}${key}u.de", codeFragment(dialogue, Relay('b', "https://example.org", "https://page.example/"), unlock = true, language = "de"))
         assertEquals("$key.de", codeFragment(dialogue, null, unlock = false, language = "de"))

@@ -152,6 +152,14 @@
     <string name="phone_denied">Вхід не виконано. Нічого не змінилося.</string>
     <string name="phone_taken">Цей код уже використав інший телефон.</string>
     <string name="phone_failed">Зв’язок із телефоном перервався.</string>
+    <string name="signed_in">Вхід виконано</string>
+    <string name="compare">Порівняйте код</string>
+    <string name="compare_why">Підтвердьте на телефоні, якщо там той самий код</string>
+    <string name="sign_in_other">Інші способи</string>
+    <string name="error_refused">У вході відмовлено</string>
+    <string name="error_limited_title">Потрібен повний доступ</string>
+    <string name="error_limited">Годинник також змінює завдання. Виберіть повний доступ до всіх робочих областей.</string>
+    <string name="error_demo">На демосервер із годинника ввійти не можна</string>
     <string name="phone_done">Готово</string>
     <string name="page_language">uk</string>
     <string name="phone_wait">Підключення до Wi-Fi…</string>

@@ -106,8 +106,13 @@ class Phone:
         self.node = subprocess.Popen(["node", script, SERIAL, self.url, RELAY], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
     def __enter__(self):
-        self.expect("account|locked", "")
+        self.expect("server|locked", "")
         return self
+
+    def server(self):
+        """Names the server, which the watch asks how one can sign in: this one only knows passwords and tokens."""
+        self.do(server=screens.device_url(SERVER))
+        self.expect("account", "")
 
     def __exit__(self, *_):
         self.node.stdin.close()
@@ -136,7 +141,7 @@ def with_relay(url=None):
 
 
 def account(email=EMAIL, password=PASSWORD):
-    return {"server": screens.device_url(SERVER), "email": email, "password": password}
+    return {"email": email, "password": password}
 
 
 def watch_tokens(server):
@@ -228,6 +233,12 @@ def phone_sign_in():
     with Phone() as phone:
         sh("input keyevent HOME")
         time.sleep(6)  # longer than the watch stays connected without a screen
+        phone.do(server=screens.device_url(SERVER))
+        time.sleep(3)
+        start_app("")
+        phone.expect("account", "")
+        sh("input keyevent HOME")
+        time.sleep(6)
         phone.do(**account(password="wrong"))
         time.sleep(3)
         start_app("")
@@ -1159,7 +1170,7 @@ def token_choice_centred():
 @step
 def access_removed():
     """A token removed on the server: the watch says so at the top of the start page, where it is seen without scrolling,
-    and signing in again offers a code for the phone."""
+    and signing in again offers a code for the phone, as this server has no page for it."""
     screens.sign_in(SERVER)
     for token in api.call("GET", "/tokens")["tokens"]:
         if token["name"].startswith("OpenTodoWear"):
@@ -1186,6 +1197,7 @@ def phone_on_wifi():
     open_app(with_relay("http://localhost:9"))
     wifi_code()
     with Phone() as phone:
+        phone.server()
         phone.do(**account())
         shown(r"^Sign in\?$", 30)
         tap("^Don't sign in$")
@@ -1197,7 +1209,8 @@ def phone_on_wifi():
     wifi_code()
     with Phone() as phone:
         phone.do(reload=True)
-        phone.expect("account", "")
+        phone.expect("server", "")
+        phone.server()
         phone.do(**account())
         shown(r"^Sign in\?$", 30)
         tap("^Sign in$")
@@ -1233,6 +1246,7 @@ def encrypted_account():
     open_app(with_relay())
     tap("^Sign in on phone$")
     with Phone() as phone:
+        phone.server()
         phone.do(**account(email))
         shown(r"^Sign in\?$", 30)
         tap("^Sign in$")

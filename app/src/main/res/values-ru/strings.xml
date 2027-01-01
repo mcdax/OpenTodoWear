@@ -152,6 +152,14 @@
     <string name="phone_denied">Вход не выполнен. Ничего не изменилось.</string>
     <string name="phone_taken">Этот код уже использован на другом телефоне.</string>
     <string name="phone_failed">Связь с телефоном прервалась.</string>
+    <string name="signed_in">Вход выполнен</string>
+    <string name="compare">Сравните код</string>
+    <string name="compare_why">Подтвердите на телефоне, если там тот же код</string>
+    <string name="sign_in_other">Другие способы</string>
+    <string name="error_refused">Во входе отказано</string>
+    <string name="error_limited_title">Нужен полный доступ</string>
+    <string name="error_limited">Часы также меняют задачи. Выберите полный доступ ко всем рабочим пространствам.</string>
+    <string name="error_demo">На демо-сервер с часов войти нельзя</string>
     <string name="phone_done">Готово</string>
     <string name="page_language">ru</string>
     <string name="phone_wait">Подключение к Wi-Fi…</string>

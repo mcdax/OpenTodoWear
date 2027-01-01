@@ -13,7 +13,7 @@ let browser
 before(async () => { browser = await chromium.launch({ executablePath }) })
 after(() => browser?.close())
 
-async function open(t, answer, extra = '') {
+async function open(t, answer, extra = '', ways = false) {
   const watch = await startWatch(answer)
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, colorScheme: t.name.includes('dark') ? 'dark' : 'light' })
   const page = await context.newPage()
@@ -25,7 +25,7 @@ async function open(t, answer, extra = '') {
     watch.stop()
     assert.deepEqual(errors, [])
   })
-  await page.goto(watch.address(extra))
+  await page.goto(watch.address(extra, ways))
   return { watch, page, context }
 }
 
@@ -222,4 +222,166 @@ test('an address without a code explains itself', async t => {
   await fresh.goto(`${watch.base}/#nonsense`)
   await see(fresh, en.noCode)
   assert.equal(await fresh.locator('#form').isVisible(), false)
+})
+
+const offer = {
+  state: 'browser', message: '', server: 'todo.example', sso: 'Authentik', url: 'https://todo.example/device?code=WDJB-MJHT', code: 'WDJB-MJHT', browser: true, password: true,
+}
+const plain = { state: 'account', message: '', server: 'todo.example', browser: true, password: true }
+/** A watch that knows the ways. [rest] answers what is not about them; [ends] says how the browser sign-in ends. */
+const knows = (first, rest = () => ({ state: 'done' }), ends = () => new Promise(() => {})) => values =>
+  values.wait ? ends() : values.ways ? first : values.browser ? { ...offer, sso: first.sso ?? '' } : rest(values)
+async function server(page) {
+  await page.locator('#server').fill('todo.example')
+  await page.locator('#go').click()
+}
+const shown = (page, id) => page.locator(`#${id}`).isVisible()
+
+test('opens the page of the server with single sign-on and asks for the passphrase after it', async t => {
+  let end
+  const { watch, page, context } = await open(t, knows(offer, () => ({ state: 'done' }), () => new Promise(done => { end = done })), '', true)
+  await see(page, en.whichServer)
+  for (const id of ['email', 'password', 'token', 'switch']) assert.equal(await shown(page, id), false, id)
+  await picture(page, 'server')
+  await server(page)
+  await see(page, 'WDJB-MJHT')
+  await see(page, en.same)
+  await picture(page, 'browser')
+  const link = page.locator('#open')
+  assert.equal(await link.textContent(), 'Sign in with Authentik')
+  assert.equal(await link.getAttribute('href'), offer.url)
+  await context.route('https://todo.example/**', route => route.fulfill({ body: 'the server' }))
+  const [tab] = await Promise.all([context.waitForEvent('page'), link.click()])
+  await tab.waitForLoadState()
+  assert.equal(await tab.evaluate(() => opener), null)
+  assert.ok(await shown(page, 'open'), 'this page stays for the passphrase')
+  await tab.close()
+  await see(page, en.confirm)
+  end({ state: 'passphrase' })
+  await see(page, en.unlockTitle)
+  await page.locator('#passphrase').fill('correct horse')
+  await page.locator('#go').click()
+  await see(page, en.done)
+  assert.deepEqual(watch.asked, [{ ways: true, server: 'todo.example' }, { wait: true }, { passphrase: 'correct horse' }])
+})
+
+test('asks again as long as the sign-in in the browser goes on, in German and dark', async t => {
+  let asked = 0
+  const { watch, page } = await open(t, knows(offer, undefined, () => new Promise(done => setTimeout(done, 1_000, ++asked < 3 ? offer : { state: 'limited', message: 'Vollzugriff nötig' }))), '.de', true)
+  await see(page, de.whichServer)
+  await server(page)
+  await see(page, 'WDJB-MJHT')
+  assert.equal(await page.locator('#open').textContent(), 'Mit Authentik anmelden')
+  await picture(page, 'browser-de-dark')
+  await see(page, 'Vollzugriff nötig')
+  assert.equal(await shown(page, 'form'), false)
+  assert.equal(watch.asked.length, 4)
+})
+
+test('takes another way while the sign-in in the browser is open', async t => {
+  let next
+  const { watch, page } = await open(t, knows(offer, undefined, () => new Promise(done => { next = done })), '', true)
+  await server(page)
+  await see(page, 'WDJB-MJHT')
+  await page.locator('#switch').click()
+  await see(page, en.othersWhy)
+  await picture(page, 'others')
+  assert.equal(await shown(page, 'byBrowser'), false)
+  await page.locator('#switch').click()
+  await see(page, 'WDJB-MJHT')
+  await page.locator('#switch').click()
+  await page.locator('#byToken').click()
+  assert.equal(await shown(page, 'server'), false)
+  await page.locator('#token').fill('otd_1')
+  await page.locator('#go').click()
+  await page.waitForTimeout(300)
+  assert.equal(watch.asked.length, 2, 'one question at a time')
+  next(offer)
+  await see(page, en.done)
+  assert.deepEqual(watch.asked.at(-1), { server: 'todo.example', token: 'otd_1' })
+})
+
+test('a sign-in that ended in the browser meanwhile goes before what was entered', async t => {
+  let end
+  const { watch, page } = await open(t, knows(offer, undefined, () => new Promise(done => { end = done })), '', true)
+  await server(page)
+  await page.locator('#switch').click()
+  await page.locator('#byPassword').click()
+  await page.locator('#email').fill('a@b.example')
+  await page.locator('#password').fill('secret')
+  await page.locator('#go').click()
+  end({ state: 'done' })
+  await see(page, en.done)
+  assert.equal(watch.asked.length, 2)
+})
+
+test('asks for the password first without single sign-on', async t => {
+  const { watch, page } = await open(t, knows(plain), '', true)
+  await server(page)
+  await see(page, en.intro)
+  await picture(page, 'password')
+  await page.locator('#switch').click()
+  // Nobody has tried the server's page yet, so there is no talk of it not opening.
+  assert.equal(await page.locator('#intro').textContent(), en.intro)
+  await page.locator('#byBrowser').click()
+  await see(page, en.same)
+  assert.equal(await page.locator('#open').textContent(), en.inBrowser)
+  await page.locator('#switch').click()
+  await page.locator('#byPassword').click()
+  assert.equal(await shown(page, 'server'), false)
+  assert.ok(await shown(page, 'password'))
+  assert.deepEqual(watch.asked, [{ ways: true, server: 'todo.example' }, { browser: true }, { wait: true }])
+})
+
+test('an address that is none is asked for again; an older server has no browser sign-in', async t => {
+  let once = false
+  const { watch, page } = await open(t, values => values.ways ? once ? { ...plain, browser: false } : (once = true, { state: 'error', message: 'No such server' }) : { state: 'done' }, '', true)
+  await server(page)
+  await see(page, 'No such server')
+  await server(page)
+  await see(page, en.intro)
+  await page.locator('#switch').click()
+  assert.equal(await shown(page, 'byBrowser'), false)
+  await page.locator('#byPassword').click()
+  await page.locator('#email').fill('a@b.example')
+  await page.locator('#password').fill('secret')
+  await page.locator('#go').click()
+  await see(page, en.done)
+  assert.deepEqual(watch.asked.at(-1), { server: 'todo.example', email: 'a@b.example', password: 'secret' })
+})
+
+test('a server with single sign-on only has tokens as the other way', async t => {
+  const { page } = await open(t, knows({ ...offer, password: false }), '', true)
+  await server(page)
+  await page.locator('#switch').click()
+  assert.equal(await shown(page, 'byPassword'), false)
+  await page.locator('#byToken').click()
+  assert.ok(await shown(page, 'token'))
+})
+
+test('goes on in the browser sign-in after the phone has loaded the page again, and stores no address', async t => {
+  let end
+  const { watch, page } = await open(t, knows(offer, undefined, () => new Promise(done => { end = done })), '', true)
+  await server(page)
+  await see(page, 'WDJB-MJHT')
+  const stored = await page.evaluate(() => JSON.stringify({ ...sessionStorage }))
+  for (const secret of ['todo.example', 'WDJB']) assert.ok(!stored.includes(secret), stored)
+  await page.waitForTimeout(300)
+  await page.reload()
+  end(offer)
+  await see(page, 'WDJB-MJHT')
+  await page.locator('#switch').click()
+  await page.locator('#byPassword').click()
+  end(offer)
+  await page.waitForTimeout(1_500)
+  await page.reload()
+  await see(page, 'WDJB-MJHT')
+  assert.deepEqual(watch.asked.map(q => Object.keys(q)[0]), ['ways', 'wait', 'wait', 'ways', 'wait'])
+})
+
+test('never opens anything but a page on the web', async t => {
+  const { page } = await open(t, knows({ ...offer, url: 'javascript:alert(1)' }), '', true)
+  await server(page)
+  await see(page, 'WDJB-MJHT')
+  assert.equal(await page.locator('#open').getAttribute('href'), null)
 })

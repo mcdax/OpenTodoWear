@@ -152,6 +152,14 @@
     <string name="phone_denied">未登入，沒有任何變更。</string>
     <string name="phone_taken">另一支手機已使用這個 QR 碼。</string>
     <string name="phone_failed">與手機的連線已中斷。</string>
+    <string name="signed_in">已登入</string>
+    <string name="compare">核對代碼</string>
+    <string name="compare_why">如果手機上顯示相同的代碼，請核准</string>
+    <string name="sign_in_other">其他方式</string>
+    <string name="error_refused">登入遭到拒絕</string>
+    <string name="error_limited_title">需要完整存取權</string>
+    <string name="error_limited">手錶也會變更任務。請選擇對所有工作區的完整存取權。</string>
+    <string name="error_demo">示範伺服器不允許手錶登入</string>
     <string name="phone_done">完成</string>
     <string name="page_language">zht</string>
     <string name="phone_wait">正在連線至 Wi-Fi…</string>

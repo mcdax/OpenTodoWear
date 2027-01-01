@@ -1,6 +1,5 @@
 package de.mcdax.opentodowear
 
-import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -21,7 +20,7 @@ sealed interface SignInStep {
 }
 
 /** Why signing in failed, for a message the user can act on. */
-enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, READ_ONLY, STORAGE, PASSPHRASE, KEY_SET, OTHER }
+enum class SignInError { ADDRESS, INSECURE, OFFLINE, NOT_OPENTODO, CREDENTIALS, CODE, LOCKED, TOKEN, READ_ONLY, STORAGE, PASSPHRASE, KEY_SET, REFUSED, EXPIRED, LIMITED, DEMO, OTHER }
 
 /** The access token may not change anything, so ticking off could never work. */
 class ReadOnlyToken : Exception("read-only token")
@@ -34,6 +33,7 @@ internal fun signInError(e: Throwable): SignInError = when {
     e is NotOpenTodo -> SignInError.NOT_OPENTODO
     e is InsecureConnection -> SignInError.INSECURE
     e is ReadOnlyToken -> SignInError.READ_ONLY
+    e is LimitedAccess -> SignInError.LIMITED
     e is NotStored -> SignInError.STORAGE
     e is WrongPassphrase -> SignInError.PASSPHRASE
     e is UnusableKeySet -> SignInError.KEY_SET
@@ -41,6 +41,9 @@ internal fun signInError(e: Throwable): SignInError = when {
     e is ApiError -> when {
         e.code == "invalid_credentials" -> SignInError.CREDENTIALS
         e.code == "mfa_code_invalid" -> SignInError.CODE
+        e.code == "access_denied" -> SignInError.REFUSED
+        e.code == "expired_token" || e.code == "invalid_grant" -> SignInError.EXPIRED
+        e.code == "demo_restricted" -> SignInError.DEMO
         e.status == 429 -> SignInError.LOCKED
         e.status == 401 -> SignInError.TOKEN
         // Rejected before the password was even looked at, e.g. an e-mail address that is none.
@@ -91,7 +94,7 @@ private suspend fun newToken(server: HttpUrl, email: String, cookie: String, cre
     return withContext(NonCancellable) {
         val auth = "Cookie" to cookie
         try {
-            val name = buildJsonObject { put("name", "OpenTodoWear (${Build.MODEL ?: "watch"})") }
+            val name = buildJsonObject { put("name", deviceName()) }
             val answer = request(server, "POST", "tokens", name, auth).body as? JsonObject
             val secret = answer?.text("secret") ?: throw NotOpenTodo()
             // Without its id nobody could end this access any more.

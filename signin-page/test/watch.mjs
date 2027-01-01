@@ -6,7 +6,9 @@ import { ENVELOPE_BYTES, open, seal, toBase64 } from '../../app/src/main/assets/
 
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' }
 const PAGE = new URL('../../app/src/main/assets/signin/', import.meta.url)
-const ENDS = ['done', 'watch', 'denied', 'taken']
+const ENDS = ['done', 'watch', 'denied', 'taken', 'refused', 'expired', 'limited', 'failed']
+
+export const marked = key => key.slice(0, -1) + { A: 'B', Q: 'R', g: 'h', w: 'x' }[key.at(-1)]
 
 /** [answer]: what the watch says to { values, round }; may be a promise. */
 export async function startWatch(answer) {
@@ -53,7 +55,8 @@ export async function startWatch(answer) {
   const base = `http://127.0.0.1:${server.address().port}`
   return Object.assign(watch, {
     base, key,
-    address: (extra = '') => `${base}/#${toBase64(key)}${extra}`,
+    /** [ways]: of a watch that can tell how one signs in to a server; marked in the last character of the key. */
+    address: (extra = '', ways = false) => `${base}/#${ways ? marked(toBase64(key)) : toBase64(key)}${extra}`,
     stop: () => { server.closeAllConnections(); server.close() },
   })
 }

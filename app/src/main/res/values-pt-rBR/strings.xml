@@ -152,6 +152,14 @@
     <string name="phone_denied">Login não feito. Nada mudou.</string>
     <string name="phone_taken">Outro celular já usou este código.</string>
     <string name="phone_failed">A conexão com o celular foi perdida.</string>
+    <string name="signed_in">Conectado</string>
+    <string name="compare">Compare o código</string>
+    <string name="compare_why">Aprove no celular se ele mostrar o mesmo código</string>
+    <string name="sign_in_other">Outras formas</string>
+    <string name="error_refused">A entrada foi recusada</string>
+    <string name="error_limited_title">Acesso total necessário</string>
+    <string name="error_limited">O relógio também altera tarefas. Escolha acesso total a todos os espaços de trabalho.</string>
+    <string name="error_demo">Um servidor de demonstração não permite entrar com um relógio</string>
     <string name="phone_done">Pronto</string>
     <string name="page_language">pt</string>
     <string name="phone_wait">Conectando ao Wi-Fi…</string>

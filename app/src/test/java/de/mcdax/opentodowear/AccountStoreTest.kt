@@ -82,6 +82,47 @@ class AccountStoreTest {
     }
 
     @Test
+    fun `an account of an earlier version stays signed in with its token`() {
+        // As version 0.5.0 has written it.
+        prefs.edit().putString("server", "https://todo.example/").putString("email", "a@b.example").putString("token", "otd_a".reversed())
+            .putString("tokenId", "t1").putString("userId", "u1").putString("spare.t2", "https://todo.example/\notd_b".reversed()).commit()
+        assertEquals(anna, store.load())
+        assertEquals("", store.load()!!.refresh)
+        assertEquals(listOf("otd_b" to ""), store.spares().map { it.token to it.refresh })
+    }
+
+    @Test
+    fun `the access of a device is stored with what renews it`() {
+        val device = anna.copy(token = "a1", tokenId = "device-1", refresh = "r1", expiresAt = 1_234)
+        store.keepSpare(device)
+        assertEquals(listOf("a1" to "r1"), store.spares().map { it.token to it.refresh })
+        store.save(device, key)
+        assertEquals(device, store.load())
+        assertTrue(store.spares().isEmpty())
+        assertTrue("unreadable for others", prefs.all.values.none { it == "a1" || it == "r1" })
+        val renewed = device.copy(token = "a2", refresh = "r2", expiresAt = 5_678)
+        full { store.renewed(renewed) }
+        assertEquals(device, store.load())
+        store.renewed(renewed)
+        assertEquals(renewed, store.load())
+        assertArrayEquals(key.bytes, store.keyStorage(device).loadKey()?.bytes)
+        store.save(anna)
+        assertEquals("nothing left of the device", anna, store.load())
+    }
+
+    @Test
+    fun `access that was renewed while signing out does not come back`() {
+        val device = anna.copy(tokenId = "device-1", refresh = "r1", expiresAt = 1)
+        store.save(device)
+        store.clear()
+        store.renewed(device.copy(refresh = "r2"))
+        assertNull(store.load())
+        store.save(ben)
+        store.renewed(device.copy(refresh = "r2"))
+        assertEquals(ben, store.load())
+    }
+
+    @Test
     fun `access that can only not be read at the moment is still ended later`() {
         store.keepSpare(anna)
         for (e in listOf(ProviderException("busy"), IllegalStateException())) {

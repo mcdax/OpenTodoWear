@@ -14,8 +14,20 @@
   <form id="form" hidden>
     <p id="message" role="alert" hidden></p>
     <fieldset id="fields">
+      <p id="name"></p>
+      <div id="browser">
+        <p id="compare"></p>
+        <p data-text="same"></p>
+        <a id="open" class="button" target="_blank" rel="noopener noreferrer"></a>
+        <p data-text="stay"></p>
+      </div>
+      <div id="others">
+        <button id="byBrowser" type="button"></button>
+        <button id="byPassword" type="button" data-text="usePassword"></button>
+        <button id="byToken" type="button" data-text="useToken"></button>
+      </div>
       <div id="account">
-        <label><span data-text="server"></span><input id="server" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <label class="server"><span data-text="server"></span><input id="server" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
         <label class="user"><span data-text="email"></span><input id="email" type="email" autocomplete="username" autocapitalize="none"></label>
         <label class="user"><span data-text="password"></span><input id="password" type="password" autocomplete="current-password"></label>
         <label class="token"><span data-text="token"></span><input id="token" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"></label>

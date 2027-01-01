@@ -104,8 +104,14 @@ class FileStore(private val dir: File) : Store {
 
 internal const val LOG = "OpenTodoWear"
 
-/** The signed-in account. */
-data class Account(val server: HttpUrl, val email: String, val token: String, val tokenId: String, val userId: String)
+/**
+ * The signed-in account. [refresh]: only of a device that was signed in in the browser; its [token] works until [expiresAt]
+ * and is then renewed, see [Access]. Without it the token lasts.
+ */
+data class Account(
+    val server: HttpUrl, val email: String, val token: String, val tokenId: String, val userId: String,
+    val refresh: String = "", val expiresAt: Long = 0,
+)
 
 /** Names the data of one user on one server; no two accounts share it. */
 internal fun accountKey(server: String, userId: String): String =
@@ -114,8 +120,8 @@ internal fun accountKey(server: String, userId: String): String =
 internal val Account.key: String get() = accountKey(server.toString(), userId)
 
 /**
- * After sign-in keeps only an API token of its own, never the password. The token is stored encrypted with a key
- * from the Android Keystore; address and e-mail are not secret and are stored in plain text.
+ * After sign-in keeps only an API token or the access of a device, never the password. Both are stored encrypted with a
+ * key from the Android Keystore; address and e-mail are not secret and are stored in plain text.
  *
  * Whatever reads and then writes does so alone: a sign-in, a sync and the clean-up of unused access can come together.
  */
@@ -137,14 +143,17 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
     @Synchronized fun load(): Account? {
         val stored = prefs.getString("token", null) ?: return null
         val server = lastServer.toHttpUrlOrNull() ?: return null
-        val token = try {
-            safe.decrypt(stored)
+        val (token, refresh) = try {
+            safe.decrypt(stored) to prefs.getString("refresh", null)?.let(safe::decrypt).orEmpty()
         } catch (e: Exception) {
             // Keystore key gone (e.g. after the screen lock was reset): sign in again.
             log("Token no longer readable", e)
             return null
         }
-        return Account(server, lastEmail, token, prefs.getString("tokenId", "").orEmpty(), prefs.getString("userId", "").orEmpty())
+        return Account(
+            server, lastEmail, token, prefs.getString("tokenId", "").orEmpty(), prefs.getString("userId", "").orEmpty(),
+            refresh, prefs.getString("expires", null)?.toLongOrNull() ?: 0,
+        )
     }
 
     /**
@@ -152,17 +161,32 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
      * Reads and writes the disk and the Keystore: not for the main thread.
      */
     @Synchronized fun save(account: Account, key: AccountKey? = null) {
-        val token = safe.encrypt(account.token)
+        val token = tokenOf(account)
         val vault = key?.let { safe.encrypt(it.write()) }
         val other = account.key != lastKey
         change {
             if (vault != null) putString("vault", vault) else if (other) remove("vault")
             putString("server", account.server.toString())
             putString("email", account.email)
-            putString("token", token)
+            token()
             putString("tokenId", account.tokenId)
             putString("userId", account.userId)
             remove(SPARE + account.tokenId)
+        }
+    }
+
+    /** The access of [account] was renewed. Does nothing if it is no longer signed in. Not for the main thread. */
+    @Synchronized fun renewed(account: Account) {
+        if (prefs.getString("tokenId", null) == account.tokenId) change(tokenOf(account))
+    }
+
+    private fun tokenOf(account: Account): SharedPreferences.Editor.() -> Unit {
+        val token = safe.encrypt(account.token)
+        val refresh = account.refresh.ifEmpty { null }?.let(safe::encrypt)
+        return {
+            putString("token", token)
+            if (refresh != null) putString("refresh", refresh) else remove("refresh")
+            if (refresh != null) putString("expires", account.expiresAt.toString()) else remove("expires")
         }
     }
 
@@ -182,7 +206,7 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
      * the app ends in between, the next start finds it in [spares] and can end it.
      */
     @Synchronized fun keepSpare(account: Account) {
-        val stored = safe.encrypt(account.server.toString() + "\n" + account.token)
+        val stored = safe.encrypt(listOfNotNull(account.server, account.token, account.refresh.ifEmpty { null }).joinToString("\n"))
         change { putString(SPARE + account.tokenId, stored) }
     }
 
@@ -191,8 +215,8 @@ class AccountStore internal constructor(private val prefs: SharedPreferences, pr
         try {
             val lines = safe.decrypt(stored as String).split("\n")
             val server = lines.first().toHttpUrlOrNull()
-            require(server != null && lines.size == 2)
-            Account(server, email = "", lines[1], name.removePrefix(SPARE), userId = "")
+            require(server != null && lines.size in 2..3)
+            Account(server, email = "", lines[1], name.removePrefix(SPARE), userId = "", refresh = lines.getOrElse(2) { "" })
         } catch (e: Exception) {
             log("Unused token not readable", e)
             // Encrypted with a key that is gone, or not what [keepSpare] has written.

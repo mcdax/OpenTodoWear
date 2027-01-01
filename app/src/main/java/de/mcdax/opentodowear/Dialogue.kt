@@ -48,15 +48,35 @@ internal data class PageRequest(
     val passphrase: String = "",
     /** The passphrase later, on the watch. */
     val skip: Boolean = false,
+    /** How one can sign in to [server]; without one, to the server asked about before. */
+    val ways: Boolean = false,
+    /** Sign in on the server's own page. */
+    val browser: Boolean = false,
+    /** How that ends; answered a while later if it has not ended by then. */
+    val wait: Boolean = false,
 )
 
 /**
- * What the watch answers. [state]: code (ask for the second factor), passphrase (of an encrypted account) and error go
- * on; done, watch (a question is left on the watch), denied and taken are the end.
+ * What the watch answers. [state]: server (ask for it), browser (sign in on the server's page), account (ask for password or token), code (ask
+ * for the second factor), passphrase (of an encrypted account) and error go on; done, watch (a question is left on the
+ * watch), denied, taken and the ends of a sign-in on the server's page (refused, expired, limited, failed) are the end.
  */
 @Serializable
-internal data class PageAnswer(val state: String, val message: String = "") {
-    val last get() = state in setOf("done", "watch", "denied", "taken")
+internal data class PageAnswer(
+    val state: String,
+    val message: String = "",
+    /** The server as it is shown. */
+    val server: String = "",
+    /** What the server's single sign-on is called; empty if it has none. */
+    val sso: String = "",
+    /** The server's page for this sign-in, and the code it shows, too. */
+    val url: String = "",
+    val code: String = "",
+    /** Whether the server has such a page, and whether it takes passwords. */
+    val browser: Boolean = false,
+    val password: Boolean = false,
+) {
+    val last get() = state in setOf("done", "watch", "denied", "taken", "refused", "expired", "limited", "failed")
 }
 
 internal fun randomBytes(size: Int) = ByteArray(size).also(SecureRandom()::nextBytes)
@@ -251,5 +271,12 @@ internal class RelayToken(private val bytes: ByteArray = randomBytes(32)) {
 
 /** The part of the address browsers do not send. [relay]: null in the Wi-Fi, where there is only one conversation. */
 internal fun codeFragment(dialogue: Dialogue, relay: Relay?, unlock: Boolean, language: String): String =
-    (if (relay == null) "" else "${relay.id}${dialogue.sid}") + dialogue.key.base64Url() + (if (unlock) "u" else "") +
+    (if (relay == null) "" else "${relay.id}${dialogue.sid}") + markedKey(dialogue.key) + (if (unlock) "u" else "") +
         (if (language == "en") "" else ".$language")
+
+/**
+ * The key, and that this watch can tell the page how one signs in to a server; apps up to 0.5.0 cannot. The last of the 22
+ * characters has four bits to spare, which are zero in theirs. Everybody who decodes the key drops them, and the code stays
+ * as small as it was.
+ */
+private fun markedKey(key: ByteArray) = key.base64Url().let { it.dropLast(1) + (it.last() + 1) }

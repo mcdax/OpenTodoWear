@@ -152,6 +152,14 @@
     <string name="phone_denied">ログインしていません。変更はありません。</string>
     <string name="phone_taken">別のスマホがこのコードを使用済みです。</string>
     <string name="phone_failed">スマホとの接続が切れました。</string>
+    <string name="signed_in">ログインしました</string>
+    <string name="compare">コードを確認</string>
+    <string name="compare_why">スマートフォンに同じコードが表示されたら承認してください</string>
+    <string name="sign_in_other">ほかの方法</string>
+    <string name="error_refused">ログインが拒否されました</string>
+    <string name="error_limited_title">フルアクセスが必要です</string>
+    <string name="error_limited">ウォッチはタスクの変更もします。すべてのワークスペースへのフルアクセスを選んでください。</string>
+    <string name="error_demo">デモサーバーにはウォッチでログインできません</string>
     <string name="phone_done">完了</string>
     <string name="page_language">ja</string>
     <string name="phone_wait">Wi-Fi に接続中…</string>

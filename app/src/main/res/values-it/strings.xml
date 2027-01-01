@@ -152,6 +152,14 @@
     <string name="phone_denied">Accesso non eseguito. Non è cambiato nulla.</string>
     <string name="phone_taken">Un altro telefono ha già usato questo codice.</string>
     <string name="phone_failed">La connessione al telefono si è interrotta.</string>
+    <string name="signed_in">Accesso eseguito</string>
+    <string name="compare">Confronta il codice</string>
+    <string name="compare_why">Approva sul telefono se mostra lo stesso codice</string>
+    <string name="sign_in_other">Altri modi</string>
+    <string name="error_refused">L’accesso è stato rifiutato</string>
+    <string name="error_limited_title">Serve l’accesso completo</string>
+    <string name="error_limited">L’orologio modifica anche le attività. Scegli l’accesso completo a tutti gli spazi di lavoro.</string>
+    <string name="error_demo">Un server demo non consente l’accesso da un orologio</string>
     <string name="phone_done">Fatto</string>
     <string name="page_language">it</string>
     <string name="phone_wait">Connessione al Wi-Fi…</string>

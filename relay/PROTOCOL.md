@@ -35,6 +35,10 @@ http://<watch>:<port>/#<key>[u][.<language>]                                   i
   is `https://relay02.opentodowear.mcdax.de`. A code with `b` opens the page at `https://signin2.opentodowear.mcdax.de/`,
   so that it does not need the host of `a`. The address of an id never changes; a relay that moves gets a new id. The
   page never takes an address out of the code.
+- `key`: its last character has four bits to spare. The app sets the lowest of them (`A`, `Q`, `g`, `w` become `B`, `R`,
+  `h`, `x`) to say that it knows the questions `ways`, `browser` and `wait` of section 4; apps up to 0.5.0 leave them
+  zero, and the page then asks for everything at once as they expect. Whoever decodes the key drops these bits, so an
+  older page works with such a code, too.
 - `u`: the watch is signed in and only asks for the passphrase of an encrypted account.
 - Language: two or three lower-case letters, left out for English.
 
@@ -59,16 +63,30 @@ with.
 It consists of rounds, **12** at most. In every round the page asks once and the watch answers once. A question:
 
 ```json
-{"phone": "…", "server": "…", "email": "…", "password": "…", "token": "…", "code": "…", "passphrase": "…", "skip": true}
+{"phone": "…", "server": "…", "email": "…", "password": "…", "token": "…", "code": "…", "passphrase": "…", "skip": true,
+ "ways": true, "browser": true, "wait": true}
 ```
 
 Everything but `phone` may be missing. `phone` is the same in all rounds. `token` is an API token instead of e-mail
 address and password, `code` the second factor, `skip` leaves the passphrase for later.
 
-The answer is `{"state": "…", "message": "…"}`:
+The page cannot ask a server itself, as servers do not allow other origins; the watch does it:
+
+- `ways`: how one can sign in to `server`; without `server`, to the one asked about before, which is how a page that was
+  loaded anew finds its way back.
+- `browser`: start signing in on the server's own page, if the watch has not done so by itself.
+- `wait`: tell me how the sign-in on the server's page ends. The watch answers as soon as it knows, or with `browser`
+  again after a while: 20 seconds the first time and 20 more every time, so that the rounds last as long as the code.
+
+A question without any of the three chooses another way and ends a sign-in on the server's page that is still open.
+
+The answer is `{"state": "…", "message": "…"}`, for `browser` and `account` with more fields:
 
 | State | Meaning | |
 |---|---|---|
+| `server` | The watch does not know which server; ask for it | goes on |
+| `account` | Ask for e-mail address and password, or an API token | goes on |
+| `browser` | The sign-in on the server's page is open | goes on |
 | `code` | The server asks for the second factor | goes on |
 | `passphrase` | Signed in; the account is encrypted | goes on |
 | `error` | It did not work, `message` says why | goes on |
@@ -76,6 +94,17 @@ The answer is `{"state": "…", "message": "…"}`:
 | `watch` | A question is left that only the watch can ask | the end |
 | `denied` | "Don't sign in" was chosen on the watch | the end |
 | `taken` | The conversation belongs to another phone | the end |
+| `refused` | Refused on the server's page | the end |
+| `expired` | Nobody approved it in time | the end |
+| `limited` | Approved for less than the app needs; signed out again | the end |
+| `failed` | The sign-in on the server's page did not work, `message` says why | the end |
+
+| Field | Meaning |
+|---|---|
+| `server` | The server as the watch shows it |
+| `browser`, `password` | Whether the server has a page for it, and whether it takes passwords |
+| `sso` | What the server's single sign-on is called; missing if it has none |
+| `url`, `code` | With `browser`: the server's page for this sign-in, and the code that this page and the watch show. The page opens only `https://` and `http://` addresses |
 
 The answer of round 12 is the end whatever it says.
 
@@ -87,9 +116,15 @@ Rules for the watch:
   twice.
 - An envelope that does not open is not from somebody who has seen the code. It is not answered. With a relay, the watch
   cancels the session, since the round is used up.
-- Before the watch sends anything to a server it asks on its own display whether to sign in as this account on this
-  server, once for each account of a conversation. The code may have been photographed by somebody else. An API token does
-  not say whose it is; the watch then asks with the address of the server only, and before the token is sent.
+- Before the watch sends an e-mail address, a password or a token to a server it asks on its own display whether to sign
+  in as this account on this server, once for each account of a conversation. The code may have been photographed by
+  somebody else. An API token does not say whose it is; the watch then asks with the address of the server only, and
+  before the token is sent.
+- With a sign-in on the server's page, whose account it is shows only at the end. The watch uses the access for
+  one thing first, to ask whose it is; then it asks on its display, and only a yes signs it in. After a no it ends the
+  access at the server.
+- While such a sign-in is open the watch shows its code. It goes on without the phone: the page is in the background
+  then, and may not come back.
 
 ## 5. The relay: for the page
 
@@ -172,7 +207,10 @@ gives `429` with `Retry-After: 60` and `X-Relay-Limit: 1`, by which the check af
 - **Somebody who knows only the `sid`** can use up a round with rubbish. That ends the conversation and nothing else.
 - **Somebody who sees the code** (over a shoulder, in a photo) can take part instead of the phone. They cannot read
   what the phone has already sent, unless they can also get hold of the messages. What they can do is offer the watch
-  an account of their own; hence the question on the watch.
+  an account of their own; hence the question on the watch. They can also make the watch ask an address of their choice,
+  without any data of the user, whether an OpenTodo server is there; plain `http://` only in private networks.
+- **A page of the server that somebody else has opened**: its code is compared with the one on the watch, which is why the
+  watch shows it all the time.
 - **Whoever serves the page** could serve another one and read what is typed. Over the internet this is the host of the
   page; `signin-page/verify.sh` compares what it serves with this repository. In the Wi-Fi it is the watch, but somebody
   who can change the traffic in that Wi-Fi can replace the page, because there is no TLS.
