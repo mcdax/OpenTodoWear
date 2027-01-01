@@ -84,6 +84,7 @@ reminders of a task and before the timer starts; without it, both may come late.
 ## Install
 
 You need a watch with Wear OS 3 or later and an OpenTodo server (tested with 1.32) that the watch can reach.
+`https://` is required, except for servers with a private address (such as `192.168.…` or a VPN like Tailscale).
 
 The easiest way is [Google Play](https://play.google.com/store/apps/details?id=de.mcdax.opentodowear), on the watch
 or from your phone. A new version can take a few days to get there.
@@ -113,8 +114,6 @@ Turn "Wireless debugging" off again afterwards.
 
 Updates install over it the same way and keep everything. Both versions are signed with the same key, so you can also
 switch to Google Play later without signing in again.
-
-`https://` is required, except for servers with a private address (such as `192.168.…` or a VPN like Tailscale).
 
 ## Build
 
