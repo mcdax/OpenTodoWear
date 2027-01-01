@@ -82,8 +82,8 @@ function show() {
   for (const e of document.querySelectorAll('input')) e.disabled = !(e.required = !e.closest('[hidden]:not(form)'))
   $('title').textContent = document.title = step === 'passphrase' ? texts.unlockTitle : texts.title
   $('intro').textContent = {
-    passphrase: texts.unlockIntro, server: texts.whichServer, browser: texts.own, others: texts.othersWhy,
-  }[step] ?? texts.intro
+    passphrase: texts.unlockIntro, server: texts.whichServer, browser: texts.own, others: offer?.url && texts.othersWhy,
+  }[step] || texts.intro
   $('switch').hidden = step === 'code' || step === 'server' || !!code.unlock || !!offer && !offer.browser && !offer.password
   $('switch').textContent = step === 'others' ? texts.back : offer && step !== 'passphrase' ? texts.others : step === 'passphrase' ? texts.later : withToken ? texts.usePassword : texts.useToken
   $('go').textContent = step === 'passphrase' ? texts.unlock : step === 'server' ? texts.next : texts.signIn

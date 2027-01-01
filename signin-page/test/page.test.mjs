@@ -321,6 +321,8 @@ test('asks for the password first without single sign-on', async t => {
   await see(page, en.intro)
   await picture(page, 'password')
   await page.locator('#switch').click()
+  // Nobody has tried the server's page yet, so there is no talk of it not opening.
+  assert.equal(await page.locator('#intro').textContent(), en.intro)
   await page.locator('#byBrowser').click()
   await see(page, en.same)
   assert.equal(await page.locator('#open').textContent(), en.inBrowser)

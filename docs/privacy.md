@@ -17,8 +17,8 @@ on your phone, to a relay that passes on what it cannot read.
 
 - Your tasks, reminders, projects, labels and filters, the comments you last read, changes not yet sent, and the
   settings of the app.
-- The address of your server, your e-mail address or name, and an access token. The token is encrypted with a key from
-  the Android Keystore; the rest is in the app's private storage, which other apps cannot read. Your password is never
+- The address of your server, your e-mail address or name, and an access token, with the one that renews it if you signed
+  in on your server's page. Tokens are encrypted with a key from the Android Keystore; the rest is in the app's private storage, which other apps cannot read. Your password is never
   stored.
 - If your account uses end-to-end encryption: the key of your account, encrypted with a key from the Android Keystore.
   Your passphrase is never stored. The decrypted tasks are in the app's private storage like those of other accounts.
@@ -37,7 +37,9 @@ later to revoke it, also after signing out.
 ## What the app sends, and to whom
 
 The app connects to the OpenTodo server that you enter. Only when you sign in, it sends your e-mail address, password
-and, if used, two-factor code, or an API token instead. After that it sends its access token with every request, and your
+and, if used, two-factor code, or an API token instead. If you sign in on your server's page, for example with single
+sign-on, the app never sees your password: it sends the server the model name of your watch and gets its access from it once
+you have approved that. After that it sends its access token with every request, and your
 changes, including focus sessions and the time logged with them. How that server handles your data is up to its operator.
 
 With end-to-end encryption, the watch encrypts names, descriptions and comments before sending them, and your
@@ -51,8 +53,13 @@ or in a VPN.
 
 The code on the watch opens a page on your phone. What you type there, including the passphrase of an encrypted
 account, is encrypted on the phone with a key that is only in the code, and decrypted on the watch. A code works for ten
-minutes at most. Before the watch signs in, it shows the account and the server and asks you; with an API token, which does
-not say whose it is, it shows only the server. There are two ways:
+minutes at most. Once you have named your server, the watch asks it how you can sign in there. Before the watch signs in, it
+shows the account and the server and asks you; with an API token, which does not say whose it is, it shows only the
+server. If your server has a page for signing in a device, that page opens in your phone's browser and is between you and your
+server.
+
+If your server has ended the watch's access, the code on the watch opens your server's page directly, and nobody else is
+involved. Otherwise there are two ways:
 
 - **Over the internet** (the usual one): the page comes from `signin.opentodowear.mcdax.de`, and the encrypted messages
   go through a relay, `relay01.opentodowear.mcdax.de`. The developer runs both at Cloudflare. If that relay cannot be

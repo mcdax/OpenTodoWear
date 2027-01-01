@@ -3,10 +3,11 @@
 // Usage: node ci/phone.mjs <adb serial> <address from the code> [<relay as this machine sees it>]
 // Needs signin-page/node_modules (npm ci) and Chrome or Chromium (CHROME if it is somewhere unusual).
 // Reads one JSON object per line, what to do on the page:
-//   {"server": …, "email": …, "password": …}, {"passphrase": …}: fill in these fields and send the form
-//   {"press": "switch"}: the button below the form ("Use an API token", "Later")
+//   {"server": …}, {"email": …, "password": …}, {"passphrase": …}: fill in these fields and send the form
+//   {"press": "switch"}: the button below the form ("Other ways", "Later")
 //   {"reload": true}
-// and prints what the page says then, first of all after it was opened: {"form": "account"|"mfa"|"locked"|null, "says": …}
+// and prints what the page says then, first of all after it was opened:
+//   {"form": "server"|"browser"|"others"|"account"|"mfa"|"locked"|null, "says": …}
 //
 // On the same Wi-Fi the watch serves the page. The connection goes through adb (nc on the watch), since the emulator's
 // Wi-Fi cannot be reached from outside. Over the internet the page comes from this checkout and the relay is the one given.
@@ -90,7 +91,9 @@ try {
     })
     const state = await page.evaluate(() => {
       const on = id => !document.getElementById(id).hidden
-      return { form: on('form') ? ['account', 'mfa', 'locked'].find(on) : null, says: document.getElementById(on('message') ? 'message' : 'intro').textContent }
+      const part = ['browser', 'others', 'account', 'mfa', 'locked'].find(on)
+      const server = part === 'account' && document.querySelectorAll('#account label:not([hidden])').length === 1 && !document.querySelector('.server').hidden
+      return { form: !on('form') ? null : server ? 'server' : part, says: document.getElementById(on('message') ? 'message' : 'intro').textContent }
     })
     if (problems.length) throw new Error(problems.join('; '))
     console.log(JSON.stringify(state))
