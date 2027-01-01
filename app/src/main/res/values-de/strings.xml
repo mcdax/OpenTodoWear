@@ -152,6 +152,14 @@
     <string name="phone_denied">Nicht angemeldet. Es hat sich nichts geändert.</string>
     <string name="phone_taken">Ein anderes Handy hat diesen Code schon benutzt.</string>
     <string name="phone_failed">Die Verbindung zum Handy ist abgebrochen.</string>
+    <string name="signed_in">Angemeldet</string>
+    <string name="compare">Code vergleichen</string>
+    <string name="compare_why">Bestätige am Handy, wenn dort derselbe Code steht</string>
+    <string name="sign_in_other">Andere Wege</string>
+    <string name="error_refused">Die Anmeldung wurde abgelehnt</string>
+    <string name="error_limited_title">Vollzugriff nötig</string>
+    <string name="error_limited">Die Uhr ändert auch Aufgaben. Wähle Vollzugriff für alle Arbeitsbereiche.</string>
+    <string name="error_demo">An einem Demo-Server kann sich keine Uhr anmelden</string>
     <string name="phone_done">Fertig</string>
     <string name="page_language">de</string>
     <string name="phone_wait">WLAN wird verbunden …</string>

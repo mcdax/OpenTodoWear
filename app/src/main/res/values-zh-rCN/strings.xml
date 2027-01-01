@@ -152,6 +152,14 @@
     <string name="phone_denied">未登录，没有任何更改。</string>
     <string name="phone_taken">另一部手机已使用此二维码。</string>
     <string name="phone_failed">与手机的连接已断开。</string>
+    <string name="signed_in">已登录</string>
+    <string name="compare">核对代码</string>
+    <string name="compare_why">如果手机上显示相同的代码，请批准</string>
+    <string name="sign_in_other">其他方式</string>
+    <string name="error_refused">登录被拒绝</string>
+    <string name="error_limited_title">需要完全访问权限</string>
+    <string name="error_limited">手表也会更改任务。请选择对所有工作区的完全访问权限。</string>
+    <string name="error_demo">演示服务器不允许手表登录</string>
     <string name="phone_done">完成</string>
     <string name="page_language">zh</string>
     <string name="phone_wait">正在连接 Wi-Fi…</string>

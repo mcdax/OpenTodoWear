@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,18 +40,23 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
@@ -95,11 +102,11 @@ internal class PhoneModel(task: PhoneTask) : ViewModel() {
         now = SystemClock::elapsedRealtime,
         signIn = { confirm, valid ->
             when (task) {
-                is PhoneTask.SignIn -> PageSignIn(texts::error, null, confirm, valid, session.accounts::keepSpare, session::unused) { account, key ->
+                is PhoneTask.SignIn -> PageSignIn(session.scope, texts::error, null, confirm, valid, session.accounts::keepSpare, session::unused) { account, key ->
                     session.start(account, key)
                     session.switching.value?.account?.token == account.token
                 }
-                is PhoneTask.Unlock -> PageSignIn(texts::error, task.account, confirm, valid) { _, key ->
+                is PhoneTask.Unlock -> PageSignIn(session.scope, texts::error, task.account, confirm, valid, api = session::apiOf) { _, key ->
                     task.repo.unlock(key)
                     false
                 }
@@ -137,19 +144,27 @@ internal fun PhoneScreen(task: PhoneTask, onWatch: () -> Unit, onDone: () -> Uni
         LaunchedEffect(current) { DebugRelay.show(context, (current as? PhoneState.Code)?.url) }
     }
     LaunchedEffect(current) { if (current == PhoneState.Done) onDone() }
-    if (asked != null || current is PhoneState.Code || current == PhoneState.OnPhone) KeepScreenOn()
+    if (asked != null || current is PhoneState.Code || current == PhoneState.OnPhone || current is PhoneState.Compare) KeepScreenOn()
     if (current is PhoneState.Code) NoScreenshots()
     val unlock = task is PhoneTask.Unlock
     when {
         asked != null -> QuestionPage(asked)
-        current is PhoneState.Code -> key(current) { CodePage(current) { model.start(if (current.way == Way.WIFI) Way.INTERNET else Way.WIFI) } }
+        current is PhoneState.Code -> key(current) {
+            val local = current.way == Way.WIFI
+            CodePage(
+                current.url, stringResource(R.string.phone_scan), stringResource(if (local) R.string.phone_wifi else R.string.phone_any_network),
+                MaterialTheme.typography.bodyExtraSmall, stringResource(if (local) R.string.phone_over_internet else R.string.phone_on_wifi),
+                statusLines = if (local) 2 else 1,
+            ) { model.start(if (local) Way.INTERNET else Way.WIFI) }
+        }
+        current is PhoneState.Compare -> ComparePage(current.code)
         else -> StatePage(current, unlock, onWatch, model::start)
     }
 }
 
 /** The app is still the one that decides; the phone cannot answer this. */
 @Composable
-private fun QuestionPage(question: Question) {
+internal fun QuestionPage(question: Question) {
     val title = stringResource(R.string.phone_question)
     val name = question.who.name
     val who = if (name == null) stringResource(R.string.phone_question_token, question.who.server)
@@ -158,7 +173,10 @@ private fun QuestionPage(question: Question) {
     val no = stringResource(R.string.phone_question_no)
     // Whoever is about to touch the screen for something else must not say yes by accident.
     var ready by remember(question) { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     LaunchedEffect(question) {
+        // Everybody looks at the phone at this moment.
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         delay(500)
         ready = true
     }
@@ -170,11 +188,32 @@ private fun QuestionPage(question: Question) {
     }
 }
 
+/** While somebody is on the server's page. That the codes are the same is what tells this watch from somebody else's device. */
+@Composable
+private fun ComparePage(code: String) {
+    val title = stringResource(R.string.compare)
+    val why = stringResource(R.string.compare_why)
+    Page {
+        title(title)
+        entry("code") { modifier, transformation ->
+            BasicText(
+                code, modifier.fading(transformation), maxLines = 1, softWrap = false,
+                // Always on one line, whatever font size is set: it has to be compared at a glance.
+                autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
+                ),
+            )
+        }
+        note(why, live = true)
+    }
+}
+
 @Composable
 private fun StatePage(state: PhoneState, unlock: Boolean, onWatch: () -> Unit, start: (Way) -> Unit) {
-    val title = stringResource(if (state == PhoneState.OnPhone) R.string.phone_continue else if (unlock) R.string.unlock else R.string.sign_in_phone)
+    val title = stringResource(if (state == PhoneState.OnPhone) R.string.phone_continue else if (state == PhoneState.Stopped(Stop.LIMITED)) R.string.error_limited_title else if (unlock) R.string.unlock else R.string.sign_in_phone)
     val stopped = (state as? PhoneState.Stopped)?.why
-    val text = stringResource(
+    val text = (state as? PhoneState.Stopped)?.message?.ifEmpty { null } ?: stringResource(
         when (state) {
             is PhoneState.Connecting -> if (state.way == Way.WIFI) R.string.phone_wait else R.string.phone_connecting
             is PhoneState.Stopped -> when (state.why) {
@@ -184,6 +223,7 @@ private fun StatePage(state: PhoneState, unlock: Boolean, onWatch: () -> Unit, s
                 Stop.DENIED -> R.string.phone_denied
                 Stop.TAKEN -> R.string.phone_taken
                 Stop.FAILED -> R.string.phone_failed
+                Stop.LIMITED -> R.string.error_limited
             }
             PhoneState.Done -> R.string.phone_done
             else -> if (unlock) R.string.phone_unlock_why else R.string.phone_continue_why
@@ -215,7 +255,7 @@ private fun StatePage(state: PhoneState, unlock: Boolean, onWatch: () -> Unit, s
 }
 
 @Composable
-private fun KeepScreenOn() {
+internal fun KeepScreenOn() {
     val view = LocalView.current
     DisposableEffect(view) {
         view.keepScreenOn = true
@@ -260,21 +300,17 @@ private suspend fun withWifi(context: Context, block: suspend (InetAddress?) -> 
 /** The arrow that shows that the page goes on. */
 private val CUE = 14.dp
 
+/** [url] as a QR code, with [title] above and [status] below it, and the way to something [other] further down. */
 @Composable
-private fun CodePage(code: PhoneState.Code, onOther: () -> Unit) {
-    val matrix = remember(code.url) { qrMatrix(code.url) }
-    val local = code.way == Way.WIFI
+internal fun CodePage(url: String, title: String, status: String, statusStyle: TextStyle, other: String, statusLines: Int = 1, onOther: () -> Unit) {
+    val matrix = remember(url) { qrMatrix(url) }
     val round = LocalConfiguration.current.isScreenRound
     val density = LocalDensity.current
-    val title = stringResource(R.string.phone_scan)
-    val status = stringResource(if (local) R.string.phone_wifi else R.string.phone_any_network)
-    val other = stringResource(if (local) R.string.phone_over_internet else R.string.phone_on_wifi)
     val titleStyle = MaterialTheme.typography.titleSmall
-    val statusStyle = MaterialTheme.typography.bodyExtraSmall
     val measurer = rememberTextMeasurer()
     val titleSize = remember(title, titleStyle) { measurer.measure(title, titleStyle, maxLines = 1).size }
     val statusLine = remember(status, statusStyle) { measurer.measure(status, statusStyle, maxLines = 1, softWrap = false).size }
-    val statusHeight = statusLine.height * if (local) 2 else 1
+    val statusHeight = statusLine.height * statusLines
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
     // The clock would sit on the title.
@@ -291,7 +327,7 @@ private fun CodePage(code: PhoneState.Code, onOther: () -> Unit) {
                     titleHeight = titleSize.height, titleMinWidth = titleSize.width, statusHeight = statusHeight,
                     gap = 5.dp.roundToPx(), margin = 4.dp.roundToPx(),
                     // In two lines a bit more than half, as the words rarely split evenly.
-                    statusMinWidth = if (local) (statusLine.width * 0.6f).toInt() else statusLine.width, below = CUE.roundToPx(),
+                    statusMinWidth = if (statusLines > 1) (statusLine.width * 0.6f).toInt() else statusLine.width, below = CUE.roundToPx(),
                 )
             }
             Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -30,6 +30,17 @@ const en = {
   ended: 'Your watch no longer shows this code. Get a new code there and scan it.',
   taken: 'Another phone has already used this code. Get a new code on your watch and scan it.',
   noCode: 'Open this page by scanning the code on your watch.',
+  whichServer: 'Which server do you use?',
+  next: 'Continue',
+  asking: 'Asking your server…',
+  signInWith: 'Sign in with %s',
+  inBrowser: 'Sign in in the browser',
+  own: 'You sign in on your own server. Your watch never sees your password.',
+  same: 'Your watch shows the same code',
+  stay: 'Keep this page open and come back to it. If your tasks are encrypted, it asks for your passphrase next.',
+  others: 'Other ways',
+  othersWhy: 'If your phone can’t open your server in the browser.',
+  back: 'Back',
 }
 
 const de = {
@@ -63,6 +74,17 @@ const de = {
   ended: 'Deine Uhr zeigt diesen Code nicht mehr. Hol dir dort einen neuen und scanne ihn.',
   taken: 'Ein anderes Handy hat diesen Code schon benutzt. Hol dir auf der Uhr einen neuen und scanne ihn.',
   noCode: 'Öffne diese Seite über den Code auf der Uhr.',
+  whichServer: 'Welchen Server benutzt du?',
+  next: 'Weiter',
+  asking: 'Dein Server wird gefragt …',
+  signInWith: 'Mit %s anmelden',
+  inBrowser: 'Im Browser anmelden',
+  own: 'Du meldest dich auf deinem eigenen Server an. Deine Uhr sieht dein Passwort nie.',
+  same: 'Deine Uhr zeigt denselben Code',
+  stay: 'Lass diese Seite offen und komm danach zurück. Sind deine Aufgaben verschlüsselt, fragt sie als Nächstes nach deiner Passphrase.',
+  others: 'Andere Wege',
+  othersWhy: 'Falls dein Handy deinen Server nicht im Browser öffnen kann.',
+  back: 'Zurück',
 }
 
 const es = {
@@ -96,6 +118,17 @@ const es = {
   ended: 'Tu reloj ya no muestra este código. Pide uno nuevo allí y escanéalo.',
   taken: 'Otro móvil ya ha usado este código. Pide uno nuevo en tu reloj y escanéalo.',
   noCode: 'Abre esta página escaneando el código de tu reloj.',
+  whichServer: '¿Qué servidor usas?',
+  next: 'Continuar',
+  asking: 'Consultando tu servidor…',
+  signInWith: 'Iniciar sesión con %s',
+  inBrowser: 'Iniciar sesión en el navegador',
+  own: 'Inicias sesión en tu propio servidor. Tu reloj nunca ve tu contraseña.',
+  same: 'Tu reloj muestra el mismo código',
+  stay: 'Deja esta página abierta y vuelve a ella. Si tus tareas están cifradas, después te pedirá la frase de contraseña.',
+  others: 'Otras formas',
+  othersWhy: 'Si tu teléfono no puede abrir tu servidor en el navegador.',
+  back: 'Atrás',
 }
 
 const fr = {
@@ -129,6 +162,17 @@ const fr = {
   ended: 'Votre montre n’affiche plus ce code. Affichez-y un nouveau code et scannez-le.',
   taken: 'Un autre téléphone a déjà utilisé ce code. Affichez un nouveau code sur votre montre et scannez-le.',
   noCode: 'Ouvrez cette page en scannant le code sur votre montre.',
+  whichServer: 'Quel serveur utilisez-vous ?',
+  next: 'Continuer',
+  asking: 'Interrogation de votre serveur…',
+  signInWith: 'Se connecter avec %s',
+  inBrowser: 'Se connecter dans le navigateur',
+  own: 'Vous vous connectez sur votre propre serveur. Votre montre ne voit jamais votre mot de passe.',
+  same: 'Votre montre affiche le même code',
+  stay: 'Gardez cette page ouverte et revenez-y. Si vos tâches sont chiffrées, elle demandera ensuite votre phrase secrète.',
+  others: 'Autres moyens',
+  othersWhy: 'Si votre téléphone ne peut pas ouvrir votre serveur dans le navigateur.',
+  back: 'Retour',
 }
 
 const it = {
@@ -162,6 +206,17 @@ const it = {
   ended: 'L’orologio non mostra più questo codice. Mostrane uno nuovo lì e scansionalo.',
   taken: 'Un altro telefono ha già usato questo codice. Mostra un nuovo codice sull’orologio e scansionalo.',
   noCode: 'Apri questa pagina scansionando il codice sull’orologio.',
+  whichServer: 'Quale server usi?',
+  next: 'Continua',
+  asking: 'Richiesta al tuo server…',
+  signInWith: 'Accedi con %s',
+  inBrowser: 'Accedi nel browser',
+  own: 'Accedi sul tuo server. L’orologio non vede mai la tua password.',
+  same: 'L’orologio mostra lo stesso codice',
+  stay: 'Lascia aperta questa pagina e poi torna qui. Se le tue attività sono cifrate, chiederà la passphrase.',
+  others: 'Altri modi',
+  othersWhy: 'Se il telefono non riesce ad aprire il tuo server nel browser.',
+  back: 'Indietro',
 }
 
 const ja = {
@@ -195,6 +250,17 @@ const ja = {
   ended: 'ウォッチはこのコードを表示していません。ウォッチで新しいコードを表示してスキャンしてください。',
   taken: '別のスマホがこのコードを使用済みです。ウォッチで新しいコードを表示してスキャンしてください。',
   noCode: 'ウォッチのコードをスキャンしてこのページを開いてください。',
+  whichServer: 'どのサーバーを使っていますか？',
+  next: '続ける',
+  asking: 'サーバーに問い合わせ中…',
+  signInWith: '%s でログイン',
+  inBrowser: 'ブラウザでログイン',
+  own: '自分のサーバーでログインします。ウォッチがパスワードを見ることはありません。',
+  same: 'ウォッチにも同じコードが表示されます',
+  stay: 'このページを開いたままにして、あとで戻ってきてください。タスクが暗号化されている場合は、次にパスフレーズを入力します。',
+  others: 'ほかの方法',
+  othersWhy: 'スマートフォンのブラウザでサーバーを開けない場合に使います。',
+  back: '戻る',
 }
 
 const ko = {
@@ -228,6 +294,17 @@ const ko = {
   ended: '워치에 더 이상 이 코드가 표시되지 않습니다. 워치에서 새 코드를 받아 스캔하세요.',
   taken: '다른 휴대전화가 이미 이 코드를 사용했습니다. 워치에서 새 코드를 받아 스캔하세요.',
   noCode: '워치의 코드를 스캔하여 이 페이지를 여세요.',
+  whichServer: '어떤 서버를 사용하나요?',
+  next: '계속',
+  asking: '서버에 확인하는 중…',
+  signInWith: '%s(으)로 로그인',
+  inBrowser: '브라우저에서 로그인',
+  own: '내 서버에서 로그인합니다. 시계는 비밀번호를 볼 수 없습니다.',
+  same: '시계에 같은 코드가 표시됩니다',
+  stay: '이 페이지를 열어 두고 다시 돌아오세요. 작업이 암호화되어 있으면 이어서 암호 문구를 묻습니다.',
+  others: '다른 방법',
+  othersWhy: '휴대전화 브라우저에서 서버를 열 수 없을 때 사용하세요.',
+  back: '뒤로',
 }
 
 const nl = {
@@ -261,6 +338,17 @@ const nl = {
   ended: 'Je horloge toont deze code niet meer. Vraag daar een nieuwe code op en scan die.',
   taken: 'Een andere telefoon heeft deze code al gebruikt. Vraag op je horloge een nieuwe code op en scan die.',
   noCode: 'Open deze pagina door de code op je horloge te scannen.',
+  whichServer: 'Welke server gebruik je?',
+  next: 'Doorgaan',
+  asking: 'Je server wordt gevraagd…',
+  signInWith: 'Aanmelden met %s',
+  inBrowser: 'Aanmelden in de browser',
+  own: 'Je meldt je aan op je eigen server. Je horloge ziet je wachtwoord nooit.',
+  same: 'Je horloge toont dezelfde code',
+  stay: 'Houd deze pagina open en kom erop terug. Als je taken versleuteld zijn, vraagt ze daarna om je wachtwoordzin.',
+  others: 'Andere manieren',
+  othersWhy: 'Als je telefoon je server niet in de browser kan openen.',
+  back: 'Terug',
 }
 
 const pl = {
@@ -294,6 +382,17 @@ const pl = {
   ended: 'Zegarek nie pokazuje już tego kodu. Pobierz na nim nowy kod i zeskanuj go.',
   taken: 'Inny telefon użył już tego kodu. Pobierz nowy kod na zegarku i zeskanuj go.',
   noCode: 'Otwórz tę stronę, skanując kod na zegarku.',
+  whichServer: 'Jakiego serwera używasz?',
+  next: 'Dalej',
+  asking: 'Pytanie serwera…',
+  signInWith: 'Zaloguj się przez %s',
+  inBrowser: 'Zaloguj się w przeglądarce',
+  own: 'Logujesz się na własnym serwerze. Zegarek nigdy nie widzi hasła.',
+  same: 'Zegarek pokazuje ten sam kod',
+  stay: 'Zostaw tę stronę otwartą i wróć do niej. Jeśli zadania są zaszyfrowane, zapyta potem o hasło szyfrujące.',
+  others: 'Inne sposoby',
+  othersWhy: 'Jeśli telefon nie może otworzyć serwera w przeglądarce.',
+  back: 'Wstecz',
 }
 
 const pt = {
@@ -327,6 +426,17 @@ const pt = {
   ended: 'Seu relógio não mostra mais este código. Gere um novo lá e escaneie.',
   taken: 'Outro celular já usou este código. Gere um novo no relógio e escaneie.',
   noCode: 'Abra esta página escaneando o código no seu relógio.',
+  whichServer: 'Qual servidor você usa?',
+  next: 'Continuar',
+  asking: 'Consultando seu servidor…',
+  signInWith: 'Entrar com %s',
+  inBrowser: 'Entrar no navegador',
+  own: 'Você entra no seu próprio servidor. O relógio nunca vê sua senha.',
+  same: 'O relógio mostra o mesmo código',
+  stay: 'Deixe esta página aberta e volte a ela. Se suas tarefas forem criptografadas, ela pedirá sua frase secreta em seguida.',
+  others: 'Outras formas',
+  othersWhy: 'Se o celular não conseguir abrir seu servidor no navegador.',
+  back: 'Voltar',
 }
 
 const ru = {
@@ -360,6 +470,17 @@ const ru = {
   ended: 'Часы больше не показывают этот код. Получите на них новый код и отсканируйте его.',
   taken: 'Этот код уже использован на другом телефоне. Получите на часах новый код и отсканируйте его.',
   noCode: 'Чтобы открыть эту страницу, отсканируйте код на часах.',
+  whichServer: 'Какой сервер вы используете?',
+  next: 'Продолжить',
+  asking: 'Запрос к вашему серверу…',
+  signInWith: 'Войти через %s',
+  inBrowser: 'Войти в браузере',
+  own: 'Вы входите на своём сервере. Часы никогда не видят ваш пароль.',
+  same: 'Часы показывают тот же код',
+  stay: 'Не закрывайте эту страницу и вернитесь к ней. Если задачи зашифрованы, она затем спросит парольную фразу.',
+  others: 'Другие способы',
+  othersWhy: 'Если телефон не может открыть ваш сервер в браузере.',
+  back: 'Назад',
 }
 
 const sv = {
@@ -393,6 +514,17 @@ const sv = {
   ended: 'Klockan visar inte koden längre. Hämta en ny kod där och skanna den.',
   taken: 'En annan mobil har redan använt koden. Hämta en ny kod på klockan och skanna den.',
   noCode: 'Öppna sidan genom att skanna koden på klockan.',
+  whichServer: 'Vilken server använder du?',
+  next: 'Fortsätt',
+  asking: 'Frågar din server…',
+  signInWith: 'Logga in med %s',
+  inBrowser: 'Logga in i webbläsaren',
+  own: 'Du loggar in på din egen server. Klockan ser aldrig ditt lösenord.',
+  same: 'Klockan visar samma kod',
+  stay: 'Låt sidan vara öppen och kom tillbaka hit. Om dina uppgifter är krypterade frågar den sedan efter din lösenfras.',
+  others: 'Andra sätt',
+  othersWhy: 'Om telefonen inte kan öppna din server i webbläsaren.',
+  back: 'Tillbaka',
 }
 
 const tr = {
@@ -426,6 +558,17 @@ const tr = {
   ended: 'Saatin artık bu kodu göstermiyor. Orada yeni bir kod al ve tara.',
   taken: 'Başka bir telefon bu kodu zaten kullandı. Saatinde yeni bir kod al ve tara.',
   noCode: 'Bu sayfayı saatindeki kodu tarayarak aç.',
+  whichServer: 'Hangi sunucuyu kullanıyorsunuz?',
+  next: 'Devam',
+  asking: 'Sunucunuza soruluyor…',
+  signInWith: '%s ile oturum aç',
+  inBrowser: 'Tarayıcıda oturum aç',
+  own: 'Kendi sunucunuzda oturum açarsınız. Saatiniz parolanızı asla görmez.',
+  same: 'Saatinizde aynı kod görünür',
+  stay: 'Bu sayfayı açık tutun ve sonra geri dönün. Görevleriniz şifreliyse ardından parola ifadenizi sorar.',
+  others: 'Diğer yollar',
+  othersWhy: 'Telefonunuz sunucunuzu tarayıcıda açamıyorsa.',
+  back: 'Geri',
 }
 
 const uk = {
@@ -459,6 +602,17 @@ const uk = {
   ended: 'Годинник більше не показує цей код. Отримайте на ньому новий код і відскануйте його.',
   taken: 'Цей код уже використав інший телефон. Отримайте на годиннику новий код і відскануйте його.',
   noCode: 'Щоб відкрити цю сторінку, відскануйте код на годиннику.',
+  whichServer: 'Який сервер ви використовуєте?',
+  next: 'Продовжити',
+  asking: 'Запит до вашого сервера…',
+  signInWith: 'Увійти через %s',
+  inBrowser: 'Увійти в браузері',
+  own: 'Ви входите на своєму сервері. Годинник ніколи не бачить ваш пароль.',
+  same: 'Годинник показує той самий код',
+  stay: 'Не закривайте цю сторінку й поверніться до неї. Якщо завдання зашифровані, вона потім запитає парольну фразу.',
+  others: 'Інші способи',
+  othersWhy: 'Якщо телефон не може відкрити ваш сервер у браузері.',
+  back: 'Назад',
 }
 
 const zh = {
@@ -492,6 +646,17 @@ const zh = {
   ended: '手表已不再显示此二维码。请在手表上获取新的二维码并扫描。',
   taken: '另一部手机已使用此二维码。请在手表上获取新的二维码并扫描。',
   noCode: '请扫描手表上的二维码来打开此页面。',
+  whichServer: '你使用哪个服务器？',
+  next: '继续',
+  asking: '正在询问你的服务器…',
+  signInWith: '使用 %s 登录',
+  inBrowser: '在浏览器中登录',
+  own: '你在自己的服务器上登录。手表永远看不到你的密码。',
+  same: '手表上显示相同的代码',
+  stay: '请保持此页面打开，稍后再回来。如果你的任务已加密，接下来会要求输入口令。',
+  others: '其他方式',
+  othersWhy: '如果手机无法在浏览器中打开你的服务器。',
+  back: '返回',
 }
 
 const zht = {
@@ -525,6 +690,17 @@ const zht = {
   ended: '手錶已不再顯示這個 QR 碼。請在手錶上取得新的 QR 碼並掃描。',
   taken: '另一支手機已使用這個 QR 碼。請在手錶上取得新的 QR 碼並掃描。',
   noCode: '請掃描手錶上的 QR 碼來開啟此頁面。',
+  whichServer: '你使用哪個伺服器？',
+  next: '繼續',
+  asking: '正在詢問你的伺服器…',
+  signInWith: '使用 %s 登入',
+  inBrowser: '在瀏覽器中登入',
+  own: '你在自己的伺服器上登入。手錶永遠看不到你的密碼。',
+  same: '手錶上顯示相同的代碼',
+  stay: '請保持此頁面開啟，稍後再回來。如果你的任務已加密，接下來會要求輸入通關密語。',
+  others: '其他方式',
+  othersWhy: '如果手機無法在瀏覽器中開啟你的伺服器。',
+  back: '返回',
 }
 
 export const languages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, sv, tr, uk, zh, zht }

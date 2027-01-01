@@ -152,6 +152,14 @@
     <string name="phone_denied">Nie zalogowano. Nic się nie zmieniło.</string>
     <string name="phone_taken">Inny telefon użył już tego kodu.</string>
     <string name="phone_failed">Utracono połączenie z telefonem.</string>
+    <string name="signed_in">Zalogowano</string>
+    <string name="compare">Porównaj kod</string>
+    <string name="compare_why">Zatwierdź w telefonie, jeśli widać tam ten sam kod</string>
+    <string name="sign_in_other">Inne sposoby</string>
+    <string name="error_refused">Logowanie zostało odrzucone</string>
+    <string name="error_limited_title">Potrzebny pełny dostęp</string>
+    <string name="error_limited">Zegarek także zmienia zadania. Wybierz pełny dostęp do wszystkich obszarów roboczych.</string>
+    <string name="error_demo">Serwer demonstracyjny nie pozwala zalogować zegarka</string>
     <string name="phone_done">Gotowe</string>
     <string name="page_language">pl</string>
     <string name="phone_wait">Łączenie z Wi-Fi…</string>

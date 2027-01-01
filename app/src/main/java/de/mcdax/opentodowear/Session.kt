@@ -54,6 +54,14 @@ class Session private constructor(val context: Context) {
     /** Waits for an answer: [switchAccount] or [keepAccount]. */
     val switching: StateFlow<Switching?> = asking
 
+    private val welcomed = MutableStateFlow<Account?>(null)
+
+    /** Somebody has just signed in on the server's page and does not see here that it has worked; until [welcome] is over. */
+    val signedIn: StateFlow<Account?> = welcomed
+    fun welcome() {
+        welcomed.value = null
+    }
+
     /** One for everybody who talks to the server as this account, see [Access]. */
     @Volatile private var access: Access? = null
     val account: Account? get() = access?.account
@@ -92,6 +100,9 @@ class Session private constructor(val context: Context) {
     }
 
     private fun storeOf(key: String) = FileStore(File(folders, key))
+
+    /** For a question beside the [repository]. */
+    fun apiOf(account: Account) = Api(access?.takeIf { it.account.key == account.key } ?: accessOf(account))
 
     private fun accessOf(account: Account) = Access(account, accounts::renewed)
 
@@ -146,6 +157,7 @@ class Session private constructor(val context: Context) {
             }
             storedKey = new.key
             access = accessOf(new).also { now -> current.value = open(now).also { it.syncSoon() } }
+            if (new.refresh.isNotEmpty()) welcomed.value = new
             // Only now that the new account is stored for sure.
             folders.listFiles { file -> file.name != new.key }?.forEach { it.deleteRecursively() }
             if (old != null && old.account.token != new.token) scope.launch { revoke(old.account) }

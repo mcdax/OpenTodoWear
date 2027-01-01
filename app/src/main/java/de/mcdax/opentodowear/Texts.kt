@@ -149,6 +149,10 @@ internal class Texts(private val context: Context) {
             SignInError.STORAGE -> R.string.not_saved
             SignInError.PASSPHRASE -> R.string.error_passphrase
             SignInError.KEY_SET -> R.string.error_key_set
+            SignInError.REFUSED -> R.string.error_refused
+            SignInError.EXPIRED -> R.string.phone_expired
+            SignInError.LIMITED -> R.string.error_limited
+            SignInError.DEMO -> R.string.error_demo
             SignInError.OTHER -> R.string.error_other
         }
     )

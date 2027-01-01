@@ -2,6 +2,8 @@ package de.mcdax.opentodowear
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -71,7 +73,7 @@ class PhoneSignInTest {
     private var valid = true
 
     private fun signIn(unlock: Account? = null) = PageSignIn(
-        { it.name }, unlock, confirm = { confirmed += it; confirms }, valid = { valid }, onCreated = { created += it }, onUnused = { unused += it },
+        CoroutineScope(Dispatchers.Default), { it.name }, unlock, confirm = { confirmed += it; confirms }, valid = { valid }, onCreated = { created += it }, onUnused = { unused += it },
         finish = { account, key -> finished += account to key; questionLeft },
     )
 

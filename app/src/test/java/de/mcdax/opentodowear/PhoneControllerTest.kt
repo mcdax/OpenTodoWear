@@ -1,5 +1,6 @@
 package de.mcdax.opentodowear
 
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,7 @@ import org.junit.Test
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -33,11 +35,12 @@ class PhoneControllerTest {
     @Volatile private var now = 0L
     private var address: InetAddress? = InetAddress.getByName("127.0.0.1")
     private val confirmed = ArrayList<Who>()
+    private val servers = ArrayList<HttpServer>()
 
     private fun controller(vararg relays: Relay = arrayOf(fake.relay)) = PhoneController(
         scope, relays.toList(), unlock = false, language = "en", now = { now },
         signIn = { confirm, valid ->
-            PageSignIn({ it.name }, confirm = { confirmed += it; confirm(it) }, valid = valid, finish = { _, _ -> false })
+            PageSignIn(scope, { it.name }, confirm = { confirmed += it; confirm(it) }, valid = valid, device = { deviceCode(it, { 0 }) { delay(20) } }, finish = { _, _ -> false })
         },
         wifi = { it(address) }, file = { ByteArray(0) },
         times = PhoneController.Times(reach = 1_500, pause = 50, leave = 200, deliver = 2_000, linger = 1_000),
@@ -47,6 +50,7 @@ class PhoneControllerTest {
     fun stop() {
         scope.cancel()
         fake.close()
+        servers.forEach { it.stop(0) }
     }
 
     private fun wait(block: suspend () -> Unit) = runBlocking { withTimeout(10_000) { block() } }
@@ -228,5 +232,57 @@ class PhoneControllerTest {
         fake.ask(1, scan(code).question(1, somebody))
         controller.question.filterNotNull().first()
         assertEquals(code.way, Way.INTERNET)
+    }
+
+    /** OpenTodo with single sign-on. [approval]: what it says to somebody who asks whether it is approved. */
+    private fun opentodo(approval: () -> Pair<Int, String>) = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        val answers = mapOf<String, () -> Pair<Int, String>>(
+            "health" to { 200 to """{"device_sign_in":true}""" },
+            "auth/status" to { 200 to """{"oidc":{"enabled":true,"displayName":"Authentik"}}""" },
+            "device/sign-in" to { 200 to """{"device_code":"d","user_code":"WDJB-MJHT","verification_uri_complete":"https://todo.example/device"}""" },
+            "device/token" to approval,
+            "me" to { 200 to """{"user":{"id":"u1","name":"Anna"},"auth":{"scope":"full"}}""" },
+        )
+        createContext("/api/v1/") { x ->
+            val (status, body) = answers[x.requestURI.path.removePrefix("/api/v1/")]?.invoke() ?: (200 to "{}")
+            x.sendResponseHeaders(status, 0)
+            x.responseBody.use { it.write(body.toByteArray()) }
+        }
+        start()
+        servers += this
+    }.let { "http://127.0.0.1:${it.address.port}" }
+
+    private fun pair(scope: String) = 200 to """{"access_token":"a","refresh_token":"r","expires_in":3600,"scope":"$scope"}"""
+    private val pending = 400 to """{"error":{"code":"authorization_pending","message":""}}"""
+
+    @Test
+    fun `shows the code to compare until it is approved, and ends without the phone`() = wait {
+        var approval = pending
+        val server = opentodo { approval }
+        val controller = controller()
+        controller.enter()
+        val code = controller.reach<PhoneState.Code>()
+        fake.ask(1, scan(code).question(1, PageRequest(ways = true, server = server)))
+        assertEquals("WDJB-MJHT", controller.reach<PhoneState.Compare>().code)
+        assertEquals("WDJB-MJHT", scan(code).read(1, fake.answer().envelope).code)
+        assertNull("nobody has approved it", controller.question.value)
+        approval = pair("full")
+        val question = controller.question.filterNotNull().first()
+        assertEquals(Who("Anna", server), question.who)
+        question.answer.complete(true)
+        controller.reach<PhoneState.Done>()
+        // The phone was busy with the server's page; it still gets to know.
+        fake.ask(2, scan(code).question(2, PageRequest(wait = true)))
+        assertEquals(PageAnswer("done"), scan(code).read(2, fake.answer().envelope))
+    }
+
+    @Test
+    fun `says when less than all access was given`() = wait {
+        val server = opentodo { pair("read") }
+        val controller = controller()
+        controller.enter()
+        fake.ask(1, scan(controller.reach<PhoneState.Code>()).question(1, PageRequest(ways = true, server = server)))
+        assertEquals(Stop.LIMITED, controller.stopped())
+        assertTrue(confirmed.isEmpty())
     }
 }

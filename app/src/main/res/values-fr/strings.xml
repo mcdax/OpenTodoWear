@@ -152,6 +152,14 @@
     <string name="phone_denied">Non connecté. Rien n’a changé.</string>
     <string name="phone_taken">Un autre téléphone a déjà utilisé ce code.</string>
     <string name="phone_failed">La connexion au téléphone a été perdue.</string>
+    <string name="signed_in">Connecté</string>
+    <string name="compare">Comparez le code</string>
+    <string name="compare_why">Approuvez sur le téléphone s’il affiche le même code</string>
+    <string name="sign_in_other">Autres moyens</string>
+    <string name="error_refused">La connexion a été refusée</string>
+    <string name="error_limited_title">Accès complet requis</string>
+    <string name="error_limited">La montre modifie aussi les tâches. Choisissez l’accès complet à tous les espaces de travail.</string>
+    <string name="error_demo">Un serveur de démonstration ne permet pas de connecter une montre</string>
     <string name="phone_done">Terminé</string>
     <string name="page_language">fr</string>
     <string name="phone_wait">Connexion au Wi-Fi…</string>

@@ -1,5 +1,5 @@
 // The page the code on the watch opens: asks for the account and hands it to the watch, sealed (phone.js).
-import { Conversation, PhoneError, parseCode } from './phone.js'
+import { Conversation, PhoneError, ROUNDS, parseCode } from './phone.js'
 import { languages } from './texts.js'
 
 const $ = id => document.getElementById(id)
@@ -41,8 +41,12 @@ addEventListener('hashchange', () => location.reload())
 
 const code = parseCode(fragment)
 const texts = languages[code?.language] ?? languages.en
-let step = saved?.step ?? (code?.unlock ? 'passphrase' : 'account')
+let step = saved?.step ?? (code?.unlock ? 'passphrase' : code?.ways ? 'server' : 'account')
 let withToken = false
+/** What the watch has said about the server: how one can sign in there. An older watch (!code.ways) is asked right away. */
+let offer
+/** The watch's word on how the sign-in on the server's page ended, or null if that is no longer waited for. */
+let waiting
 let hints = []
 let over = false
 
@@ -56,17 +60,33 @@ function message(text) {
 }
 
 function show() {
-  const parts = { account: step === 'account', mfa: step === 'code', locked: step === 'passphrase' }
+  const parts = {
+    name: offer && ['browser', 'account'].includes(step), browser: step === 'browser', others: step === 'others',
+    account: step === 'server' || step === 'account', mfa: step === 'code', locked: step === 'passphrase',
+    go: step !== 'browser' && step !== 'others',
+  }
   for (const [id, on] of Object.entries(parts)) $(id).hidden = !on
-  for (const e of document.querySelectorAll('.user')) e.hidden = withToken
-  for (const e of document.querySelectorAll('.token')) e.hidden = !withToken
+  for (const e of document.querySelectorAll('.user')) e.hidden = step === 'server' || withToken
+  for (const e of document.querySelectorAll('.token')) e.hidden = step === 'server' || !withToken
+  for (const e of document.querySelectorAll('.server')) e.hidden = code.ways && step !== 'server'
+  if (offer) {
+    $('name').textContent = offer.server
+    $('compare').textContent = offer.code ?? ''
+    $('open').textContent = $('byBrowser').textContent = offer.sso ? texts.signInWith.replace('%s', () => offer.sso) : texts.inBrowser
+    // The watch has checked the address; "javascript:" and the like never get here.
+    if (/^https?:/.test(offer.url)) $('open').href = offer.url
+    $('byBrowser').hidden = !offer.browser || !!offer.url
+    $('byPassword').hidden = !offer.password
+  }
   // The browser also checks fields nobody sees, and then does not send the form without saying why.
   for (const e of document.querySelectorAll('input')) e.disabled = !(e.required = !e.closest('[hidden]:not(form)'))
   $('title').textContent = document.title = step === 'passphrase' ? texts.unlockTitle : texts.title
-  $('intro').textContent = step === 'passphrase' ? texts.unlockIntro : texts.intro
-  $('switch').hidden = step === 'code' || !!code.unlock
-  $('switch').textContent = step === 'passphrase' ? texts.later : withToken ? texts.usePassword : texts.useToken
-  $('go').textContent = step === 'passphrase' ? texts.unlock : texts.signIn
+  $('intro').textContent = {
+    passphrase: texts.unlockIntro, server: texts.whichServer, browser: texts.own, others: texts.othersWhy,
+  }[step] ?? texts.intro
+  $('switch').hidden = step === 'code' || step === 'server' || !!code.unlock || !!offer && !offer.browser && !offer.password
+  $('switch').textContent = step === 'others' ? texts.back : offer && step !== 'passphrase' ? texts.others : step === 'passphrase' ? texts.later : withToken ? texts.usePassword : texts.useToken
+  $('go').textContent = step === 'passphrase' ? texts.unlock : step === 'server' ? texts.next : texts.signIn
   $('form').hidden = false
 }
 
@@ -93,11 +113,14 @@ function wait(on) {
   hints.forEach(clearTimeout)
   $('hint').textContent = ''
   if (on) {
-    $('go').textContent = step === 'passphrase' ? texts.unlocking : texts.signingIn
+    $('go').textContent = step === 'passphrase' ? texts.unlocking : step === 'account' || step === 'code' ? texts.signingIn : texts.asking
     const hint = (ms, text) => setTimeout(() => { $('hint').textContent = text }, ms)
     hints = [...(step === 'account' ? [hint(2_000, texts.confirm)] : []), hint(20_000, texts.keepOpen)]
   }
 }
+
+/** A question, unless the sign-in on the server's page has ended meanwhile: then that is the answer. */
+const ask = async values => await waiting ?? conversation.ask(values)
 
 /** [answer]: a promise of the watch's answer, or of null if there is nothing to wait for. */
 async function follow(answer) {
@@ -105,11 +128,16 @@ async function follow(answer) {
   wait(true)
   let problem = ''
   try {
-    const { state, message: words } = (await answer) ?? {}
-    if (conversation.finished) return end(texts[state])
+    const said = (await answer) ?? {}
+    const { state, message: words } = said
+    if (conversation.finished) return end(words || texts[state] || texts.error)
     if (state) {
       const before = step
-      step = state === 'error' ? 'account' : state
+      if (said.server) offer = said
+      step = state !== 'error' ? state : step === 'server' ? 'server' : 'account'
+      if (step === 'account' && code.ways && !offer) step = 'server'
+      // A server can leave only one of them.
+      if (step === 'account' && offer && !offer.password) withToken = true
       problem = words || (state === 'error' ? texts.error : '')
       if (step === 'code') $('code').value = ''
       // Done with it. An error in the same step keeps what was entered, to correct it.
@@ -126,24 +154,68 @@ async function follow(answer) {
   show()
   message(problem)
   if (step !== 'account') $(step).focus()
+  if (step === 'browser') waitForBrowser()
   expire()
+}
+
+/** Asks how the sign-in on the server's page ends, which can take a while. Everything on this page can be used meanwhile. */
+function waitForBrowser() {
+  waiting ??= (async () => {
+    // The last rounds are for what comes after it.
+    while (!over && step === 'browser' && conversation.round <= ROUNDS - 3) {
+      try {
+        const answer = await conversation.ask({ wait: true })
+        if (answer.state !== 'browser') return answer
+        message()
+      } catch (e) {
+        if (!(e instanceof PhoneError) || e.last) throw e
+        message(texts[e.kind])
+      }
+    }
+    return null
+  })()
+  const mine = waiting
+  const ended = () => { if (waiting === mine) waiting = null }
+  // Whatever was sent in the meantime gets this answer, see ask.
+  mine.then(answer => { if (answer && !over && !$('fields').disabled) follow(mine) }, () => { if (!over && !$('fields').disabled) follow(mine) }).finally(ended)
+}
+
+function go(to) {
+  step = to
+  message()
+  show()
+  conversation.onChange()
+  if (step === 'browser') waitForBrowser()
 }
 
 $('switch').onclick = () => {
   if (step === 'passphrase') return follow(conversation.ask({ skip: true }))
+  if (offer) return go(step !== 'others' ? 'others' : offer.url ? 'browser' : 'account')
   withToken = !withToken
   message()
   show()
 }
+$('byBrowser').onclick = () => follow(ask({ browser: true }))
+for (const [id, token] of [['byPassword', false], ['byToken', true]]) {
+  $(id).onclick = () => {
+    withToken = token
+    go('account')
+  }
+}
+$('open').onclick = () => { $('hint').textContent = texts.confirm }
 
 $('form').onsubmit = event => {
   event.preventDefault()
   const value = id => $(id).value
-  follow(conversation.ask(
+  if (step === 'server') return follow(ask({ ways: true, server: value('server') }))
+  const server = offer?.server ?? value('server')
+  // The watch ends the sign-in on the server's page when another way is taken.
+  if (offer && step === 'account') offer.url = ''
+  follow(ask(
     step === 'code' ? { code: value('code') }
       : step === 'passphrase' ? { passphrase: value('passphrase') }
-        : withToken ? { server: value('server'), token: value('token') }
-          : { server: value('server'), email: value('email'), password: value('password') }))
+        : withToken ? { server, token: value('token') }
+          : { server, email: value('email'), password: value('password') }))
 }
 
 document.documentElement.lang = languages[code?.language] ? { zh: 'zh-Hans', zht: 'zh-Hant' }[code.language] ?? code.language : 'en'
@@ -162,6 +234,9 @@ if (!code) {
   // Timers stand still while the phone sleeps.
   for (const [target, event] of [[document, 'visibilitychange'], [window, 'pageshow']]) target.addEventListener(event, expire)
   // The form can be filled in meanwhile, unless an answer is on its way.
-  if (conversation.asked) follow(conversation.resume())
+  // What the server can do was not stored, but the watch still knows.
+  const forgotten = !!code.ways && ['browser', 'others', 'account'].includes(step)
+  if (conversation.asked || forgotten) follow((async () =>
+    (conversation.asked ? await conversation.resume() : null) ?? (forgotten ? conversation.ask({ ways: true }) : null))())
   else conversation.resume().then(null, e => { if (e instanceof PhoneError && e.last && !conversation.asked) end(texts[e.kind]) })
 }

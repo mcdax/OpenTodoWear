@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +22,7 @@ import java.net.InetAddress
 /** How phone and watch reach each other. */
 internal enum class Way { INTERNET, WIFI }
 
-internal enum class Stop { NO_RELAY, NO_WIFI, EXPIRED, DENIED, TAKEN, FAILED }
+internal enum class Stop { NO_RELAY, NO_WIFI, EXPIRED, DENIED, TAKEN, FAILED, LIMITED }
 
 internal sealed interface PhoneState {
     data class Connecting(val way: Way) : PhoneState
@@ -29,7 +30,10 @@ internal sealed interface PhoneState {
 
     /** The phone has begun: the code is used up, everything else happens there. */
     data object OnPhone : PhoneState
-    data class Stopped(val why: Stop) : PhoneState
+
+    /** Somebody is to approve this on the server's page, if that shows the same [code]. */
+    data class Compare(val code: String) : PhoneState
+    data class Stopped(val why: Stop, val message: String = "") : PhoneState
     data object Done : PhoneState
 }
 
@@ -58,8 +62,9 @@ internal class PhoneController(
     private val times: Times = Times(),
 ) {
     /** [reach]: until a relay counts as gone. [pause]: a wrist lowered for a moment. [leave]: a screen built anew. [deliver]: the last answer.
-     * [linger]: if that got lost in the Wi-Fi, the page asks again after 10 s (phone.js); the relay keeps it for that. */
-    class Times(val reach: Long = 6_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000, val linger: Long = 15_000)
+     * [linger]: if that got lost in the Wi-Fi, the page asks again after 10 s (phone.js); the relay keeps it for that.
+     * [fetch]: the page lies behind the server's own, and asks how it ended only when it is looked at again. */
+    class Times(val reach: Long = 6_000, val pause: Long = 3_000, val leave: Long = 5_000, val deliver: Long = 30_000, val linger: Long = 15_000, val fetch: Long = 180_000)
 
     private val current = MutableStateFlow<PhoneState>(PhoneState.Connecting(Way.INTERNET))
     private val asked = MutableStateFlow<Question?>(null)
@@ -167,7 +172,7 @@ internal class PhoneController(
                     val reached = withTimeoutOrNull(times.reach) {
                         select { link.ready.onAwait { true }; running.onJoin { false } }
                     }
-                    if (reached == true) return converse(dialogue, running, relay.page + "#" + codeFragment(dialogue, relay, unlock, language))
+                    if (reached == true) return converse(dialogue, steps, running, relay.page + "#" + codeFragment(dialogue, relay, unlock, language))
                 } finally {
                     link.cancel()
                     dialogue.close()
@@ -186,7 +191,7 @@ internal class PhoneController(
             try {
                 val server = withContext(Dispatchers.IO) { PhoneServer(address, dialogue, file = file).also { opened = it } }
                 running = scope.launch { server.serve() }
-                converse(dialogue, running, server.url + "#" + codeFragment(dialogue, null, unlock, language))
+                converse(dialogue, steps, running, server.url + "#" + codeFragment(dialogue, null, unlock, language))
             } finally {
                 dialogue.close()
                 steps.close()
@@ -196,24 +201,25 @@ internal class PhoneController(
         }
 
         /** Shows the code and follows the conversation to its end. [carrier] brings the messages. */
-        private suspend fun converse(dialogue: Dialogue, carrier: Job, url: String) = coroutineScope {
+        private suspend fun converse(dialogue: Dialogue, steps: PageSignIn, carrier: Job, url: String) = coroutineScope {
             show(PhoneState.Code(url, way))
             val begun = launch {
                 dialogue.started.await()
-                show(PhoneState.OnPhone)
+                steps.comparing.collect { show(if (it == null) PhoneState.OnPhone else PhoneState.Compare(it)) }
             }
             var end: PhoneState? = null
             while (end == null) end = select {
                 dialogue.ended.onAwait { ended(it) }
+                steps.settled.onAwait { ended(it) }
                 carrier.onJoin { PhoneState.Stopped(if (dialogue.expired) Stop.EXPIRED else Stop.FAILED) }
                 // Looked at now and then instead of waited for: a delay stands still while the watch sleeps.
                 onTimeout(1_000) { if (dialogue.expired) PhoneState.Stopped(Stop.EXPIRED) else null }
             }
-            begun.cancel()
-            over = dialogue.ended.isCompleted
+            begun.cancelAndJoin()
+            over = dialogue.ended.isCompleted || steps.settled.isCompleted
             ifCurrent { asked.value = null }
             show(end)
-            if (over) withTimeoutOrNull(times.deliver) {
+            if (over) withTimeoutOrNull(if (dialogue.ended.isCompleted) times.deliver else times.fetch) {
                 dialogue.delivered.await()
                 if (way == Way.WIFI) delay(times.linger)
             }
@@ -224,6 +230,8 @@ internal class PhoneController(
             // "watch": the question about unsent changes lies above this; if it is answered with no, nothing has changed.
             "denied", "watch" -> PhoneState.Stopped(Stop.DENIED)
             "taken" -> PhoneState.Stopped(Stop.TAKEN)
+            "limited" -> PhoneState.Stopped(Stop.LIMITED)
+            "refused", "failed" -> PhoneState.Stopped(Stop.FAILED, answer.message)
             // No round left.
             else -> PhoneState.Stopped(Stop.EXPIRED)
         }

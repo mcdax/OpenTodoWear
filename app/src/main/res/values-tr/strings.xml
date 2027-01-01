@@ -152,6 +152,14 @@
     <string name="phone_denied">Oturum açılmadı. Hiçbir şey değişmedi.</string>
     <string name="phone_taken">Başka bir telefon bu kodu zaten kullandı.</string>
     <string name="phone_failed">Telefonla bağlantı koptu.</string>
+    <string name="signed_in">Oturum açıldı</string>
+    <string name="compare">Kodu karşılaştırın</string>
+    <string name="compare_why">Telefonda aynı kod görünüyorsa onaylayın</string>
+    <string name="sign_in_other">Diğer yollar</string>
+    <string name="error_refused">Oturum açma reddedildi</string>
+    <string name="error_limited_title">Tam erişim gerekli</string>
+    <string name="error_limited">Saat görevleri de değiştirir. Tüm çalışma alanları için tam erişim seçin.</string>
+    <string name="error_demo">Demo sunucusunda saatle oturum açılamaz</string>
     <string name="phone_done">Bitti</string>
     <string name="page_language">tr</string>
     <string name="phone_wait">Wi-Fi ağına bağlanıyor…</string>

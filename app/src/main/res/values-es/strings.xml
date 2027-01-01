@@ -152,6 +152,14 @@
     <string name="phone_denied">No se inició sesión. No ha cambiado nada.</string>
     <string name="phone_taken">Otro móvil ya ha usado este código.</string>
     <string name="phone_failed">Se perdió la conexión con el móvil.</string>
+    <string name="signed_in">Sesión iniciada</string>
+    <string name="compare">Compara el código</string>
+    <string name="compare_why">Aprueba en el teléfono si muestra el mismo código</string>
+    <string name="sign_in_other">Otras formas</string>
+    <string name="error_refused">Se rechazó el inicio de sesión</string>
+    <string name="error_limited_title">Se necesita acceso completo</string>
+    <string name="error_limited">El reloj también cambia tareas. Elige acceso completo para todos los espacios de trabajo.</string>
+    <string name="error_demo">Un servidor de demostración no permite iniciar sesión en un reloj</string>
     <string name="phone_done">Listo</string>
     <string name="page_language">es</string>
     <string name="phone_wait">Conectando a la wifi…</string>

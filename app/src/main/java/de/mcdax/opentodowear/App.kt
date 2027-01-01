@@ -44,6 +44,8 @@ import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AlertDialogDefaults
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.CompactButton
+import androidx.wear.compose.material3.ConfirmationDialog
+import androidx.wear.compose.material3.ConfirmationDialogDefaults
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
@@ -100,6 +102,7 @@ internal fun App(session: Session, open: MutableStateFlow<String?>) {
                 else -> key(current) { SignedIn(session, current, open) }
             }
             SwitchDialog(session, switching)
+            SignedInDialog(session)
         }
     }
 }
@@ -136,6 +139,27 @@ private fun Clock() {
             color = colors.onBackground, style = MaterialTheme.typography.labelMedium, maxLines = 1,
         )
     }
+}
+
+/** After a sign-in in the browser, where nobody was looking at the watch. */
+@Composable
+private fun SignedInDialog(session: Session) {
+    val account by session.signedIn.collectAsState()
+    val shown = remember(account != null) { account }
+    ConfirmationDialog(
+        visible = account != null,
+        onDismissRequest = session::welcome,
+        text = {
+            Text(stringResource(R.string.signed_in), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+            (account ?: shown)?.let {
+                Text(it.email, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    shownAddress(it.server), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+    ) { Icon(iconPainter(R.drawable.ic_check), contentDescription = null, Modifier.size(ConfirmationDialogDefaults.SmallIconSize)) }
 }
 
 @Composable
@@ -302,6 +326,11 @@ private fun AppNav(nav: NavHostController, session: Session, repo: Repository, c
         }
         // The server no longer accepts this watch (token removed there); what is stored stays until signed in again.
         composable("signin") {
+            SignInAgainScreen(session, onOther = { nav.navigate("signinother") }) {
+                WelcomeScreen(onPhone = { nav.navigate("signinphone") }, onWatch = { nav.navigate("signinwatch") })
+            }
+        }
+        composable("signinother") {
             WelcomeScreen(onPhone = { nav.navigate("signinphone") }, onWatch = { nav.navigate("signinwatch") })
         }
         composable("signinwatch") { SignInScreen(session) }

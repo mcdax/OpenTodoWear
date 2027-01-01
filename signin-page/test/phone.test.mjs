@@ -10,8 +10,8 @@ const KEY = 'AAECAwQFBgcICQoLDA0ODw'
 const SID = 'EBESExQVFhcYGRobHB0eHw'
 
 test('reads the codes of both ways and no others', () => {
-  assert.deepEqual(parseCode(`#${KEY}`), { base: '', sid: 'local', key: fromBase64(KEY), unlock: false, language: 'en' })
-  assert.deepEqual(parseCode(`#b${SID}${KEY}u.de`), { base: 'https://relay02.opentodowear.mcdax.de', sid: SID, key: fromBase64(KEY), unlock: true, language: 'de' })
+  assert.deepEqual(parseCode(`#${KEY}`), { base: '', sid: 'local', key: fromBase64(KEY), ways: false, unlock: false, language: 'en' })
+  assert.deepEqual(parseCode(`#b${SID}${KEY}u.de`), { base: 'https://relay02.opentodowear.mcdax.de', sid: SID, key: fromBase64(KEY), ways: false, unlock: true, language: 'de' })
   assert.equal(parseCode(`#b${SID}${KEY}`).unlock, false)
   for (const wrong of ['', '#', '#nonsense', `#z${SID}${KEY}`, `#${SID}${KEY}`, `#${KEY}x`, `#${KEY}.DE`]) assert.equal(parseCode(wrong), null, wrong)
 })
