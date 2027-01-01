@@ -1,11 +1,13 @@
 # OpenTodoWear
 
+<a href="https://play.google.com/store/apps/details?id=de.mcdax.opentodowear"><img src="docs/google-play-badge.png" alt="Get it on Google Play" height="80"></a>
+
 Unofficial, standalone Wear OS app for the tasks on your [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) server:
 see what is due, tick it off, add tasks by voice, and focus on one. It needs no phone app; the watch talks to your
 server itself, also with end-to-end encryption.
 
-**Try it:** get it on [Google Play](https://play.google.com/store/apps/details?id=de.mcdax.opentodowear), or install
-the APK from the [latest release](https://github.com/mcdax/OpenTodoWear/releases/latest), see [Install](#install).
+Without Google Play, you can install the APK from the
+[latest release](https://github.com/mcdax/OpenTodoWear/releases/latest), see [Install](#install).
 
 Not affiliated with OpenTodo, Todoist or Google.
 
